@@ -133,19 +133,19 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
     512,
     256,
     (g, w, h) => {
-      g.fillStyle = '#151515';
+      g.fillStyle = '#0a0a0a';
       g.fillRect(0, 0, w, h);
       const bh = 32;
       const bw = 64;
       for (let r = 0; r < h / bh; r++) {
         for (let c = -1; c < w / bw + 1; c++) {
           const x = c * bw + (r % 2) * (bw / 2);
-          const v = (70 + r0() * 90) | 0;
+          const v = (48 + r0() * 72) | 0;
           g.fillStyle = `rgb(${v},${v},${v})`;
           g.fillRect(x + 3, r * bh + 3, bw - 6, bh - 6);
-          g.fillStyle = 'rgba(255,255,255,.25)';
-          g.fillRect(x + 3, r * bh + 3, bw - 6, 3);
-          g.fillStyle = 'rgba(0,0,0,.35)';
+          g.fillStyle = 'rgba(255,255,255,.18)';
+          g.fillRect(x + 3, r * bh + 3, bw - 6, 2);
+          g.fillStyle = 'rgba(0,0,0,.42)';
           for (let k = 0; k < 8; k++) {
             g.fillRect(x + 3 + r0() * (bw - 8), r * bh + 5 + r0() * (bh - 10), 2, 2);
           }
@@ -160,15 +160,15 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
     128,
     256,
     (g, w, h) => {
-      g.fillStyle = '#202020';
+      g.fillStyle = '#060606';
       g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 48; i++) {
         g.fillStyle = '#fff';
-        g.fillRect((r0() * w) | 0, (r0() * h * 0.5) | 0, 1, 1);
+        g.fillRect((r0() * w) | 0, (r0() * h * 0.52) | 0, 1, 1);
       }
       g.fillStyle = '#000';
       g.fillRect(w * 0.62, 0, w * 0.2, h);
-      g.fillStyle = '#fff';
+      g.fillStyle = '#dcdcdc';
       g.fillRect(w * 0.65, 0, w * 0.14, h);
       g.fillStyle = '#000';
       for (let y = h * 0.2; y < h; y += h * 0.085) {
@@ -250,8 +250,8 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
     64,
     (g) => {
       const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grad.addColorStop(0, 'rgba(255,255,255,.7)');
-      grad.addColorStop(0.3, 'rgba(255,255,255,.2)');
+      grad.addColorStop(0, 'rgba(255,255,255,.22)');
+      grad.addColorStop(0.28, 'rgba(255,255,255,.05)');
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = grad;
       g.fillRect(0, 0, 64, 64);

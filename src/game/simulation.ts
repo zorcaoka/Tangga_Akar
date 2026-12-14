@@ -1647,7 +1647,8 @@ export class GameSimulation {
     const canTakeOil = Boolean(adjOilItem);
     const canAct = Boolean(
       this.flow === 'playing' &&
-        (stn || canTake || canTakeOil) &&
+        stn &&
+        (this.load > 0 || (!adj && !adjOilItem)) &&
         this.prog >= 1 &&
         !this.putting &&
         !this.fallS &&
@@ -1658,16 +1659,8 @@ export class GameSimulation {
     const actLabel = stn
       ? this.load > 0
         ? 'TARUH & REKAP (E)'
-        : canTakeOil
-          ? 'AMBIL MINYAK (E)'
-          : canTake
-            ? `AMBIL ${CRATE_TIERS[adj!.c.tier].label.toUpperCase()} (E)`
-            : 'POS / KONTRAK (U)'
-      : adjOilItem && (!adj || this.load >= MAX_LOAD)
-        ? 'AMBIL MINYAK (E)'
-        : adj
-          ? `AMBIL ${CRATE_TIERS[adj.c.tier].label.toUpperCase()} (E)`
-          : 'AMBIL (E)';
+        : 'POS / KONTRAK (U)'
+      : 'POS (U)';
 
     const currentHazard = this.hazardAt(this.idx);
 

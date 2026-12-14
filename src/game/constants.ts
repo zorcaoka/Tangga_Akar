@@ -151,7 +151,7 @@ export const UPGRADES: readonly UpgradeSpec[] = [
 ];
 
 export const STORY_LINES: Record<number, string> = {
-  1: 'Peti-peti jatuh dari atas menara. Ambil sebanyak yang kuat kau bawa.',
+  1: 'Dekati peti hingga namanya muncul, lalu tekan E untuk mengambil. Bawa sebanyak yang kuat kau seimbangkan.',
   12: 'Beban di punggung mulai terasa.',
   33: 'Tiga puluh tiga langkah. Hati-hati: batu bisa roboh dan lumut licin.',
   60: 'Jamur-jamur pucat tumbuh di mana cahaya tak pernah singgah. Angin makin ganas.',

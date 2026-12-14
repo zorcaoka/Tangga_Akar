@@ -5,6 +5,7 @@ import {
   CRATE_TIERS,
   FIXED_DT,
   MAX_FRAME_DT,
+  MAX_LOAD,
   OIL_PICKUP_AMOUNT,
   PATH_R,
   SHAKE_DECAY,
@@ -15,9 +16,11 @@ import {
   clamp,
   cratePrice,
   easeInOutQuad,
+  lerp,
   polar,
   qualityLabel,
   rarityStars,
+  smoothstep01,
   stairPosition,
   stepAngle,
 } from './constants';
@@ -143,7 +146,7 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x000000);
-    this.fog = new THREE.Fog(0x000000, 11, 34);
+    this.fog = new THREE.Fog(0x000000, 7, 19);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(44, 1, 0.1, 60);
@@ -162,21 +165,25 @@ uniform sampler2D tC,tD;uniform vec2 res;uniform float near,far;
 float ld(float z){float n=z*2.-1.;return 2.*near*far/(far+near-n*(far-near));}
 float b2(vec2 a){a=floor(a);return fract(dot(a,vec2(.5,a.y*.75)));}
 float b4(vec2 a){return b2(.5*a)*.25+b2(a);}
-float b8(vec2 a){return b4(.5*a)*.25+b2(a);}
 float L(vec2 uv){return dot(texture2D(tC,uv).rgb,vec3(.299,.587,.114));}
 void main(){
   vec2 px=1./res,uv=gl_FragCoord.xy*px;
-  float l=pow(clamp(L(uv),0.,1.),.48);
-  l=smoothstep(.12,.85,l);
+  float raw=clamp(L(uv),0.,1.);
+  float l=pow(raw,.48);
+  l=smoothstep(.10,.84,l);
+  float bands=floor(l*4.+.3)/4.;
   float d=ld(texture2D(tD,uv).r);
   float dl=ld(texture2D(tD,uv-vec2(px.x,0.)).r),dr=ld(texture2D(tD,uv+vec2(px.x,0.)).r);
   float dd=ld(texture2D(tD,uv-vec2(0.,px.y)).r),du=ld(texture2D(tD,uv+vec2(0.,px.y)).r);
-  float th=.035*d+.04;
+  float th=.024*d+.024;
   float behind=d-min(min(dl,dr),min(du,dd));
   float front=max(max(dl,dr),max(du,dd))-d;
-  float v=step(b8(gl_FragCoord.xy)+.002,l);
+  float q=mix(l,bands,.62);
+  float v=step(b4(floor(gl_FragCoord.xy*.5))+.012,q);
+  if(raw>.95) v=1.;
+  else if(raw<.01) v=0.;
   if(behind>th) v=0.;
-  else if(front>th&&du>d+th&&l>.12) v=1.;
+  else if(front>th&&du>d+th&&l>.10) v=1.;
   gl_FragColor=vec4(vec3(v),1.);
 }`,
       depthTest: false,
@@ -193,15 +200,15 @@ void main(){
     this.postMesh = new THREE.Mesh(postGeo, this.postMat);
     this.postScene.add(this.postMesh);
 
-    this.moon = new THREE.DirectionalLight(0xffffff, 1.05);
-    this.lamp = new THREE.PointLight(0xffffff, 7.2, 13.5, 1.35);
+    this.moon = new THREE.DirectionalLight(0xffffff, 0.78);
+    this.lamp = new THREE.PointLight(0xffffff, 7.6, 13.5, 1.35);
     this.lamp.castShadow = true;
     this.lamp.shadow.mapSize.set(512, 512);
     this.lamp.shadow.camera.near = 0.45;
     this.lamp.shadow.camera.far = 14;
     this.lamp.shadow.bias = -0.003;
-    this.bounceLight = new THREE.PointLight(0xffffff, 2.2, 8.5, 1.4);
-    this.hemi = new THREE.HemisphereLight(0xdadada, 0x262626, 0.28);
+    this.bounceLight = new THREE.PointLight(0xffffff, 2.0, 8.0, 1.4);
+    this.hemi = new THREE.HemisphereLight(0xb0b0b0, 0x141414, 0.16);
     this.scene.add(this.moon, this.moon.target, this.lamp, this.bounceLight, this.hemi);
 
     const saved = loadSaveData();
@@ -394,19 +401,19 @@ void main(){
       (this.sim.wind ? Math.sin(this.elapsed * 34) * 0.55 : 0);
 
     if (this.sim.oil <= 0) {
-      this.lamp.intensity = 1.2 + Math.sin(this.elapsed * 29) * 0.35;
-      this.lamp.distance = 4.9;
-      this.bounceLight.intensity = 0.4;
-      this.bounceLight.distance = 3.5;
-      this.fog.near = 4.4;
-      this.fog.far = 15.0;
+      this.lamp.intensity = 1.8 + Math.sin(this.elapsed * 29) * 0.35;
+      this.lamp.distance = 5.5;
+      this.bounceLight.intensity = 0.35;
+      this.bounceLight.distance = 3.6;
+      this.fog.near = 6.5;
+      this.fog.far = 15.5;
     } else {
-      this.lamp.intensity = 2.6 + 5.2 * f + flicker;
-      this.lamp.distance = 7.2 + 6.5 * f;
-      this.bounceLight.intensity = 0.85 + 1.65 * f + flicker * 0.25;
-      this.bounceLight.distance = 5.2 + 3.5 * f;
-      this.fog.near = 8.0 + 4.0 * f;
-      this.fog.far = 23.0 + 12.0 * f;
+      this.lamp.intensity = 3.2 + 4.4 * f + flicker * 0.85;
+      this.lamp.distance = 7.0 + 6.5 * f;
+      this.bounceLight.intensity = 0.65 + 1.35 * f + flicker * 0.2;
+      this.bounceLight.distance = 4.5 + 3.5 * f;
+      this.fog.near = 7.5 + 3.5 * f;
+      this.fog.far = 16.5 + 10.5 * f;
     }
 
     // Aim moonlight from the closest tower window to sweep across roots and bark
@@ -536,7 +543,17 @@ void main(){
     );
 
     const zc = rProj.z;
-    const zq = zc - 2.6;
+    let climbBlend = 0;
+    if (this.sim.climb && !this.sim.fallS) {
+      const ek = clamp(this.sim.prog, 0, 1);
+      climbBlend =
+        ek < 0.22
+          ? smoothstep01(ek / 0.22)
+          : ek < 0.72
+            ? 1
+            : 1 - smoothstep01((ek - 0.72) / 0.28);
+    }
+    const zq = zc - lerp(2.6, 1.4, climbBlend);
     const nx = ((rx - w / 2) / (h / 2)) * tanH;
     const ny = (-(ry - h / 2) / (h / 2)) * tanH;
     const wq = (2 * tanH * zq) / h;
@@ -559,19 +576,19 @@ void main(){
     const oilScale = this.sim.oil <= 0 ? 0.22 : 0.45 + 0.55 * (this.sim.oil / 100);
     this.backShadow.position.set(
       nx * zq,
-      ny * zq + (HERO_QOFF + HERO_H * 0.06) * wq,
+      ny * zq + this.hero.centerOffsetY * wq,
       -zq - 0.03,
     );
-    this.backShadow.scale.set(HERO_W * wq * 1.35, HERO_H * wq * 1.25, 1);
+    this.backShadow.scale.set(HERO_W * wq * 1.35, 272 * wq * 1.25, 1);
 
     this.halo.position.set(nx * zq + lx * wq, ny * zq + ly * wq, -zq - 0.08);
     this.halo.scale.setScalar(
-      120 * wq * oilScale * (1 + Math.sin(this.elapsed * 17) * 0.03),
+      58 * wq * oilScale * (1 + Math.sin(this.elapsed * 17) * 0.03),
     );
 
     const sc = window.innerHeight / h;
     this.heroScr.x = rx * sc;
-    this.heroScr.y = (ry - 150) * sc;
+    this.heroScr.y = (ry - (this.hero.centerOffsetY + 44)) * sc;
   }
 
   private buildOverlayData(): OverlayFrameData {
@@ -582,84 +599,79 @@ void main(){
       this.sim.prog >= 1 &&
       !this.sim.picking &&
       !this.sim.putting &&
-      !this.sim.fallS;
+      !this.sim.fallS &&
+      !this.sim.danger &&
+      !this.sim.climb;
     const adj = readyToPick ? this.sim.adjCrate() : null;
     const adjOil = readyToPick ? this.sim.adjOil() : null;
+    const canPickCrate = Boolean(adj && this.sim.load < MAX_LOAD);
+    const canPickOil = Boolean(adjOil && (!adj || this.sim.load >= MAX_LOAD));
 
-    if (active) {
+    if (readyToPick) {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      for (const c of this.crates.crates.values()) {
-        if (c.fall || !c.mesh.visible || Math.abs(c.k - this.sim.idx) > 10) continue;
+      if (canPickCrate && adj) {
+        const c = adj.c;
         this.tmpTip.copy(c.mesh.position);
         this.tmpTip.y += (CRATE_BASE_SIZE * CRATE_TIERS[c.tier].scale) / 2 + 0.08;
         this.tmpTip.project(this.camera);
         if (
-          this.tmpTip.z > 1 ||
-          Math.abs(this.tmpTip.x) > 1.05 ||
-          Math.abs(this.tmpTip.y) > 1
+          this.tmpTip.z <= 1 &&
+          Math.abs(this.tmpTip.x) <= 1.05 &&
+          Math.abs(this.tmpTip.y) <= 1
         ) {
-          continue;
+          const d = Math.abs(c.k - this.sim.idx);
+          tips.push({
+            kind: 'crate',
+            k: c.k,
+            dd: c.k - this.sim.idx,
+            name: c.name.toUpperCase(),
+            starsText: rarityStars(c.rar),
+            tierLabel: CRATE_TIERS[c.tier].label,
+            qualityText: qualityLabel(c.q),
+            special: c.special,
+            price: cratePrice({ t: c.tier, q: c.q, r: c.rar, sp: c.special }),
+            distanceMeters: +(d * STEP_DIST).toFixed(1),
+            rar: c.rar,
+            near: true,
+            far: false,
+            screenX: ((this.tmpTip.x + 1) / 2) * vw,
+            screenY: ((1 - this.tmpTip.y) / 2) * vh,
+          });
         }
-        const d = Math.abs(c.k - this.sim.idx);
-        const near = Boolean(adj && adj.c === c);
-        tips.push({
-          kind: 'crate',
-          k: c.k,
-          dd: c.k - this.sim.idx,
-          name: c.name.toUpperCase(),
-          starsText: rarityStars(c.rar),
-          tierLabel: CRATE_TIERS[c.tier].label,
-          qualityText: qualityLabel(c.q),
-          special: c.special,
-          price: cratePrice({ t: c.tier, q: c.q, r: c.rar, sp: c.special }),
-          distanceMeters: +(d * STEP_DIST).toFixed(1),
-          rar: c.rar,
-          near,
-          far: !near && d > 3,
-          screenX: ((this.tmpTip.x + 1) / 2) * vw,
-          screenY: ((1 - this.tmpTip.y) / 2) * vh,
-        });
-      }
-
-      for (const oil of this.crates.oilPickups.values()) {
-        if (!oil.mesh.visible || Math.abs(oil.k - this.sim.idx) > 10) continue;
+      } else if (canPickOil && adjOil) {
+        const oil = adjOil.o;
         this.tmpTip.copy(oil.mesh.position);
         this.tmpTip.y += 0.42;
         this.tmpTip.project(this.camera);
         if (
-          this.tmpTip.z > 1 ||
-          Math.abs(this.tmpTip.x) > 1.05 ||
-          Math.abs(this.tmpTip.y) > 1
+          this.tmpTip.z <= 1 &&
+          Math.abs(this.tmpTip.x) <= 1.05 &&
+          Math.abs(this.tmpTip.y) <= 1
         ) {
-          continue;
+          const d = Math.abs(oil.k - this.sim.idx);
+          tips.push({
+            kind: 'oil',
+            k: oil.k,
+            dd: oil.k - this.sim.idx,
+            name: 'MINYAK LENTERA',
+            starsText: `+${OIL_PICKUP_AMOUNT}%`,
+            tierLabel: 'botol',
+            qualityText: 'isi ulang',
+            special: null,
+            price: 0,
+            distanceMeters: +(d * STEP_DIST).toFixed(1),
+            rar: 3,
+            near: true,
+            far: false,
+            screenX: ((this.tmpTip.x + 1) / 2) * vw,
+            screenY: ((1 - this.tmpTip.y) / 2) * vh,
+          });
         }
-        const d = Math.abs(oil.k - this.sim.idx);
-        const near = Boolean(adjOil && adjOil.o === oil && !adj);
-        tips.push({
-          kind: 'oil',
-          k: oil.k,
-          dd: oil.k - this.sim.idx,
-          name: 'MINYAK LENTERA',
-          starsText: `+${OIL_PICKUP_AMOUNT}%`,
-          tierLabel: 'botol',
-          qualityText: 'isi ulang',
-          special: null,
-          price: 0,
-          distanceMeters: +(d * STEP_DIST).toFixed(1),
-          rar: 3,
-          near,
-          far: !near && d > 4,
-          screenX: ((this.tmpTip.x + 1) / 2) * vw,
-          screenY: ((1 - this.tmpTip.y) / 2) * vh,
-        });
       }
-
-      tips.sort((a, b) => Math.abs(a.dd) - Math.abs(b.dd));
-      if (tips.length > 4) tips.length = 4;
     }
 
-    const nearTip = tips.find((t) => t.near) ?? null;
+    const nearTip = tips[0] ?? null;
 
     return {
       heroX: this.heroScr.x,

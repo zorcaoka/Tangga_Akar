@@ -4,7 +4,7 @@ import type { HeroPoseInput } from './types';
 
 export const HERO_SCALE = 1.2;
 export const HERO_W = 352;
-export const HERO_H = 272;
+export const HERO_H = 432;
 export const HERO_AX = 176;
 export const HERO_AY = 232;
 export const HERO_QOFF = HERO_AY - HERO_H / 2;
@@ -515,6 +515,7 @@ export class Hero2D {
   public readonly tex: THREE.DataTexture;
   public readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   public readonly lantern = { x: 10, y: 120 };
+  public centerOffsetY = 96;
 
   private readonly sp = {
     hem: new Spring2D(),
@@ -863,22 +864,24 @@ export class Hero2D {
         this.stepId = c.stepId;
         this.legStair = [idx, idx];
         this.relax = 0;
-        hb = ek < 0.22 ? smoothstep01(ek / 0.22) : ek < 0.7 ? 1 : 1 - smoothstep01((ek - 0.7) / 0.3);
-        const rise = smoothstep01((ek - 0.4) / 0.4);
-        hands[0] = p1.x - 3;
-        hands[1] = p1.y + 1;
-        hangHip[0] = hands[0] - 8 + 10 * rise;
-        hangHip[1] = hands[1] - 84 + 62 * rise;
+        hb = ek < 0.22 ? smoothstep01(ek / 0.22) : ek < 0.72 ? 1 : 1 - smoothstep01((ek - 0.72) / 0.28);
+        const rise = smoothstep01((ek - 0.35) / 0.48);
+        hands[0] = p1.x - 2;
+        hands[1] = p1.y + 2;
+        hangHip[0] = lerp(hands[0] - 8, p1.x + 6, rise);
+        hangHip[1] = lerp(hands[1] - 58, p1.y + 44, rise);
         const u = smoothstep01(ek);
-        const scr = Math.sin(t * 13) * 4 * (ek > 0.3 && ek < 0.85 ? 1 : 0);
+        const scr = Math.sin(t * 13) * 4 * (ek > 0.25 && ek < 0.85 ? 1 : 0);
         for (let i = 0; i < 2; i++) {
           const baseX = lerp(p0.x, p1.x, u) + 14;
           const baseY = lerp(p0.y, p1.y, u);
+          const hangToeX = lerp(hangHip[0] + 6, p1.x + 12, rise) + (i ? -5 : 5) + scr * (i ? -1 : 1);
+          const hangToeY = lerp(hangHip[1] - 46, p1.y + 2, rise) + (i ? 4 : 0) + Math.abs(scr);
           legs[i].toe = [
-            lerp(baseX, hangHip[0] + 8 + (i ? -5 : 5) + scr * (i ? -1 : 1), hb),
-            lerp(baseY, hangHip[1] - 60 + (i ? 4 : 0) + Math.abs(scr), hb),
+            lerp(baseX, hangToeX, hb),
+            lerp(baseY, hangToeY, hb),
           ];
-          legs[i].pitch = lerp(0, -0.5 + (i ? 0.25 : 0), hb);
+          legs[i].pitch = lerp(0, lerp(-0.48 + (i ? 0.24 : 0), 0, rise), hb);
         }
       }
     }
@@ -935,6 +938,7 @@ export class Hero2D {
     this.phx = this.hx;
     this.phy = this.hy;
     const hip: [number, number] = [Math.round(this.hx), Math.round(this.hy)];
+    this.centerOffsetY = (hip[1] + 24) * HERO_SCALE;
 
     // Torso & head
     const headUp = (this.act === 'look' ? 0.55 * env : 0) + (this.act === 'lantern' ? 0.5 * env : 0);

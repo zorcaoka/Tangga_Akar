@@ -1289,6 +1289,8 @@ body,
 .tip.near {
   border-width: 2px;
   box-shadow: 0 0 0 2px #000;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .tip.oil {
@@ -1312,61 +1314,6 @@ body,
 
 .tip.small .ds {
   align-self: center;
-}
-
-#acts {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  pointer-events: none;
-}
-
-#acts button {
-  pointer-events: auto;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  color: #fff;
-  border: none;
-  padding: 0 4px;
-  font: 12px/1.1 'Silkscreen', monospace;
-  text-shadow:
-    -2px -2px 0 #000,
-    0 -2px 0 #000,
-    2px -2px 0 #000,
-    -2px 0 0 #000,
-    2px 0 0 #000,
-    -2px 2px 0 #000,
-    0 2px 0 #000,
-    2px 2px 0 #000;
-  cursor: pointer;
-  text-align: left;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-
-#acts button.on,
-#acts button:active {
-  background: transparent;
-  color: #fff;
-}
-
-#acts button:focus-visible {
-  outline: 2px dashed #fff;
-  outline-offset: 2px;
-}
-
-#acts button[disabled] {
-  opacity: 0.45;
-  cursor: default;
-}
-
-#acts kbd {
-  padding-left: 4px;
-  font: 10px 'Silkscreen', monospace;
-  opacity: 0.9;
 }
 
 /* Floating crate pickup feedback (+NamaItem & rarity stars) */

@@ -676,125 +676,54 @@ export class RainDrops {
 interface BatPivot {
   sx: number;
   arm: THREE.Group;
-  hand: THREE.Group;
+  tip: THREE.Group;
 }
 
 interface BatEntity {
   g: THREE.Group;
   pivots: BatPivot[];
+  active: boolean;
+  wait: number;
+  life: number;
+  maxLife: number;
   ang: number;
   rad: number;
-  w: number;
-  yo: number;
   y: number;
+  dir: 1 | -1;
+  angSpeed: number;
+  radAmp: number;
+  radFreq: number;
+  yDrift: number;
+  yAmp: number;
+  yFreq: number;
   ph: number;
   fr: number;
 }
 
-function makeScallopedQuad(
-  p00: [number, number, number],
-  p10: [number, number, number],
-  p01: [number, number, number],
-  p11: [number, number, number],
-  scallop: number,
-  camber: number,
-  sx: number,
-  segU = 5,
-  segV = 4,
-): THREE.BufferGeometry {
+function makeSimpleWing(pts: [number, number, number][], sx: number): THREE.BufferGeometry {
   const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-
-  for (let iv = 0; iv <= segV; iv++) {
-    const v = iv / segV;
-    const arch = Math.sin(Math.PI * v) * camber;
-    for (let iu = 0; iu <= segU; iu++) {
-      const u = iu / segU;
-      const topX = lerp(p00[0], p10[0], u);
-      const topY = lerp(p00[1], p10[1], u);
-      const topZ = lerp(p00[2], p10[2], u);
-      const botX = lerp(p01[0], p11[0], u);
-      const botY = lerp(p01[1], p11[1], u);
-      const botZ = lerp(p01[2], p11[2], u);
-      const sc = Math.sin(Math.PI * u) * scallop * (v * v);
-      const x = lerp(topX, botX, v) - sx * sc * 0.12;
-      const y = lerp(topY, botY, v) + arch * Math.sin(Math.PI * (0.15 + 0.7 * u)) + sc * 0.18;
-      const z = lerp(topZ, botZ, v) + sc;
-      pos.push(x, y, z);
-      uv.push(u, v);
-    }
-  }
-
-  const row = segU + 1;
-  for (let iv = 0; iv < segV; iv++) {
-    for (let iu = 0; iu < segU; iu++) {
-      const a = iv * row + iu;
-      const b = a + 1;
-      const c = a + row;
-      const d = c + 1;
-      if (sx > 0) idx.push(a, c, b, b, c, d);
-      else idx.push(a, b, c, b, d, c);
-    }
-  }
-
+  for (const p of pts) pos.push(...p);
+  const idx = sx > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function makeWingSpar(
-  a: [number, number, number],
-  b: [number, number, number],
-  r0: number,
-  r1: number,
-): THREE.BufferGeometry {
-  const va = new THREE.Vector3(...a);
-  const vb = new THREE.Vector3(...b);
-  const dir = vb.clone().sub(va);
-  const len = dir.length();
-  const g = new THREE.CylinderGeometry(r1, r0, len, 5, 1);
-  g.translate(0, len / 2, 0);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
-  g.translate(va.x, va.y, va.z);
-  const nonIndexed = g.index ? g.toNonIndexed() : g;
-  if (nonIndexed !== g) g.dispose();
+  const nonIndexed = g.toNonIndexed();
+  g.dispose();
+  nonIndexed.computeVertexNormals();
   return nonIndexed;
 }
 
-function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const prepped = parts.map((p) => {
-    const out = p.index ? p.toNonIndexed() : p;
-    if (out !== p) p.dispose();
-    return out;
-  });
-  const merged = mergeGeometries(prepped);
-  for (const p of prepped) p.dispose();
-  return merged;
-}
+const BAT_COUNT = 3;
 
 export class BatFlock {
   private readonly bats: BatEntity[] = [];
   private readonly scene: THREE.Scene;
   private readonly geometries: THREE.BufferGeometry[] = [];
-  private readonly batBodyMat = new THREE.MeshStandardMaterial({
-    color: 0xdedede,
-    emissive: 0x3a3a3a,
-    roughness: 0.88,
+  private readonly batMat = new THREE.MeshStandardMaterial({
+    color: 0xd0d0d0,
+    emissive: 0x1e1e1e,
+    roughness: 0.9,
     flatShading: true,
-  });
-  private readonly batBoneMat = new THREE.MeshStandardMaterial({
-    color: 0xebebeb,
-    emissive: 0x484848,
-    roughness: 0.8,
-  });
-  private readonly batWingMat = new THREE.MeshStandardMaterial({
-    color: 0xb2b2b2,
-    emissive: 0x282828,
-    roughness: 0.92,
     side: THREE.DoubleSide,
   });
 
@@ -804,20 +733,30 @@ export class BatFlock {
 
   constructor(scene: THREE.Scene, initialCamY: number) {
     this.scene = scene;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < BAT_COUNT; i++) {
       const { g, pivots } = this.buildBatMesh();
-      g.scale.setScalar(0.86 + (i % 3) * 0.16);
+      g.scale.setScalar(0.78 + (i % 2) * 0.16);
+      g.visible = false;
       scene.add(g);
       this.bats.push({
         g,
         pivots,
-        ang: Math.random() * TAU,
-        rad: 6.5 + Math.random() * 9,
-        w: (0.18 + Math.random() * 0.25) * (Math.random() < 0.5 ? -1 : 1),
-        yo: -4 + Math.random() * 10,
-        y: initialCamY + i,
-        ph: Math.random() * 9,
-        fr: 10.5 + Math.random() * 3.5,
+        active: false,
+        wait: 2.2 + i * 3.8 + Math.random() * 3.5,
+        life: 0,
+        maxLife: 1.5,
+        ang: 0,
+        rad: 8,
+        y: initialCamY,
+        dir: 1,
+        angSpeed: 1.2,
+        radAmp: 1.4,
+        radFreq: 4,
+        yDrift: 0,
+        yAmp: 0.8,
+        yFreq: 5,
+        ph: Math.random() * TAU,
+        fr: 20,
       });
     }
   }
@@ -830,152 +769,133 @@ export class BatFlock {
   private buildBatMesh(): { g: THREE.Group; pivots: BatPivot[] } {
     const g = new THREE.Group();
 
-    const torsoG = this.trackGeo(new THREE.SphereGeometry(0.095, 10, 8));
-    const tp = torsoG.attributes.position;
-    for (let i = 0; i < tp.count; i++) {
-      let x = tp.getX(i);
-      let y = tp.getY(i);
-      let z = tp.getZ(i);
-      const taper = z < 0 ? 1 + z * 2.6 : 1 - z * 1.1;
-      x *= 0.86 * Math.max(0.42, taper);
-      y *= 0.78 * Math.max(0.45, taper);
-      z *= 1.65;
-      tp.setXYZ(i, x, y, z);
-    }
-    torsoG.computeVertexNormals();
-    const torso = new THREE.Mesh(torsoG, this.batBodyMat);
-    torso.position.set(0, 0, -0.01);
-    g.add(torso);
-
-    const head = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(0.064, 9, 7)),
-      this.batBodyMat,
-    );
-    head.scale.set(0.92, 0.88, 1.08);
-    head.position.set(0, 0.028, 0.145);
-    g.add(head);
-
-    const snout = new THREE.Mesh(
-      this.trackGeo(new THREE.ConeGeometry(0.032, 0.065, 6)),
-      this.batBodyMat,
-    );
-    snout.rotation.x = Math.PI / 2;
-    snout.position.set(0, 0.016, 0.21);
-    g.add(snout);
+    // Sleek, simple angular body + pointed ears for clean 1-bit silhouette
+    const bodyG = this.trackGeo(new THREE.OctahedronGeometry(0.085, 0));
+    bodyG.scale(0.75, 0.65, 1.85);
+    const body = new THREE.Mesh(bodyG, this.batMat);
+    g.add(body);
 
     for (const sx of [1, -1]) {
-      const earG = this.trackGeo(new THREE.ConeGeometry(0.028, 0.095, 5));
-      earG.scale(1, 1, 0.52);
-      const ear = new THREE.Mesh(earG, this.batBoneMat);
-      ear.position.set(sx * 0.038, 0.092, 0.145);
-      ear.rotation.set(0.26, sx * 0.18, -sx * 0.34);
+      const earG = this.trackGeo(new THREE.ConeGeometry(0.025, 0.08, 3));
+      const ear = new THREE.Mesh(earG, this.batMat);
+      ear.position.set(sx * 0.032, 0.068, 0.09);
+      ear.rotation.set(0.25, 0, -sx * 0.35);
       g.add(ear);
     }
 
-    const tailMem = this.trackGeo(
-      mergeAndDispose([
-        makeScallopedQuad([0, -0.005, -0.13], [0.052, -0.012, -0.22], [0, -0.012, -0.235], [0.052, -0.012, -0.22], 0.028, 0.006, 1, 3, 2),
-        makeScallopedQuad([0, -0.005, -0.13], [-0.052, -0.012, -0.22], [0, -0.012, -0.235], [-0.052, -0.012, -0.22], 0.028, 0.006, -1, 3, 2),
-      ]),
-    );
-    const tailBones = this.trackGeo(
-      mergeAndDispose([
-        makeWingSpar([0.03, -0.01, -0.12], [0.054, -0.014, -0.23], 0.009, 0.005),
-        makeWingSpar([-0.03, -0.01, -0.12], [-0.054, -0.014, -0.23], 0.009, 0.005),
-      ]),
-    );
-    g.add(new THREE.Mesh(tailMem, this.batWingMat), new THREE.Mesh(tailBones, this.batBoneMat));
-
     const pivots = [1, -1].map((sx) => {
-      const armPivot = new THREE.Group();
-      armPivot.position.set(sx * 0.055, 0.026, 0.055);
-      g.add(armPivot);
+      const arm = new THREE.Group();
+      arm.position.set(sx * 0.04, 0.01, 0.04);
+      g.add(arm);
 
-      const wrist: [number, number, number] = [sx * 0.31, 0.036, 0.075];
-      const elbowRear: [number, number, number] = [sx * 0.27, -0.026, -0.19];
-      const innerMem = this.trackGeo(
-        makeScallopedQuad([0, 0.006, 0.06], wrist, [0, -0.018, -0.15], elbowRear, 0.055, 0.028, sx, 5, 4),
+      const innerGeo = this.trackGeo(
+        makeSimpleWing(
+          [
+            [0, 0, 0.04],
+            [sx * 0.24, 0.02, 0.06],
+            [sx * 0.21, -0.02, -0.17],
+            [0, -0.01, -0.14],
+          ],
+          sx,
+        ),
       );
-      armPivot.add(new THREE.Mesh(innerMem, this.batWingMat));
+      arm.add(new THREE.Mesh(innerGeo, this.batMat));
 
-      const armBones = this.trackGeo(
-        mergeAndDispose([
-          makeWingSpar([0, 0, 0], wrist, 0.015, 0.011),
-          makeWingSpar(wrist, [wrist[0] + sx * 0.018, wrist[1] + 0.026, wrist[2] + 0.035], 0.008, 0.003),
-        ]),
+      const tip = new THREE.Group();
+      tip.position.set(sx * 0.24, 0.02, 0.06);
+      arm.add(tip);
+
+      const outerGeo = this.trackGeo(
+        makeSimpleWing(
+          [
+            [0, 0, 0],
+            [sx * 0.34, -0.02, -0.08],
+            [sx * 0.17, -0.04, -0.24],
+            [-sx * 0.03, -0.04, -0.23],
+          ],
+          sx,
+        ),
       );
-      armPivot.add(new THREE.Mesh(armBones, this.batBoneMat));
+      tip.add(new THREE.Mesh(outerGeo, this.batMat));
 
-      const handPivot = new THREE.Group();
-      handPivot.position.set(...wrist);
-      armPivot.add(handPivot);
-
-      const fTip: [number, number, number] = [sx * 0.52, -0.012, -0.065];
-      const fMid: [number, number, number] = [sx * 0.39, -0.038, -0.245];
-      const fInn: [number, number, number] = [sx * 0.13, -0.048, -0.305];
-      const fRoot: [number, number, number] = [-sx * 0.04, -0.062, -0.265];
-
-      const outerMem = this.trackGeo(
-        mergeAndDispose([
-          makeScallopedQuad([0, 0, 0], fTip, fMid, fTip, 0.048, 0.022, sx, 5, 4),
-          makeScallopedQuad([0, 0, 0], fMid, fInn, fMid, 0.062, 0.02, sx, 5, 4),
-          makeScallopedQuad([0, 0, 0], fInn, fRoot, fInn, 0.058, 0.016, sx, 4, 4),
-        ]),
-      );
-      handPivot.add(new THREE.Mesh(outerMem, this.batWingMat));
-
-      const fingerBones = this.trackGeo(
-        mergeAndDispose([
-          makeWingSpar([0, 0, 0], fTip, 0.01, 0.004),
-          makeWingSpar([0, 0, 0], fMid, 0.009, 0.0035),
-          makeWingSpar([0, 0, 0], fInn, 0.008, 0.0035),
-        ]),
-      );
-      handPivot.add(new THREE.Mesh(fingerBones, this.batBoneMat));
-
-      return { sx, arm: armPivot, hand: handPivot };
+      return { sx, arm, tip };
     });
 
     return { g, pivots };
   }
 
+  private spawnBat(b: BatEntity, camY: number, camera: THREE.PerspectiveCamera): void {
+    const camAz = Math.atan2(camera.position.z, camera.position.x);
+    b.dir = Math.random() < 0.5 ? 1 : -1;
+    b.active = true;
+    b.life = 0;
+    b.maxLife = 1.0 + Math.random() * 1.1;
+    b.ang = camAz - b.dir * (0.78 + Math.random() * 0.42);
+    b.rad = 5.4 + Math.random() * 7.8;
+    b.y = camY - 2.2 + Math.random() * 5.8;
+    b.angSpeed = 0.95 + Math.random() * 0.85;
+    b.radAmp = 0.8 + Math.random() * 1.6;
+    b.radFreq = 3.2 + Math.random() * 3.8;
+    b.yDrift = (Math.random() - 0.5) * 2.4;
+    b.yAmp = 0.45 + Math.random() * 0.95;
+    b.yFreq = 4.5 + Math.random() * 4.5;
+    b.ph = Math.random() * TAU;
+    b.fr = 18 + Math.random() * 7;
+    b.g.visible = true;
+  }
+
   public update(dt: number, elapsed: number, camY: number, camera: THREE.PerspectiveCamera): void {
     for (const b of this.bats) {
-      const w = b.w * (1 + 0.5 * Math.sin(elapsed * 0.6 + b.ph));
-      b.ang += w * dt;
-      const rad = b.rad + Math.sin(elapsed * 0.45 + b.ph) * 2.2;
-      const glide = smoothrange(-0.55, -0.82, Math.sin(elapsed * 0.85 + b.ph));
-      const phase = elapsed * b.fr + b.ph;
-      const raw = Math.sin(phase) + 0.22 * Math.sin(2 * phase);
-      const flap = lerp(raw * 0.62, 0.14, glide);
-      const upstroke = Math.max(0, Math.sin(phase));
-      const handFold = lerp(-upstroke * 0.52 + Math.max(0, -Math.sin(phase)) * 0.14, -0.08, glide);
-      const handSweep = lerp(-upstroke * 0.22, -0.16, glide);
-      const bob = -Math.sin(phase - 0.55) * 0.045 * (1 - glide);
+      if (!b.active) {
+        b.wait -= dt;
+        if (b.wait <= 0) {
+          this.spawnBat(b, camY, camera);
+        } else {
+          continue;
+        }
+      }
 
-      b.y += (camY + b.yo + Math.sin(elapsed * 1.3 + b.ph) * 1.4 - b.y) * Math.min(1, dt * 0.8);
-      polar(rad, b.ang, b.y + bob, this.posVec);
+      b.life += dt;
+      if (b.life >= b.maxLife) {
+        b.active = false;
+        b.g.visible = false;
+        b.wait = 4.5 + Math.random() * 9.5;
+        continue;
+      }
+
+      const burst = 1 + 0.35 * Math.sin(b.life * 6.5 + b.ph);
+      const w = b.dir * b.angSpeed * burst;
+      b.ang += w * dt;
+      b.y += b.yDrift * dt;
+
+      const rad = b.rad + Math.sin(b.life * b.radFreq + b.ph) * b.radAmp;
+      const yOsc = Math.sin(b.life * b.yFreq + b.ph) * b.yAmp;
+
+      const phase = elapsed * b.fr + b.ph;
+      const glide = smoothrange(-0.65, -0.88, Math.sin(b.life * 3.2 + b.ph));
+      const flap = lerp(Math.sin(phase) * 0.72, 0.16, glide);
+      const tipFold = lerp(-Math.max(0, Math.sin(phase)) * 0.65, -0.1, glide);
+      const bob = -Math.sin(phase - 0.4) * 0.05 * (1 - glide);
+
+      polar(rad, b.ang, b.y + yOsc + bob, this.posVec);
       b.g.position.copy(this.posVec);
 
       this.diffVec.copy(b.g.position).sub(camera.position);
-      if (this.diffVec.length() < 7) {
-        b.g.position.copy(camera.position).addScaledVector(this.diffVec.normalize(), 7);
+      if (this.diffVec.length() < 6.5) {
+        b.g.position.copy(camera.position).addScaledVector(this.diffVec.normalize(), 6.5);
       }
 
-      const dir = Math.sign(w);
-      const tx = -Math.sin(b.ang) * dir;
-      const tz = Math.cos(b.ang) * dir;
+      const tx = -Math.sin(b.ang) * b.dir;
+      const tz = Math.cos(b.ang) * b.dir;
       const climb =
-        Math.cos(elapsed * 1.3 + b.ph) * 0.25 + Math.cos(phase - 0.55) * 0.12 * (1 - glide);
+        b.yDrift * 0.28 + Math.cos(b.life * b.yFreq + b.ph) * b.yAmp * 0.35;
       this.lookVec.set(b.g.position.x + tx, b.g.position.y + climb, b.g.position.z + tz);
       b.g.lookAt(this.lookVec);
-      b.g.rotateZ((-0.28 - 0.14 * glide) * dir);
+      b.g.rotateZ((-0.38 - 0.2 * Math.sin(b.life * 5 + b.ph)) * b.dir);
 
       for (const p of b.pivots) {
         p.arm.rotation.z = p.sx * flap;
-        p.arm.rotation.y = p.sx * lerp(0.06 * Math.sin(phase), -0.08, glide);
-        p.hand.rotation.z = p.sx * handFold;
-        p.hand.rotation.y = p.sx * handSweep;
+        p.tip.rotation.z = p.sx * tipFold;
       }
     }
   }
@@ -984,9 +904,7 @@ export class BatFlock {
     for (const b of this.bats) this.scene.remove(b.g);
     for (const g of this.geometries) g.dispose();
     this.geometries.length = 0;
-    this.batBodyMat.dispose();
-    this.batBoneMat.dispose();
-    this.batWingMat.dispose();
+    this.batMat.dispose();
   }
 }
 

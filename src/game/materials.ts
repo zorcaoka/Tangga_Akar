@@ -22,53 +22,53 @@ export function createWorldMaterials(
   cyclopsTexture: THREE.Texture,
 ): WorldMaterials {
   const bark = new THREE.MeshStandardMaterial({
-    color: 0xd8d2c8,
-    roughness: 0.82,
-    metalness: 0.04,
+    color: 0xc6bfb4,
+    roughness: 0.88,
+    metalness: 0.03,
     map: textures.bark,
     bumpMap: textures.bark,
-    bumpScale: 1.8,
+    bumpScale: 2.0,
   });
 
   const barkDark = new THREE.MeshStandardMaterial({
-    color: 0x7e7870,
-    roughness: 0.9,
+    color: 0x5e5852,
+    roughness: 0.92,
     map: textures.bark,
   });
 
   const stone = new THREE.MeshStandardMaterial({
-    color: 0xd8d8d8,
-    roughness: 0.88,
+    color: 0xd2d2d2,
+    roughness: 0.9,
     map: textures.stone,
     bumpMap: textures.stone,
-    bumpScale: 1.8,
+    bumpScale: 2.0,
     flatShading: true,
   });
 
   const crackStair = new THREE.MeshStandardMaterial({
-    color: 0x7c7c7c,
+    color: 0x727272,
     roughness: 1,
     map: textures.crack,
     bumpMap: textures.crack,
-    bumpScale: 4,
+    bumpScale: 4.5,
     flatShading: true,
   });
 
   const mossStair = new THREE.MeshStandardMaterial({
-    color: 0xe6e6e6,
-    emissive: 0x222222,
-    roughness: 0.75,
+    color: 0xdcdcdc,
+    emissive: 0x161616,
+    roughness: 0.8,
     flatShading: true,
   });
 
   const moss = new THREE.MeshStandardMaterial({
-    color: 0xbdbdbd,
+    color: 0x9a9a9a,
     roughness: 1,
     flatShading: true,
   });
 
   const wall = new THREE.MeshStandardMaterial({
-    color: 0x9a9a9a,
+    color: 0x646464,
     roughness: 1,
     map: textures.brick,
     bumpMap: textures.brick,
@@ -77,9 +77,9 @@ export function createWorldMaterials(
   });
 
   const shroom = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.55,
-    emissive: 0x262626,
+    color: 0xe6e6e6,
+    roughness: 0.65,
+    emissive: 0x181818,
   });
 
   const win = new THREE.MeshBasicMaterial({
@@ -93,16 +93,16 @@ export function createWorldMaterials(
   });
 
   const claw = new THREE.MeshStandardMaterial({
-    color: 0xa6a6a6,
-    emissive: 0x2c2c2c,
-    roughness: 0.82,
+    color: 0x989898,
+    emissive: 0x242424,
+    roughness: 0.85,
     flatShading: true,
     fog: false,
   });
 
   const clawNail = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0x6e6e6e,
+    emissive: 0x686868,
     roughness: 0.45,
     flatShading: true,
     fog: false,

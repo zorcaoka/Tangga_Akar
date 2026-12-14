@@ -14,7 +14,6 @@ import {
 import { GameEngine } from './game/engine';
 import { loadSaveData } from './game/storage';
 import type {
-  CrateTipData,
   HudSnapshot,
   OverlayFrameData,
   PickupFeedbackEvent,
@@ -198,7 +197,6 @@ export default function App() {
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
-  const actsRef = useRef<HTMLDivElement | null>(null);
 
   const overlayCacheRef = useRef({
     gmLeft: '',
@@ -212,12 +210,6 @@ export default function App() {
     sayText: '',
     sayLeft: -9999,
     sayTop: -9999,
-    actsVisible: false,
-    actsW: 110,
-    actsH: 44,
-    actsStateKey: '',
-    actsLeft: -9999,
-    actsTop: -9999,
   });
 
   const tipSlotsRef = useRef<TipSlotRefs[]>([
@@ -431,7 +423,6 @@ export default function App() {
     const placed: RectBox[] = [...reservedAlerts];
     let tipCount = 0;
     let visBoxCount = 0;
-    let nearTip: CrateTipData | null = null;
     const hideFarTips =
       reservedAlerts.length > 0 || (isCompact && overlay.tips.length > 2);
     const minTipTop = isCompact ? 96 : 110;
@@ -487,7 +478,7 @@ export default function App() {
             slot.sub.textContent = `${tip.starsText} · ${tip.tierLabel} (${tip.qualityText})${spLabel} · ★${tip.price}`;
           }
         }
-        if (slot.dist) slot.dist.textContent = `${tip.distanceMeters}m`;
+        if (slot.dist) slot.dist.textContent = '';
       }
 
       if (!slot.visible || slot.lastClass !== cls) {
@@ -533,50 +524,8 @@ export default function App() {
       box.y1 = top - 32 - h;
       box.y2 = top - 32;
       tipCount++;
-      if (tip.near) nearTip = tip;
     }
     visibleTipBoxesRef.current.count = visBoxCount;
-
-    const actsEl = actsRef.current;
-    if (actsEl) {
-      if (!isPlaying || !nearTip) {
-        if (cache.actsVisible) {
-          cache.actsVisible = false;
-          actsEl.classList.add('hide');
-        }
-      } else {
-        const stateKey = `${nearTip.kind}|${currentHud.load >= currentHud.maxLoad ? 1 : 0}`;
-        let needActsMeasure = false;
-        if (!cache.actsVisible) {
-          cache.actsVisible = true;
-          actsEl.classList.remove('hide');
-          needActsMeasure = true;
-        }
-        if (cache.actsStateKey !== stateKey) {
-          cache.actsStateKey = stateKey;
-          needActsMeasure = true;
-        }
-        if (needActsMeasure) {
-          cache.actsW = actsEl.offsetWidth || 110;
-          cache.actsH = actsEl.offsetHeight || 44;
-        }
-        const aw = cache.actsW;
-        const ah = cache.actsH;
-        let ax = nearTip.screenX + 34;
-        if (ax + aw > vw - 8) {
-          ax = Math.max(8, nearTip.screenX - 34 - aw);
-        }
-        const ay = clamp(nearTip.screenY - 4, minTipTop, Math.max(minTipTop, vh - ah - 130));
-        if (Math.abs(cache.actsLeft - ax) >= 0.5) {
-          cache.actsLeft = ax;
-          actsEl.style.left = `${ax.toFixed(1)}px`;
-        }
-        if (Math.abs(cache.actsTop - ay) >= 0.5) {
-          cache.actsTop = ay;
-          actsEl.style.top = `${ay.toFixed(1)}px`;
-        }
-      }
-    }
   }, []);
 
   const spawnPickupToast = useCallback((ev: PickupFeedbackEvent) => {
@@ -987,7 +936,6 @@ export default function App() {
   const showPlay = hud.flow === 'playing';
   const needLeft = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'right';
   const needRight = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'left';
-  const nearIsOil = hud.canTakeOil && (!hud.canTake || hud.load >= hud.maxLoad);
   const contractTargetAccepted = Boolean(
     hud.activeContract &&
       hud.offeredContract &&
@@ -1193,7 +1141,7 @@ export default function App() {
       {/* Character speech bubble */}
       <div ref={sayRef} id="say" className="hide" />
 
-      {/* Floating crate & oil labels + action menu */}
+      {/* Floating crate & oil labels (only shown when in pickup position) */}
       <div id="tips">
         {[0, 1, 2, 3].map((slotIdx) => (
           <div
@@ -1202,6 +1150,12 @@ export default function App() {
               tipSlotsRef.current[slotIdx].root = el;
             }}
             className="tip hide"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              engineRef.current?.unlockAudio();
+              engineRef.current?.doTake();
+            }}
           >
             <span
               className="ic"
@@ -1231,43 +1185,6 @@ export default function App() {
             />
           </div>
         ))}
-
-        <div ref={actsRef} id="acts" className="hide">
-          {nearIsOil ? (
-            <button
-              type="button"
-              className="on"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                engineRef.current?.unlockAudio();
-                engineRef.current?.doTake();
-              }}
-            >
-              <span>Isi Minyak (+45%)</span>
-              <kbd>E</kbd>
-            </button>
-          ) : hud.load >= hud.maxLoad ? (
-            <button type="button" disabled>
-              <span>Punggung penuh ({hud.maxLoad})</span>
-              <kbd>E</kbd>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="on"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                engineRef.current?.unlockAudio();
-                engineRef.current?.doTake();
-              }}
-            >
-              <span>Ambil box</span>
-              <kbd>E</kbd>
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Floating crate pickup feedback (+NamaItem & stars) */}
@@ -1391,7 +1308,7 @@ export default function App() {
 
       {/* Control hint */}
       <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
-        ▲▼ jalan · ◀▶ seimbangkan · E ambil/taruh
+        ▲▼ jalan · ◀▶ seimbangkan · Tekan E saat nama peti muncul untuk ambil
       </div>
 
       {/* Title screen overlay */}
