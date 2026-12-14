@@ -91,6 +91,8 @@ export class GameEngine {
   private readonly moon: THREE.DirectionalLight;
   private readonly lamp: THREE.PointLight;
   private readonly bounceLight: THREE.PointLight;
+  // 0..1: seberapa gelap total saat minyak habis (memudar halus, tanpa kedip).
+  private darkK = 0;
   private readonly hemi: THREE.HemisphereLight;
   private readonly drops: RainDrops;
   private readonly bats: BatFlock;
@@ -158,10 +160,12 @@ export class GameEngine {
         res: { value: new THREE.Vector2() },
         near: { value: this.camera.near },
         far: { value: this.camera.far },
+        uDark: { value: 0 },
       },
       vertexShader: `void main(){gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
-uniform sampler2D tC,tD;uniform vec2 res;uniform float near,far;
+#define DARK_MULT 0.9
+uniform sampler2D tC,tD;uniform vec2 res;uniform float near,far,uDark;
 float ld(float z){float n=z*2.-1.;return 2.*near*far/(far+near-n*(far-near));}
 float b2(vec2 a){a=floor(a);return fract(dot(a,vec2(.5,a.y*.75)));}
 float b4(vec2 a){return b2(.5*a)*.25+b2(a);}
@@ -169,6 +173,7 @@ float L(vec2 uv){return dot(texture2D(tC,uv).rgb,vec3(.299,.587,.114));}
 void main(){
   vec2 px=1./res,uv=gl_FragCoord.xy*px;
   float raw=clamp(L(uv),0.,1.);
+  raw*=1.-DARK_MULT*uDark;
   float l=pow(raw,.48);
   l=smoothstep(.10,.84,l);
   float bands=floor(l*4.+.3)/4.;
@@ -417,6 +422,25 @@ void main(){
       this.fog.far = 16.5 + 10.5 * f;
     }
 
+    // Gelap total saat minyak habis: lampu, cahaya pantul, ambient, dan bulan memudar ke nol,
+    // kabut merapat, dan shader menurunkan sisa cahaya. Hanya botol minyak yang masih berpendar samar.
+    if (activeDt > 0) {
+      const target = this.sim.oil <= 0 ? 1 : 0;
+      this.darkK += (target - this.darkK) * Math.min(1, activeDt * 1.8);
+      if (Math.abs(target - this.darkK) < 0.002) this.darkK = target;
+    }
+    const dk = this.darkK;
+    if (dk > 0) {
+      this.lamp.intensity *= 1 - dk;
+      this.bounceLight.intensity *= 1 - dk;
+      this.fog.near = this.fog.near + (1.0 - this.fog.near) * dk;
+      this.fog.far = this.fog.far + (5.0 - this.fog.far) * dk;
+    }
+    this.hemi.intensity = 0.16 * (1 - dk);
+    this.moon.intensity = 0.78 * (1 - dk);
+    this.postMat.uniforms.uDark.value = dk;
+    this.crates.oilBeacon = dk;
+
     // Aim moonlight from the closest tower window to sweep across roots and bark
     let winAng = this.camSmooth.a - 0.45;
     let winY = this.camSmooth.y + 8.5;
@@ -578,7 +602,11 @@ void main(){
       this.tmpVec.z * 0.68,
     );
 
-    const oilScale = this.sim.oil <= 0 ? 0.22 : 0.45 + 0.55 * (this.sim.oil / 100);
+    const oilScale =
+      (this.sim.oil <= 0 ? 0.22 : 0.45 + 0.55 * (this.sim.oil / 100)) * (1 - this.darkK);
+    // Sprite hero ikut menggelap, tersisa siluet samar.
+    const heroShade = 1 - 0.6 * this.darkK;
+    this.hero.quad.material.color.setScalar(heroShade);
     this.backShadow.position.set(
       nx * zq,
       ny * zq + this.hero.centerOffsetY * wq,

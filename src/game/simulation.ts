@@ -1169,11 +1169,46 @@ export class GameSimulation {
 
     const warn = this.oil > 0 && this.oil <= 25;
     const empty = this.oil <= 0;
+    if (empty && !this.prevOilEmpty) this.spawnDarkOil();
     if (warn !== this.prevOilWarn || empty !== this.prevOilEmpty) {
       this.prevOilWarn = warn;
       this.prevOilEmpty = empty;
       this.hudDirty = true;
     }
+  }
+
+  // Saat minyak habis dan dunia gelap total, pastikan ada satu botol minyak di dekat pemain.
+  // Dicari ke depan dulu, lalu ke belakang. Pemain juga boleh mundur mengambil peti yang terlewat.
+  private spawnDarkOil(): void {
+    for (const ok of this.crates.oilPickups.keys()) {
+      if (ok >= this.idx - 8 && ok <= this.idx + 12) return;
+    }
+    const offsets = [3, 4, 5, 6, 7, 8, -3, -4, -5, -6, -7, -8];
+    for (const off of offsets) {
+      const ok = this.idx + off;
+      if (ok < 4 || ok % STATION_INTERVAL === 0) continue;
+      if (this.crates.crates.has(ok) || this.isPit(ok)) continue;
+      if (this.crates.addOilPickup(ok, `dark:${ok}:${this.stepId}`)) {
+        this.addLog('GELAP TOTAL! Cari botol minyak yang berpendar samar.');
+        return;
+      }
+    }
+  }
+
+  // Selisih anak tangga ke botol minyak terdekat (positif = ke atas), atau null bila tidak ada.
+  private nearestOilOffset(): number | null {
+    let best: number | null = null;
+    for (const k of this.crates.oilPickups.keys()) {
+      const off = k - this.idx;
+      if (best === null || Math.abs(off) < Math.abs(best)) best = off;
+    }
+    return best;
+  }
+
+  private oilHintText(): string {
+    const off = this.nearestOilOffset();
+    if (off === null) return '';
+    return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
   private windForce(): number {
@@ -1589,7 +1624,9 @@ export class GameSimulation {
 
     // Track active hazard banner changes
     const ht = this.hazardAt(this.idx);
-    const sig = `${this.wind?.dir ?? 0}|${ht ?? ''}|${this.oil <= 0 ? 1 : 0}`;
+    const sig = `${this.wind?.dir ?? 0}|${ht ?? ''}|${this.oil <= 0 ? 1 : 0}|${
+      this.oil <= 0 ? (this.nearestOilOffset() ?? 'x') : ''
+    }`;
     if (sig !== this.prevHazardSig) {
       this.prevHazardSig = sig;
       this.hudDirty = true;
@@ -1695,8 +1732,8 @@ export class GameSimulation {
         hazardBannerText = 'LUMUT LICIN DI ANAK TANGGA!';
       } else if (this.oil <= 0) {
         hazardBannerText = balanceActive
-          ? 'MINYAK HABIS! GELAP & BEBAN OLENG LEBIH BERAT!'
-          : 'MINYAK HABIS! GELAP & LANGKAH MELAMBAT!';
+          ? `MINYAK HABIS! GELAP TOTAL & BEBAN OLENG LEBIH BERAT!${this.oilHintText()}`
+          : `MINYAK HABIS! GELAP TOTAL, CARI BOTOL MINYAK!${this.oilHintText()}`;
         hazardBannerCrit = balanceActive;
       }
     }
