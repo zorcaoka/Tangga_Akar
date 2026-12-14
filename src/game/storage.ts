@@ -1,0 +1,204 @@
+import { ACHIEVEMENTS, MAX_UPGRADE_LEVEL, clamp } from './constants';
+import type {
+  AchievementId,
+  CatalogEntry,
+  LifetimeStats,
+  SaveDataV1,
+  SaveDataV2,
+  UpgradeLevels,
+} from './types';
+
+const SAVE_KEY_V2 = 'tangga-akar-save-v2';
+const SAVE_KEY_V1 = 'tangga-akar-save-v1';
+const LEGACY_BEST_KEY = 'tangga-akar-best';
+const LEGACY_DEL_KEY = 'tangga-akar-del';
+const LEGACY_PTS_KEY = 'tangga-akar-pts';
+const LEGACY_UP_KEY = 'tangga-akar-up';
+const LEGACY_MUTE_KEY = 'tangga-akar-mute';
+
+const VALID_ACHIEVEMENT_IDS = new Set<AchievementId>(ACHIEVEMENTS.map((a) => a.id));
+
+export function createDefaultStats(): LifetimeStats {
+  return {
+    cyclopsDodged: 0,
+    oilPicked: 0,
+    contractsDone: 0,
+    darkStationArrivals: 0,
+    maxSingleDelivery: 0,
+  };
+}
+
+export function createDefaultSave(): SaveDataV2 {
+  return {
+    version: 2,
+    best: 0,
+    delivered: 0,
+    pts: 0,
+    upgrades: { bal: 0, str: 0, grip: 0 },
+    audio: { muted: false, sfxVolume: 0.72 },
+    catalog: {},
+    achievements: [],
+    stats: createDefaultStats(),
+  };
+}
+
+function sanitizeUpgrades(raw: Partial<UpgradeLevels> | null | undefined): UpgradeLevels {
+  return {
+    bal: clamp(Math.floor(Number(raw?.bal) || 0), 0, MAX_UPGRADE_LEVEL),
+    str: clamp(Math.floor(Number(raw?.str) || 0), 0, MAX_UPGRADE_LEVEL),
+    grip: clamp(Math.floor(Number(raw?.grip) || 0), 0, MAX_UPGRADE_LEVEL),
+  };
+}
+
+function sanitizeCatalog(raw: unknown): Record<string, CatalogEntry> {
+  const out: Record<string, CatalogEntry> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!k || !val || typeof val !== 'object') continue;
+    const v = val as Partial<CatalogEntry>;
+    const count = Math.max(0, Math.floor(Number(v.count) || 0));
+    if (count > 0 || v.fragile || v.vib) {
+      out[k] = {
+        count: Math.max(1, count),
+        fragile: Boolean(v.fragile),
+        vib: Boolean(v.vib),
+      };
+    }
+  }
+  return out;
+}
+
+function sanitizeStats(raw: unknown): LifetimeStats {
+  const def = createDefaultStats();
+  if (!raw || typeof raw !== 'object') return def;
+  const r = raw as Partial<LifetimeStats>;
+  return {
+    cyclopsDodged: Math.max(0, Math.floor(Number(r.cyclopsDodged) || 0)),
+    oilPicked: Math.max(0, Math.floor(Number(r.oilPicked) || 0)),
+    contractsDone: Math.max(0, Math.floor(Number(r.contractsDone) || 0)),
+    darkStationArrivals: Math.max(0, Math.floor(Number(r.darkStationArrivals) || 0)),
+    maxSingleDelivery: Math.max(0, Math.floor(Number(r.maxSingleDelivery) || 0)),
+  };
+}
+
+function sanitizeAchievements(
+  raw: unknown,
+  best: number,
+  stats: LifetimeStats,
+): AchievementId[] {
+  const set = new Set<AchievementId>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && VALID_ACHIEVEMENT_IDS.has(item as AchievementId)) {
+        set.add(item as AchievementId);
+      }
+    }
+  }
+  for (const spec of ACHIEVEMENTS) {
+    const val = spec.metric === 'best' ? best : stats[spec.metric];
+    if (val >= spec.target) {
+      set.add(spec.id);
+    }
+  }
+  return [...set];
+}
+
+export function loadSaveData(): SaveDataV2 {
+  const fallback = createDefaultSave();
+  try {
+    const rawV2 = localStorage.getItem(SAVE_KEY_V2);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<SaveDataV2>;
+      if (parsed && parsed.version === 2) {
+        const best = Math.max(0, Math.floor(Number(parsed.best) || 0));
+        const stats = sanitizeStats(parsed.stats);
+        return {
+          version: 2,
+          best,
+          delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
+          pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
+          upgrades: sanitizeUpgrades(parsed.upgrades),
+          audio: {
+            muted: Boolean(parsed.audio?.muted),
+            sfxVolume: clamp(
+              typeof parsed.audio?.sfxVolume === 'number' ? parsed.audio.sfxVolume : 0.72,
+              0,
+              1,
+            ),
+          },
+          catalog: sanitizeCatalog(parsed.catalog),
+          achievements: sanitizeAchievements(parsed.achievements, best, stats),
+          stats,
+        };
+      }
+    }
+
+    // Migrate SaveDataV1 -> SaveDataV2
+    const rawV1 = localStorage.getItem(SAVE_KEY_V1);
+    if (rawV1) {
+      const parsed = JSON.parse(rawV1) as Partial<SaveDataV1>;
+      if (parsed && parsed.version === 1) {
+        const best = Math.max(0, Math.floor(Number(parsed.best) || 0));
+        const stats = createDefaultStats();
+        const migrated: SaveDataV2 = {
+          version: 2,
+          best,
+          delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
+          pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
+          upgrades: sanitizeUpgrades(parsed.upgrades),
+          audio: {
+            muted: Boolean(parsed.audio?.muted),
+            sfxVolume: clamp(
+              typeof parsed.audio?.sfxVolume === 'number' ? parsed.audio.sfxVolume : 0.72,
+              0,
+              1,
+            ),
+          },
+          catalog: {},
+          achievements: sanitizeAchievements([], best, stats),
+          stats,
+        };
+        persistSaveData(migrated);
+        return migrated;
+      }
+    }
+
+    // Migrate legacy keys from earlier HTML prototype if present
+    const legacyBest = Math.max(0, Math.floor(Number(localStorage.getItem(LEGACY_BEST_KEY)) || 0));
+    const legacyDel = Math.max(0, Math.floor(Number(localStorage.getItem(LEGACY_DEL_KEY)) || 0));
+    const legacyPts = Math.max(0, Math.floor(Number(localStorage.getItem(LEGACY_PTS_KEY)) || 0));
+    const legacyUpRaw = localStorage.getItem(LEGACY_UP_KEY);
+    const legacyMute = localStorage.getItem(LEGACY_MUTE_KEY) === '1';
+    const legacyUp = legacyUpRaw ? (JSON.parse(legacyUpRaw) as Partial<UpgradeLevels>) : undefined;
+
+    if (legacyBest > 0 || legacyDel > 0 || legacyPts > 0 || legacyUpRaw || legacyMute) {
+      const stats = createDefaultStats();
+      const migrated: SaveDataV2 = {
+        ...fallback,
+        best: legacyBest,
+        delivered: legacyDel,
+        pts: legacyPts,
+        upgrades: sanitizeUpgrades(legacyUp),
+        audio: {
+          muted: legacyMute,
+          sfxVolume: fallback.audio.sfxVolume,
+        },
+        achievements: sanitizeAchievements([], legacyBest, stats),
+        stats,
+      };
+      persistSaveData(migrated);
+      return migrated;
+    }
+  } catch {
+    // Ignore storage errors or corrupted JSON and return clean defaults
+  }
+  return fallback;
+}
+
+export function persistSaveData(data: SaveDataV2): void {
+  try {
+    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota or private mode failures gracefully
+  }
+}

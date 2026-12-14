@@ -1,0 +1,419 @@
+import * as THREE from 'three';
+import { clamp, lerp, trunkRadius } from './constants';
+import type { WorldMaterials } from './materials';
+
+interface FingerJoints {
+  base: THREE.Group;
+  mid: THREE.Group;
+  tip: THREE.Group;
+  restZ: number;
+  idx: number;
+}
+
+export class CyclopsArm {
+  public readonly root: THREE.Group;
+  private readonly scene: THREE.Scene;
+  private readonly geometries: THREE.BufferGeometry[] = [];
+
+  private readonly upperPivot: THREE.Group;
+  private readonly upperTube: THREE.Mesh;
+  private readonly upperRidges: THREE.Mesh[] = [];
+  private readonly elbowJoint: THREE.Mesh;
+  private readonly forePivot: THREE.Group;
+  private readonly foreTube: THREE.Mesh;
+  private readonly foreRidges: THREE.Mesh[] = [];
+  private readonly wrist: THREE.Group;
+  private readonly fingers: FingerJoints[] = [];
+  private readonly thumbMeta: THREE.Group;
+  private readonly thumbTip: THREE.Group;
+
+  private readonly cSpan = new THREE.Vector3();
+  private readonly cDir = new THREE.Vector3();
+  private readonly cSide = new THREE.Vector3();
+  private readonly cMid = new THREE.Vector3();
+  private readonly cElbow = new THREE.Vector3();
+  private readonly cUSpan = new THREE.Vector3();
+  private readonly cFSpan = new THREE.Vector3();
+  private readonly cToTarget = new THREE.Vector3();
+  private readonly cX = new THREE.Vector3();
+  private readonly cY = new THREE.Vector3();
+  private readonly cZ = new THREE.Vector3();
+  private readonly cPalmAim = new THREE.Vector3();
+  private readonly cBasis = new THREE.Matrix4();
+  private readonly upVec = new THREE.Vector3(0, 1, 0);
+  private readonly cWrist = new THREE.Vector3();
+  private readonly cOut = new THREE.Vector3();
+  private readonly cTipCheck = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, materials: WorldMaterials) {
+    this.scene = scene;
+    this.root = new THREE.Group();
+    this.root.visible = false;
+
+    const track = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.geometries.push(g);
+      return g;
+    };
+
+    const cast = (m: THREE.Mesh): THREE.Mesh => {
+      m.castShadow = true;
+      return m;
+    };
+
+    // Upper arm (segment tube scaled separately from dorsal spines)
+    this.upperPivot = new THREE.Group();
+    const upperGeo = track(new THREE.CylinderGeometry(0.54, 0.74, 1, 8));
+    upperGeo.translate(0, 0.5, 0);
+    this.upperTube = cast(new THREE.Mesh(upperGeo, materials.claw));
+    this.upperPivot.add(this.upperTube);
+
+    const upperSpikeGeo = track(new THREE.ConeGeometry(0.15, 0.46, 5));
+    upperSpikeGeo.rotateX(-Math.PI * 0.62);
+    for (let i = 0; i < 3; i++) {
+      const spike = cast(new THREE.Mesh(upperSpikeGeo, materials.clawNail));
+      spike.position.set(0, 0, -0.58);
+      this.upperPivot.add(spike);
+      this.upperRidges.push(spike);
+    }
+    this.root.add(this.upperPivot);
+
+    // Elbow joint
+    const elbowGeo = track(new THREE.SphereGeometry(0.62, 9, 7));
+    this.elbowJoint = cast(new THREE.Mesh(elbowGeo, materials.claw));
+    this.root.add(this.elbowJoint);
+
+    // Forearm (tube scaled independently of dorsal ridges)
+    this.forePivot = new THREE.Group();
+    const foreGeo = track(new THREE.CylinderGeometry(0.4, 0.56, 1, 8));
+    foreGeo.translate(0, 0.5, 0);
+    this.foreTube = cast(new THREE.Mesh(foreGeo, materials.claw));
+    this.forePivot.add(this.foreTube);
+
+    const foreSpikeGeo = track(new THREE.ConeGeometry(0.13, 0.4, 5));
+    foreSpikeGeo.rotateX(-Math.PI * 0.6);
+    for (let i = 0; i < 3; i++) {
+      const ridge = cast(new THREE.Mesh(foreSpikeGeo, materials.clawNail));
+      ridge.position.set(0, 0, -0.45);
+      this.forePivot.add(ridge);
+      this.foreRidges.push(ridge);
+    }
+    this.root.add(this.forePivot);
+
+    // Sculpted wrist & tapered palm (+Y = fingers, +Z = inner palm)
+    this.wrist = new THREE.Group();
+    const wristBall = cast(
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.46, 9, 7)), materials.claw),
+    );
+    this.wrist.add(wristBall);
+
+    const palmGeo = track(new THREE.CylinderGeometry(0.62, 0.46, 0.86, 8));
+    palmGeo.scale(1.05, 1, 0.52);
+    palmGeo.translate(0, 0.43, 0);
+    this.wrist.add(cast(new THREE.Mesh(palmGeo, materials.claw)));
+
+    // Fleshy heel pad and knuckle ridge
+    const thenar = cast(
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.28, 7, 6)), materials.claw),
+    );
+    thenar.scale.set(0.95, 1.25, 0.82);
+    thenar.position.set(-0.34, 0.24, 0.14);
+    this.wrist.add(thenar);
+
+    const knuckleGeo = track(new THREE.SphereGeometry(0.14, 7, 6));
+    const fingerScales = [0.88, 1.08, 1.0, 0.8];
+
+    for (let i = 0; i < 4; i++) {
+      const sc = fingerScales[i];
+      const baseX = (i - 1.5) * 0.29;
+      const baseY = 0.82 - Math.abs(i - 1.2) * 0.035;
+      const restZ = (1.5 - i) * 0.1;
+
+      const knuckle = cast(new THREE.Mesh(knuckleGeo, materials.claw));
+      knuckle.position.set(baseX, baseY, 0.05);
+      this.wrist.add(knuckle);
+
+      const fPivot = new THREE.Group();
+      fPivot.position.set(baseX, baseY, 0.06);
+      fPivot.rotation.z = restZ;
+
+      const len1 = 0.54 * sc;
+      const seg1Geo = track(new THREE.CylinderGeometry(0.088, 0.115, len1, 6));
+      seg1Geo.translate(0, len1 * 0.5, 0);
+      fPivot.add(cast(new THREE.Mesh(seg1Geo, materials.claw)));
+
+      const joint1 = cast(
+        new THREE.Mesh(track(new THREE.SphereGeometry(0.095, 6, 5)), materials.claw),
+      );
+      joint1.position.y = len1;
+      fPivot.add(joint1);
+
+      const midPivot = new THREE.Group();
+      midPivot.position.y = len1;
+
+      const len2 = 0.44 * sc;
+      const seg2Geo = track(new THREE.CylinderGeometry(0.068, 0.088, len2, 6));
+      seg2Geo.translate(0, len2 * 0.5, 0);
+      midPivot.add(cast(new THREE.Mesh(seg2Geo, materials.claw)));
+
+      const joint2 = cast(
+        new THREE.Mesh(track(new THREE.SphereGeometry(0.074, 6, 5)), materials.claw),
+      );
+      joint2.position.y = len2;
+      midPivot.add(joint2);
+
+      const tipPivot = new THREE.Group();
+      tipPivot.position.y = len2;
+
+      const len3 = 0.24 * sc;
+      const seg3Geo = track(new THREE.CylinderGeometry(0.048, 0.068, len3, 6));
+      seg3Geo.translate(0, len3 * 0.5, 0);
+      tipPivot.add(cast(new THREE.Mesh(seg3Geo, materials.claw)));
+
+      const clawLen = 0.46 * sc;
+      const clawGeo = track(new THREE.ConeGeometry(0.072, clawLen, 5));
+      clawGeo.translate(0, clawLen * 0.5, 0);
+      const clawMesh = cast(new THREE.Mesh(clawGeo, materials.clawNail));
+      clawMesh.position.set(0, len3 * 0.85, 0.02);
+      clawMesh.rotation.x = 0.34;
+      tipPivot.add(clawMesh);
+
+      midPivot.add(tipPivot);
+      fPivot.add(midPivot);
+      this.wrist.add(fPivot);
+      this.fingers.push({ base: fPivot, mid: midPivot, tip: tipPivot, restZ, idx: i });
+    }
+
+    // Opposable 2-joint thumb on the inner-left side
+    this.thumbMeta = new THREE.Group();
+    this.thumbMeta.position.set(-0.46, 0.3, 0.16);
+    const tSeg1Geo = track(new THREE.CylinderGeometry(0.095, 0.125, 0.46, 6));
+    tSeg1Geo.translate(0, 0.23, 0);
+    this.thumbMeta.add(cast(new THREE.Mesh(tSeg1Geo, materials.claw)));
+
+    const tJoint = cast(
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 6, 5)), materials.claw),
+    );
+    tJoint.position.y = 0.46;
+    this.thumbMeta.add(tJoint);
+
+    this.thumbTip = new THREE.Group();
+    this.thumbTip.position.y = 0.46;
+    const tSeg2Geo = track(new THREE.CylinderGeometry(0.068, 0.092, 0.28, 6));
+    tSeg2Geo.translate(0, 0.14, 0);
+    this.thumbTip.add(cast(new THREE.Mesh(tSeg2Geo, materials.claw)));
+
+    const tClawGeo = track(new THREE.ConeGeometry(0.085, 0.46, 5));
+    tClawGeo.translate(0, 0.23, 0);
+    const tClaw = cast(new THREE.Mesh(tClawGeo, materials.clawNail));
+    tClaw.position.set(0, 0.24, 0.03);
+    tClaw.rotation.x = 0.36;
+    this.thumbTip.add(tClaw);
+
+    this.thumbMeta.add(this.thumbTip);
+    this.wrist.add(this.thumbMeta);
+
+    this.root.add(this.wrist);
+    this.scene.add(this.root);
+  }
+
+  private trunkClearance(y: number, margin: number): number {
+    return trunkRadius(y) + 0.45 + margin;
+  }
+
+  private pushOutOfTrunk(pt: THREE.Vector3, margin: number, fallbackX: number, fallbackZ: number): void {
+    const minR = this.trunkClearance(pt.y, margin);
+    const r = Math.hypot(pt.x, pt.z);
+    if (r < minR) {
+      if (r > 1e-4) {
+        const s = minR / r;
+        pt.x *= s;
+        pt.z *= s;
+      } else {
+        const fLen = Math.hypot(fallbackX, fallbackZ) || 1;
+        pt.x = (fallbackX / fLen) * minR;
+        pt.z = (fallbackZ / fLen) * minR;
+      }
+    }
+  }
+
+  private segmentDeficitXZ(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    margin: number,
+  ): { deficit: number; t: number; cx: number; cz: number } {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const lenSq = dx * dx + dz * dz;
+    const t = lenSq > 1e-6 ? clamp(-(a.x * dx + a.z * dz) / lenSq, 0, 1) : 0;
+    const cx = a.x + dx * t;
+    const cz = a.z + dz * t;
+    const cy = lerp(a.y, b.y, t);
+    const r = Math.hypot(cx, cz);
+    const minR = this.trunkClearance(cy, margin);
+    return { deficit: minR - r, t, cx, cz };
+  }
+
+  public pose(
+    winPos: THREE.Vector3,
+    wristPos: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    spread: number,
+    curl: number,
+    roll: number,
+    elapsed: number,
+  ): void {
+    this.cWrist.copy(wristPos);
+    this.cSpan.subVectors(this.cWrist, winPos);
+    const rawDist = this.cSpan.length();
+    if (rawDist < 0.05) {
+      this.cDir.set(-winPos.x, 0, -winPos.z).normalize();
+      if (this.cDir.lengthSq() < 0.01) this.cDir.set(0, 0, 1);
+    } else {
+      this.cDir.copy(this.cSpan).multiplyScalar(1 / rawDist);
+    }
+
+    // Bow elbow outward into open tower air so the arm avoids clipping the tree trunk
+    this.cSide.set(-this.cDir.z, 0, this.cDir.x);
+    if (this.cSide.lengthSq() < 1e-4) this.cSide.set(1, 0, 0);
+    else this.cSide.normalize();
+
+    this.cMid.addVectors(winPos, this.cWrist).multiplyScalar(0.5);
+    this.cMid.y = 0;
+    const bendSign = this.cSide.dot(this.cMid) >= 0 ? 1 : -1;
+    const outX = this.cSide.x * bendSign;
+    const outZ = this.cSide.z * bendSign;
+
+    // Enforce tree trunk boundary on wrist position
+    this.pushOutOfTrunk(this.cWrist, 0.48, outX, outZ);
+
+    const d = Math.max(1.2, winPos.distanceTo(this.cWrist));
+    const arch = Math.min(3.4, d * 0.34) * (1.15 - 0.42 * curl);
+    this.cElbow
+      .copy(winPos)
+      .lerp(this.cWrist, 0.46)
+      .addScaledVector(this.upVec, arch * 0.68)
+      .addScaledVector(this.cSide, arch * 0.72 * bendSign);
+
+    // Iteratively enforce trunk boundary on elbow and both arm segments
+    for (let iter = 0; iter < 4; iter++) {
+      this.pushOutOfTrunk(this.cElbow, 0.66, outX, outZ);
+
+      const uHit = this.segmentDeficitXZ(winPos, this.cElbow, 0.58);
+      if (uHit.deficit > 0 && uHit.t > 0.04) {
+        const pushLen = (uHit.deficit + 0.14) / Math.max(0.28, uHit.t);
+        const hr = Math.hypot(uHit.cx, uHit.cz);
+        const px = hr > 1e-4 ? uHit.cx / hr : outX;
+        const pz = hr > 1e-4 ? uHit.cz / hr : outZ;
+        this.cElbow.x += (px * 0.65 + outX * 0.35) * pushLen;
+        this.cElbow.z += (pz * 0.65 + outZ * 0.35) * pushLen;
+      }
+
+      const fHit = this.segmentDeficitXZ(this.cElbow, this.cWrist, 0.52);
+      if (fHit.deficit > 0 && fHit.t < 0.96) {
+        const pushLen = (fHit.deficit + 0.14) / Math.max(0.28, 1 - fHit.t);
+        const hr = Math.hypot(fHit.cx, fHit.cz);
+        const px = hr > 1e-4 ? fHit.cx / hr : outX;
+        const pz = hr > 1e-4 ? fHit.cz / hr : outZ;
+        this.cElbow.x += (px * 0.65 + outX * 0.35) * pushLen;
+        this.cElbow.z += (pz * 0.65 + outZ * 0.35) * pushLen;
+      }
+    }
+    this.pushOutOfTrunk(this.cElbow, 0.66, outX, outZ);
+
+    // Pose upper arm segment and reposition unstretched spikes
+    this.cUSpan.subVectors(this.cElbow, winPos);
+    const uLen = Math.max(0.25, this.cUSpan.length());
+    this.cUSpan.multiplyScalar(1 / uLen);
+    this.upperPivot.position.copy(winPos);
+    this.upperTube.scale.set(1, uLen, 1);
+    this.upperPivot.quaternion.setFromUnitVectors(this.upVec, this.cUSpan);
+    for (let i = 0; i < this.upperRidges.length; i++) {
+      this.upperRidges[i].position.y = uLen * (0.28 + i * 0.24);
+    }
+
+    this.elbowJoint.position.copy(this.cElbow);
+
+    // Pose forearm segment and reposition unstretched spikes
+    this.cFSpan.subVectors(this.cWrist, this.cElbow);
+    const fLen = Math.max(0.25, this.cFSpan.length());
+    this.cFSpan.multiplyScalar(1 / fLen);
+    this.forePivot.position.copy(this.cElbow);
+    this.foreTube.scale.set(1, fLen, 1);
+    this.forePivot.quaternion.setFromUnitVectors(this.upVec, this.cFSpan);
+    for (let i = 0; i < this.foreRidges.length; i++) {
+      this.foreRidges[i].position.y = fLen * (0.25 + i * 0.26);
+    }
+
+    // Build orthonormal hand basis: +Y reaches toward target, +Z palm faces target/downward
+    this.cToTarget.subVectors(targetPos, this.cWrist);
+    const toTargetLen = this.cToTarget.length();
+    if (toTargetLen > 0.15) {
+      this.cToTarget.multiplyScalar(1 / toTargetLen);
+      this.cY.copy(this.cToTarget).multiplyScalar(0.62).addScaledVector(this.cFSpan, 0.38).normalize();
+    } else {
+      this.cY.copy(this.cFSpan);
+    }
+
+    // Prevent extended claws from poking inside the tree trunk
+    this.cTipCheck.copy(this.cWrist).addScaledVector(this.cY, 1.45);
+    const tipR = Math.hypot(this.cTipCheck.x, this.cTipCheck.z);
+    const tipMinR = this.trunkClearance(this.cTipCheck.y, 0.34);
+    if (tipR < tipMinR) {
+      const nLen = Math.hypot(this.cWrist.x, this.cWrist.z);
+      if (nLen > 1e-4) {
+        this.cOut.set(this.cWrist.x / nLen, 0, this.cWrist.z / nLen);
+        const inward = this.cY.dot(this.cOut);
+        if (inward < 0.08) {
+          this.cY.addScaledVector(this.cOut, 0.08 - inward).normalize();
+        }
+      }
+    }
+
+    if (toTargetLen > 0.15) {
+      this.cPalmAim.copy(this.cToTarget).multiplyScalar(0.75);
+      this.cPalmAim.y -= 0.72;
+    } else {
+      this.cPalmAim.set(0, -1, 0);
+    }
+
+    // Orthogonalize palm aim against reach vector (+Y)
+    const projY = this.cPalmAim.dot(this.cY);
+    this.cZ.copy(this.cPalmAim).addScaledVector(this.cY, -projY);
+    if (this.cZ.lengthSq() < 1e-4) {
+      this.cZ.set(-this.cY.z, 0, this.cY.x);
+      if (this.cZ.lengthSq() < 1e-4) this.cZ.set(0, 0, 1);
+    }
+    this.cZ.normalize();
+
+    this.cX.crossVectors(this.cY, this.cZ).normalize();
+    this.cZ.crossVectors(this.cX, this.cY).normalize();
+
+    this.cBasis.makeBasis(this.cX, this.cY, this.cZ);
+    this.wrist.position.copy(this.cWrist);
+    this.wrist.quaternion.setFromRotationMatrix(this.cBasis);
+    this.wrist.rotateY(roll);
+
+    // Articulated 3-phalanx finger curl and splay
+    for (const fg of this.fingers) {
+      const wave = Math.sin(elapsed * 15 + fg.idx * 1.1) * 0.1 * (1 - curl);
+      const localCurl = clamp(curl * 1.18 - fg.idx * 0.05, 0, 1);
+      fg.base.rotation.z = fg.restZ * (1 + spread * 1.6);
+      fg.base.rotation.x = lerp(-0.52, 1.05, localCurl) + wave;
+      fg.mid.rotation.x = lerp(-0.34, 1.16, localCurl) + wave * 0.8;
+      fg.tip.rotation.x = lerp(-0.22, 1.02, localCurl);
+    }
+
+    // Opposable thumb closes inward across the palm to grip
+    this.thumbMeta.rotation.order = 'YXZ';
+    this.thumbMeta.rotation.y = lerp(-0.35, 0.72, curl);
+    this.thumbMeta.rotation.x = lerp(-0.24, 0.82, curl);
+    this.thumbMeta.rotation.z = lerp(0.86, 0.36, curl);
+    this.thumbTip.rotation.x = lerp(-0.18, 1.08, curl);
+  }
+
+  public dispose(): void {
+    this.scene.remove(this.root);
+    for (const g of this.geometries) g.dispose();
+    this.geometries.length = 0;
+  }
+}
