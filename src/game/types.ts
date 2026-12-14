@@ -45,6 +45,14 @@ export interface AchievementSpec {
   readonly desc: string;
   readonly target: number;
   readonly metric: 'best' | keyof LifetimeStats;
+  // Hadiah poin saat terbuka. Nilai awal adalah usulan (climb 20, lainnya 15).
+  readonly reward: number;
+}
+
+export interface AchievementEvent {
+  id: number;
+  title: string;
+  reward: number;
 }
 
 export interface SaveDataV1 {
@@ -347,4 +355,5 @@ export interface HudSnapshot {
   gameOverStats: GameOverStats | null;
   pickupEvent: PickupFeedbackEvent | null;
   pointsEvent: PointsFeedbackEvent | null;
+  achievementEvents: AchievementEvent[];
 }

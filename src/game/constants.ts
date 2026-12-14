@@ -92,6 +92,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Capai anak tangga ke-30',
     target: 30,
     metric: 'best',
+    reward: 20,
   },
   {
     id: 'climb_90',
@@ -99,6 +100,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Capai anak tangga ke-90',
     target: 90,
     metric: 'best',
+    reward: 20,
   },
   {
     id: 'climb_150',
@@ -106,6 +108,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Capai anak tangga ke-150',
     target: 150,
     metric: 'best',
+    reward: 20,
   },
   {
     id: 'gaze_cyclops_20',
@@ -113,6 +116,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Ditatap Cyclops 20 kali dan tetap melangkah',
     target: 20,
     metric: 'cyclopsGazed',
+    reward: 15,
   },
   {
     id: 'oil_collector_5',
@@ -120,6 +124,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Ambil 5 botol minyak lentera di tangga',
     target: 5,
     metric: 'oilPicked',
+    reward: 15,
   },
   {
     id: 'dark_survivor',
@@ -127,6 +132,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Tiba di POS saat minyak lentera 0%',
     target: 1,
     metric: 'darkStationArrivals',
+    reward: 15,
   },
   {
     id: 'full_load_pos',
@@ -134,6 +140,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Setor 16 peti sekaligus ke POS',
     target: 16,
     metric: 'maxSingleDelivery',
+    reward: 15,
   },
   {
     id: 'contract_master_3',
@@ -141,6 +148,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     desc: 'Selesaikan 3 kontrak opsional POS',
     target: 3,
     metric: 'contractsDone',
+    reward: 15,
   },
 ];
 

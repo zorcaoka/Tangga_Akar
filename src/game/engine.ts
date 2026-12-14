@@ -356,6 +356,7 @@ void main(){
         };
       }
       snapshot.pointsEvent = this.sim.consumePendingPointsGain();
+      snapshot.achievementEvents = this.sim.consumePendingAchievements();
       this.callbacks.onHudChange(snapshot);
     }
   }

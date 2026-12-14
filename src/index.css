@@ -1674,3 +1674,63 @@ body,
   opacity: 0.4;
   cursor: default;
 }
+
+/* Toast achievement: muncul di atas, animasi steps() agar tetap bergaya pixel. */
+.ach-toast {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 420px);
+  padding: 7px 11px;
+  background: #000;
+  color: #fff;
+  border: 1px solid #fff;
+  font: 18px/1.1 'VT323', monospace;
+  cursor: pointer;
+  animation: achIn 0.24s steps(4) both;
+}
+
+.ach-toast .ach-ico {
+  font: 12px 'Silkscreen', monospace;
+}
+
+.ach-toast .ach-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ach-toast .ach-txt b {
+  font: 10px 'Silkscreen', monospace;
+  letter-spacing: 0.06em;
+}
+
+.ach-toast .ach-rw {
+  font: 14px 'Silkscreen', monospace;
+  white-space: nowrap;
+}
+
+@keyframes achIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-toast {
+    animation: none;
+  }
+}

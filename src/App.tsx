@@ -18,6 +18,7 @@ import type {
   OverlayFrameData,
   PickupFeedbackEvent,
   PointsFeedbackEvent,
+  AchievementEvent,
   UpgradeKey,
 } from './game/types';
 
@@ -78,6 +79,7 @@ function createInitialHud(): HudSnapshot {
     gameOverStats: null,
     pickupEvent: null,
     pointsEvent: null,
+    achievementEvents: [],
   };
 }
 
@@ -122,6 +124,7 @@ interface ActivePickupToast extends PickupFeedbackEvent {
   isHigh: boolean;
 }
 
+const ACH_TOAST_MS = 3000;
 const RECAP_ROW_MS = 120;
 const RECAP_TOTAL_MS = 800;
 const RECAP_MAX_TICKS = 8;
@@ -174,6 +177,8 @@ export default function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements'>('catalog');
   const [pickupToasts, setPickupToasts] = useState<ActivePickupToast[]>([]);
+  // Antrean toast achievement: hanya satu yang tampil, sisanya menunggu.
+  const [achQueue, setAchQueue] = useState<AchievementEvent[]>([]);
   const [pointsToasts, setPointsToasts] = useState<PointsFeedbackEvent[]>([]);
   const [bestPop, setBestPop] = useState(false);
 
@@ -639,6 +644,13 @@ export default function App() {
     toastTimersRef.current.add(timerId);
   }, []);
 
+  const achHead = achQueue[0];
+  useEffect(() => {
+    if (!achHead) return;
+    const t = window.setTimeout(() => setAchQueue((q) => q.slice(1)), ACH_TOAST_MS);
+    return () => window.clearTimeout(t);
+  }, [achHead?.id]);
+
   // Mount isolated Three.js engine once
   useEffect(() => {
     if (!recapRef) {
@@ -691,6 +703,9 @@ export default function App() {
         }
         if (snapshot.pointsEvent) {
           spawnPointsToast(snapshot.pointsEvent);
+        }
+        if (snapshot.achievementEvents.length > 0) {
+          setAchQueue((prev) => [...prev, ...snapshot.achievementEvents]);
         }
       },
       onOverlayFrame: handleOverlayFrame,
@@ -1186,6 +1201,24 @@ export default function App() {
           </div>
         ))}
       </div>
+
+      {achHead && (
+        <button
+          type="button"
+          key={achHead.id}
+          id="achToast"
+          className="ach-toast"
+          aria-live="polite"
+          onClick={() => setAchQueue((q) => q.slice(1))}
+        >
+          <span className="ach-ico" aria-hidden="true">◆</span>
+          <span className="ach-txt">
+            <b>REKOR TERBUKA</b>
+            {achHead.title}
+          </span>
+          <span className="ach-rw">+{achHead.reward} ★</span>
+        </button>
+      )}
 
       {/* Floating crate pickup feedback (+NamaItem & stars) */}
       <div id="pickupFloats" aria-live="polite" aria-atomic="false">

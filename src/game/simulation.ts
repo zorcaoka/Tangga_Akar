@@ -62,6 +62,7 @@ import type {
   LogEntry,
   PickingState,
   PointsFeedbackEvent,
+  AchievementEvent,
   PuttingState,
   RecapResult,
   RecapRow,
@@ -177,6 +178,8 @@ export class GameSimulation {
   private pendingPickupRaw: PendingPickupRaw | null = null;
   private pointsEventSeq = 0;
   private pendingPointsDelta = 0;
+  private achievementEventSeq = 0;
+  private pendingAchievementEvents: AchievementEvent[] = [];
 
   private readonly audio: AudioEngine;
   private readonly world: WorldManager;
@@ -262,6 +265,13 @@ export class GameSimulation {
     return ev;
   }
 
+  public consumePendingAchievements(): AchievementEvent[] {
+    if (this.pendingAchievementEvents.length === 0) return [];
+    const events = this.pendingAchievementEvents;
+    this.pendingAchievementEvents = [];
+    return events;
+  }
+
   private checkAchievements(): void {
     const owned = new Set(this.achievements);
     let unlocked = false;
@@ -271,12 +281,20 @@ export class GameSimulation {
       if (val >= spec.target) {
         owned.add(spec.id);
         unlocked = true;
-        this.addLog(`REKOR TERBUKA: ${spec.title}!`);
+        // Hadiah hanya diberikan sekali: id yang sudah ada di owned tidak pernah diproses ulang.
+        this.pts += spec.reward;
+        this.pendingAchievementEvents.push({
+          id: ++this.achievementEventSeq,
+          title: spec.title,
+          reward: spec.reward,
+        });
+        this.addLog(`REKOR TERBUKA: ${spec.title}! +${spec.reward} ★`);
       }
     }
     if (unlocked) {
       this.achievements = [...owned];
       this.audio.playAchievement();
+      this.save();
       this.hudDirty = true;
     }
   }
@@ -1743,6 +1761,7 @@ export class GameSimulation {
       gameOverStats: this.gameOverStats,
       pickupEvent: null,
       pointsEvent: null,
+      achievementEvents: [],
     };
   }
 }
