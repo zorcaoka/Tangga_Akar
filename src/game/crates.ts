@@ -54,6 +54,8 @@ export class CrateManager {
   public readonly crates = new Map<number, WorldCrate>();
   public readonly taken = new Set<string>();
   public readonly oilPickups = new Map<number, WorldOilPickup>();
+  // 0..1, diisi engine: botol minyak berpendar lebih kuat saat dunia gelap total.
+  public oilBeacon = 0;
   public readonly takenOil = new Set<string>();
 
   private readonly extras = new Map<number, StationExtra>();
@@ -408,8 +410,8 @@ export class CrateManager {
       oil.mesh.position.y = oil.baseY + bob;
       oil.mesh.rotation.y = elapsed * 1.1 + oil.k;
       const pulse = 0.72 + 0.28 * Math.sin(elapsed * 4.2 + oil.k);
-      oil.glow.material.opacity = 0.35 + 0.25 * pulse;
-      oil.glow.scale.setScalar(1.35 + 0.35 * pulse);
+      oil.glow.material.opacity = 0.35 + 0.25 * pulse + 0.4 * this.oilBeacon;
+      oil.glow.scale.setScalar(1.35 + 0.35 * pulse + 0.9 * this.oilBeacon);
     }
 
     this.updateDebris(dt);
