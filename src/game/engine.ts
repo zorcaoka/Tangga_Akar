@@ -559,8 +559,12 @@ void main(){
     const wq = (2 * tanH * zq) / h;
     const wo = (2 * tanH * zc) / h;
 
-    this.hero.quad.position.set(nx * zq, ny * zq + HERO_QOFF * wq, -zq);
-    this.hero.quad.scale.set(HERO_W * wq * facing, HERO_H * wq, 1);
+    // Saat jatuh, sprite ditempatkan di kedalaman akar agar tangga di depannya menutupi badan yang
+    // terperosok. Ukuran di layar tidak berubah karena ukuran sprite tidak bergantung kedalaman.
+    const zd = this.sim.fallS !== null ? zc - 0.06 : zq;
+    const wd = (2 * tanH * zd) / h;
+    this.hero.quad.position.set(nx * zd, ny * zd + HERO_QOFF * wd, -zd);
+    this.hero.quad.scale.set(HERO_W * wd * facing, HERO_H * wd, 1);
 
     const lx = this.hero.lantern.x * facing;
     const ly = this.hero.lantern.y;
