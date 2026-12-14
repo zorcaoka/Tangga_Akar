@@ -710,6 +710,52 @@ body,
   display: block;
 }
 
+#upg .rc .wait {
+  visibility: hidden;
+}
+
+#upg .rc .rc-row.in {
+  animation: rcIn 0.18s steps(3) both;
+}
+
+#upg .rc .tot.pop {
+  animation: rcPop 0.3s steps(4) both;
+}
+
+#upg .rc-pts {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rcIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rcPop {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #upg .rc .rc-row.in,
+  #upg .rc .tot.pop {
+    animation: none;
+  }
+}
+
 .recap-sp {
   font-style: normal;
   font: 10px 'Silkscreen', monospace;
@@ -1073,160 +1119,91 @@ body,
   color: #fff;
 }
 
-/* On-screen directional Cyclops incoming hand warning */
-.cyclops-warn-pin {
+/* Ikon danger di tepi lubang: segitiga seru dan ▲, bilah waktu menyusut */
+#danger {
   position: fixed;
-  transform: translate(-50%, -50%);
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
   z-index: 3;
   pointer-events: none;
-  display: inline-flex;
+}
+
+#danger .dg-in {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  background: #fff;
-  color: #000;
-  border: 2px solid #000;
-  box-shadow: 3px 3px 0 #000, 0 0 0 2px #fff;
-  padding: 5px 9px;
-  white-space: nowrap;
-  animation: warnPinFlash 0.32s steps(2) infinite;
+  gap: 4px;
 }
 
-@keyframes warnPinFlash {
-  50% {
-    background: #000;
-    color: #fff;
-    border-color: #fff;
-    box-shadow: 3px 3px 0 #fff, 0 0 0 2px #000;
-  }
-}
-
-.cyclops-warn-pin .cw-ex {
-  fill: #fff;
-  animation: warnExFlash 0.32s steps(2) infinite;
-}
-
-@keyframes warnExFlash {
-  50% {
-    fill: #000;
-  }
-}
-
-.cyclops-warn-pin .cw-tri,
-.cyclops-warn-pin .cw-arr {
-  width: 20px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-
-.cyclops-warn-pin .cw-tri svg,
-.cyclops-warn-pin .cw-arr svg {
-  width: 18px;
-  height: 16px;
+#danger .dg-tri svg {
+  display: block;
+  width: 44px;
+  height: 40px;
   image-rendering: pixelated;
+  animation: dangerBlink 0.3s steps(2) infinite;
 }
 
-.cyclops-warn-pin .cw-tx {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-}
-
-.cyclops-warn-pin .cw-tx b {
-  font: 12px 'Silkscreen', monospace;
-}
-
-.cyclops-warn-pin .cw-tx span {
-  font: 14px 'VT323', monospace;
-}
-
-/* 3D escape stair beacon during 2s Cyclops warning */
-.escape-pin {
-  position: fixed;
-  transform: translate(-50%, -100%);
-  margin-top: -28px;
-  z-index: 3;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+#danger .dg-up {
+  font: 22px 'Silkscreen', monospace;
   background: #fff;
   color: #000;
-  border: 2px solid #000;
-  box-shadow: 3px 3px 0 #000, 0 0 0 2px #fff;
-  padding: 4px 8px;
-  white-space: nowrap;
-  animation: need 0.38s steps(2) infinite;
-}
-
-.escape-pin::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  width: 2px;
-  height: 26px;
-  margin-left: -1px;
-  background: #fff;
-  box-shadow: 0 0 0 1px #000;
-}
-
-.escape-pin::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 23px);
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  background: #fff;
-  border: 2px solid #000;
-  border-radius: 50%;
-}
-
-.escape-pin.offscreen::after,
-.escape-pin.offscreen::before {
-  display: none;
-}
-
-.escape-pin.offscreen {
-  margin-top: 0;
-  transform: translate(-50%, -50%);
-}
-
-.escape-pin .ep-ic {
-  width: 22px;
-  height: 22px;
-  border: 2px solid currentColor;
-  display: grid;
-  place-items: center;
-  font: 13px 'Silkscreen', monospace;
-  flex: none;
-}
-
-.escape-pin .ep-tx {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-}
-
-.escape-pin .ep-tx b {
-  font: 12px 'Silkscreen', monospace;
-}
-
-.escape-pin .ep-tx span {
-  font: 14px 'VT323', monospace;
-}
-
-.escape-pin.ok {
-  background: #000;
-  color: #fff;
+  padding: 1px 10px;
   border: 2px solid #fff;
-  box-shadow: 3px 3px 0 #fff;
-  animation: none;
 }
 
+#danger .dg-bar {
+  width: 56px;
+  height: 6px;
+  border: 2px solid #fff;
+  background: #000;
+}
+
+#danger .dg-bar i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left center;
+  animation: dangerShrink var(--win, 1s) linear forwards;
+}
+
+@keyframes dangerBlink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes dangerShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Penanda kesempatan jatuh: satu hilang per jatuh */
+#falls {
+  position: fixed;
+  left: 12px;
+  top: calc(max(12px, 3vh) + 90px);
+  z-index: 2;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+
+#falls i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  background: #fff;
+}
+
+#falls i.gone {
+  background: transparent;
+  opacity: 0.4;
+}
 /* Floating crate pins & action menu */
 #tips {
   position: fixed;
@@ -1341,7 +1318,6 @@ body,
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   pointer-events: none;
 }
 
@@ -1351,39 +1327,35 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #000;
+  background: transparent;
   color: #fff;
-  border: 1px solid #fff;
-  padding: 4px 8px 4px 5px;
-  font: 15px 'VT323', monospace;
+  border: none;
+  padding: 0 4px;
+  font: 12px/1.1 'Silkscreen', monospace;
+  text-shadow:
+    -2px -2px 0 #000,
+    0 -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 0 0 #000,
+    2px 0 0 #000,
+    -2px 2px 0 #000,
+    0 2px 0 #000,
+    2px 2px 0 #000;
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
   touch-action: manipulation;
 }
 
-#acts button i {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 1px solid #fff;
-  border-radius: 50%;
-  display: block;
-}
-
-#acts button.on {
-  background: #fff;
-  color: #000;
-}
-
-#acts button.on i {
-  border-color: #000;
-  background: radial-gradient(#000 38%, transparent 42%);
-}
-
+#acts button.on,
 #acts button:active {
-  background: #fff;
-  color: #000;
+  background: transparent;
+  color: #fff;
+}
+
+#acts button:focus-visible {
+  outline: 2px dashed #fff;
+  outline-offset: 2px;
 }
 
 #acts button[disabled] {
@@ -1392,10 +1364,9 @@ body,
 }
 
 #acts kbd {
-  margin-left: auto;
-  padding-left: 8px;
+  padding-left: 4px;
   font: 10px 'Silkscreen', monospace;
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
 /* Floating crate pickup feedback (+NamaItem & rarity stars) */
@@ -1736,9 +1707,8 @@ body,
   #gauge.warn .gb,
   #oilBox.warn .ob,
   #hazardBanner.crit,
-  .cyclops-warn-pin,
-  .cyclops-warn-pin .cw-ex,
-  .escape-pin,
+  #danger .dg-tri svg,
+  #danger .dg-bar i,
   #flash.on,
   #flag.pop,
   .pickup-float.high .pf-glint {
@@ -1751,4 +1721,9 @@ body,
   #story {
     transition: none;
   }
+}
+
+#upg .cl:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

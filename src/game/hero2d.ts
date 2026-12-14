@@ -666,6 +666,7 @@ export class Hero2D {
     const tr = c.tilt * 0.45;
     const pk = c.pick;
     const F = c.fall;
+    const E = c.edge;
     const dz = c.dizzy;
     const wob = Math.min(1.3, Math.abs(tr) / 0.45);
     const wt = c.weight || load;
@@ -845,6 +846,43 @@ export class Hero2D {
       }
     }
 
+    // Pose di tepi lubang: danger (condong menunggu) dan menggantung lalu naik.
+    // hb = bobot pose menggantung, de = bobot condong. Nilai posisi di sini perlu disetel saat playtest.
+    let hb = 0;
+    let de = 0;
+    const hands: [number, number] = [0, 0];
+    const hangHip: [number, number] = [0, 0];
+    if (E && !F) {
+      if (E.mode === 'danger') {
+        de = smoothstep01(Math.min(1, E.k * 8));
+      } else {
+        const ek = clamp(E.k, 0, 1);
+        const p0 = st(c.from);
+        const p1 = st(idx);
+        this.done = true;
+        this.stepId = c.stepId;
+        this.legStair = [idx, idx];
+        this.relax = 0;
+        hb = ek < 0.22 ? smoothstep01(ek / 0.22) : ek < 0.7 ? 1 : 1 - smoothstep01((ek - 0.7) / 0.3);
+        const rise = smoothstep01((ek - 0.4) / 0.4);
+        hands[0] = p1.x - 3;
+        hands[1] = p1.y + 1;
+        hangHip[0] = hands[0] - 8 + 10 * rise;
+        hangHip[1] = hands[1] - 84 + 62 * rise;
+        const u = smoothstep01(ek);
+        const scr = Math.sin(t * 13) * 4 * (ek > 0.3 && ek < 0.85 ? 1 : 0);
+        for (let i = 0; i < 2; i++) {
+          const baseX = lerp(p0.x, p1.x, u) + 14;
+          const baseY = lerp(p0.y, p1.y, u);
+          legs[i].toe = [
+            lerp(baseX, hangHip[0] + 8 + (i ? -5 : 5) + scr * (i ? -1 : 1), hb),
+            lerp(baseY, hangHip[1] - 60 + (i ? 4 : 0) + Math.abs(scr), hb),
+          ];
+          legs[i].pitch = lerp(0, -0.5 + (i ? 0.25 : 0), hb);
+        }
+      }
+    }
+
     for (const l of legs) {
       const [ox, oy] = rot(-9.5, 11, -l.pitch);
       l.a = [l.toe[0] + ox, l.toe[1] + oy];
@@ -877,6 +915,11 @@ export class Hero2D {
       hxT = fmix(fa, fb, fwBlend, hxT, (k) => k.h[0]);
       hyT = fmix(fa, fb, fwBlend, hyT, (k) => k.h[1]);
     }
+    if (hb > 0) {
+      hxT = lerp(hxT, hangHip[0], hb);
+      hyT = lerp(hyT, hangHip[1], hb);
+    }
+    if (de > 0) hxT += 6 * de;
     if (this.hx === null || this.hy === null) {
       this.hx = hxT;
       this.hy = hyT;
@@ -910,6 +953,8 @@ export class Hero2D {
         fmix(fa, fb, fwBlend, lean, (k) => k.lean) +
         (fb === null || fa === null ? 0 : Math.sin(t * 23) * 0.03 * (F.ph === 0 ? 1 : 0));
     }
+    if (hb > 0) lean = lerp(lean, 0.04 + Math.sin(t * 9) * 0.03, hb);
+    if (de > 0) lean += 0.32 * de + Math.sin(t * 31) * 0.015 * de;
 
     for (const l of legs) {
       const r = solveIK(
@@ -1041,6 +1086,14 @@ export class Hero2D {
         tF[0] -= Math.sin(t * 19) * 5;
       }
     }
+    if (hb > 0) {
+      tN = [lerp(tN[0], hands[0] + 3, hb), lerp(tN[1], hands[1] + 1, hb)];
+      tF = [lerp(tF[0], hands[0] - 3, hb), lerp(tF[1], hands[1], hb)];
+    }
+    if (de > 0) {
+      tN = [lerp(tN[0], sn[0] + 22, de), lerp(tN[1], sn[1] - 14, de)];
+      tF = [lerp(tF[0], sf[0] + 18, de), lerp(tF[1], sf[1] - 18, de)];
+    }
     tN[0] -= 8 * hit;
     tN[1] += 24 * hit;
     tF[0] -= 10 * hit;
@@ -1123,6 +1176,7 @@ export class Hero2D {
       !moving &&
       !pk &&
       !F &&
+      !E &&
       hit <= 0.01 &&
       dz <= 0.01 &&
       Math.abs(tr) < 0.04 &&

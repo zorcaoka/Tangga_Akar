@@ -24,15 +24,23 @@ export const WALL_R = 20;
 export const PATH_R = 3.45;
 export const STATION_INTERVAL = 30;
 export const CRATE_BASE_SIZE = 0.38;
-export const MAX_LOAD = 10;
+export const BASE_LOAD = 10; // Sampai 10 peti: zona A, keseimbangan mati
+export const MAX_LOAD = 16; // 11-16 peti: zona B, keseimbangan aktif
 export const MAX_UPGRADE_LEVEL = 5;
 
 // Lantern oil & cracked stair balancing constants
 export const OIL_PICKUP_AMOUNT = 45;
-export const CRACK_WARN_WEIGHT = 4.5;
-export const CRACK_HEAVY_WEIGHT = 6.8;
-export const CRACK_BREAK_LIMIT = 1.35;
-export const CRACK_RECOVERY_SEC = 6.0;
+export const OIL_DRAIN_MOVE = 1.9;
+export const OIL_DRAIN_IDLE = 1.1;
+export const OIL_DRAIN_PER_CRATE = 0.025;
+// Batu rapuh, lubang, danger, dan kondisi kalah (rencana Bagian 9)
+export const FRAGILE_COLLAPSE_DELAY = 0.5; // detik antara pemain pergi dan batu roboh
+export const FRAGILE_CRACK_SHAKE = 0.8; // detik getar saat retak parah
+export const DANGER_WINDOW = 1.0; // detik untuk menekan naik di tepi lubang
+export const DANGER_WINDOW_DARK = 0.7; // sama, saat minyak 0%
+export const HANG_CLIMB_DURATION = 1.5; // detik menggantung lalu naik
+export const PIT_FALL_MIN_SLIDE = 2; // anak tangga minimum yang dituruni saat jatuh ke lubang
+export const RUN_FALL_LIMIT = 4; // jatuh ke-4 dalam satu run = kalah
 
 // Camera screen-shake & hit-stop constants
 export const SHAKE_MAX_OFFSET = 0.34;
@@ -100,11 +108,11 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     metric: 'best',
   },
   {
-    id: 'dodge_cyclops_5',
-    title: 'Bayangan di Balik Akar',
-    desc: 'Hindari atau batalkan 5 serangan Cyclops',
-    target: 5,
-    metric: 'cyclopsDodged',
+    id: 'gaze_cyclops_20',
+    title: 'Tetap Melangkah',
+    desc: 'Ditatap Cyclops 20 kali dan tetap melangkah',
+    target: 20,
+    metric: 'cyclopsGazed',
   },
   {
     id: 'oil_collector_5',
@@ -122,9 +130,9 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
   },
   {
     id: 'full_load_pos',
-    title: 'Kuli Puncak',
-    desc: 'Setor 10 peti sekaligus ke POS',
-    target: 10,
+    title: 'Punggung Baja',
+    desc: 'Setor 16 peti sekaligus ke POS',
+    target: 16,
     metric: 'maxSingleDelivery',
   },
   {
@@ -137,15 +145,15 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
-  { key: 'bal', name: 'Keseimbangan', description: 'Beban lebih stabil, lebih jarang oleng' },
+  { key: 'bal', name: 'Keseimbangan', description: 'Beban lebih stabil, lumut dan angin lebih jinak' },
   { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah lebih cepat' },
   { key: 'grip', name: 'Refleks', description: 'Geser beban lebih kuat & cepat' },
 ];
 
 export const STORY_LINES: Record<number, string> = {
-  1: 'Peti-peti jatuh dari atas menara. Ambil, tapi hati-hati: lumut licin.',
-  12: 'Beban di punggung mulai terasa. Jaga agar tidak oleng.',
-  33: 'Tiga puluh tiga langkah. Hati-hati batu tangga retak & tangan dari balik jendela!',
+  1: 'Peti-peti jatuh dari atas menara. Ambil sebanyak yang kuat kau bawa.',
+  12: 'Beban di punggung mulai terasa.',
+  33: 'Tiga puluh tiga langkah. Hati-hati: batu bisa roboh dan lumut licin.',
   60: 'Jamur-jamur pucat tumbuh di mana cahaya tak pernah singgah. Angin makin ganas.',
   90: 'Sembilan puluh. Bahaya menara mulai datang bersamaan—jangan kehabisan minyak.',
   100: 'Seratus. Udara makin tipis, kayu makin tua.',
@@ -216,17 +224,57 @@ export const pickItemName = (rarity: number, r: number): string => {
 export const rollCrateSpecial = (k: number, r: number): CrateSpecialType | null =>
   k < 18 || r > 0.3 ? null : r < 0.16 ? 'fragile' : 'vib';
 
-export const getAltitudeTier = (k: number): number => Math.min(3, Math.floor(Math.max(0, k) / 30));
+// Zona bernama: Akar Dangkal 1-30, Hutan Jamur 31-60, Akar Berbisik 61-90, Menara Tua 91+.
+// Tangga pos (30, 60, 90) adalah anak tangga terakhir zonanya.
+export const getAltitudeTier = (k: number): number =>
+  Math.min(3, Math.max(0, Math.ceil(k / 30) - 1));
 
-export const stairHazardType = (k: number): StairHazardType | null => {
-  if (k <= 30 || k % STATION_INTERVAL === 0) return null;
-  const r = hash3(k, 17, 43);
-  const crackProb = k >= 91 ? 0.145 : k >= 61 ? 0.115 : 0.085;
+// Intensitas keseimbangan 0..1. 0 = zona A (mati). Hanya peti ekstra di atas BASE_LOAD yang dihitung;
+// berat peti dan peti getar menambah sedikit.
+export const balanceK = (count: number, totalWeight: number, vibCount: number): number => {
+  if (count <= BASE_LOAD) return 0;
+  const extra = (count - BASE_LOAD) / (MAX_LOAD - BASE_LOAD);
+  return clamp(extra + 0.03 * (totalWeight - count) + 0.06 * vibCount, 0, 1);
+};
+
+// Pelambatan langkah dari beban: kecil di zona A, sedikit lebih besar per peti di zona B.
+export const loadSlow = (count: number): number =>
+  Math.min(0.4, 0.025 * Math.min(count, BASE_LOAD) + 0.02 * Math.max(0, count - BASE_LOAD));
+
+// Pengali poin keserakahan (aditif): +0,15 per peti di atas BASE_LOAD, maks x1,9.
+export const greedMult = (count: number): number => 1 + 0.15 * Math.max(0, count - BASE_LOAD);
+
+// Peluang batu rapuh per tangga (10.8): 1-20 nol, lalu naik per zona.
+export const fragileProb = (k: number): number =>
+  k <= 20 ? 0 : k <= 30 ? 0.04 : k <= 60 ? 0.07 : k <= 90 ? 0.11 : 0.15;
+
+// Satu undian per anak tangga (Bagian 9.5): r < pRapuh = rapuh, r < pRapuh + pLumut = lumut.
+// Tangga pos dan satu di atas/bawahnya tidak pernah rapuh. Dua batu rapuh tidak pernah berurutan,
+// jadi tidak ada dua lubang berturut-turut. Hasilnya tetap selama satu run (seed per run).
+const nearStation = (k: number): boolean => {
+  const m = k % STATION_INTERVAL;
+  return m === 0 || m === 1 || m === STATION_INTERVAL - 1;
+};
+
+const isFragileRaw = (k: number, seed: number): boolean => {
+  if (k <= 20 || nearStation(k)) return false;
+  if (hash3(k, 17, seed) >= fragileProb(k)) return false;
+  return !isFragileRaw(k - 1, seed);
+};
+
+export const stairHazardType = (k: number, seed: number): StairHazardType | null => {
+  if (k <= 20 || k % STATION_INTERVAL === 0) return null;
+  if (isFragileRaw(k, seed)) return 'fragile';
+  if (k <= 30) return null;
+  const r = hash3(k, 17, seed);
   const mossProb = k >= 91 ? 0.135 : k >= 61 ? 0.105 : 0.08;
-  if (r < crackProb) return 'crack';
-  if (r < crackProb + mossProb) return 'moss';
+  const pF = fragileProb(k);
+  if (r >= pF && r < pF + mossProb) return 'moss';
   return null;
 };
+
+// Nama zona untuk banner di tangga 31, 61, 91 (indeks = getAltitudeTier).
+export const ZONE_NAMES = ['Akar Dangkal', 'Hutan Jamur', 'Akar Berbisik', 'Menara Tua'];
 
 export function makeContractForStation(posIdx: number): StationContract {
   const pool: StationContract[] = [

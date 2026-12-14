@@ -2,5 +2,5 @@
   "name": "Tangga Akar",
   "description": "Game 3D browser bergaya 1-bit tentang petualang berjubah yang menaiki tangga batu spiral melilit pohon raksasa sambil menjaga keseimbangan beban.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
   ALL_CATALOG_ITEMS,
@@ -42,8 +42,9 @@ function createInitialHud(): HudSnapshot {
     achievements: [...saved.achievements],
     stats: { ...saved.stats },
     load: 0,
-    maxLoad: 10,
+    maxLoad: 16,
     weightKg: 0,
+    balanceActive: false,
     balanceAbs: 0,
     balanceDir: null,
     warning: false,
@@ -57,14 +58,11 @@ function createInitialHud(): HudSnapshot {
     oilEmpty: false,
     windDir: null,
     currentHazard: null,
-    cyclopsGaze: false,
-    cyclopsWarn: false,
-    cyclopsGrab: false,
-    cyclopsEscapeStep: null,
-    cyclopsEscapeDir: null,
-    cyclopsHidden: false,
     hazardBannerText: null,
     hazardBannerCrit: false,
+    runFalls: 0,
+    fallLimit: 4,
+    danger: null,
     stationHere: false,
     canTake: false,
     canTakeOil: false,
@@ -125,6 +123,52 @@ interface ActivePickupToast extends PickupFeedbackEvent {
   isHigh: boolean;
 }
 
+const RECAP_ROW_MS = 120;
+const RECAP_TOTAL_MS = 800;
+const RECAP_MAX_TICKS = 8;
+
+function useCountUp(target: number, active: boolean, skip: boolean, ms = 420): number {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (skip) {
+      setVal(target);
+      return;
+    }
+    if (!active) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      setVal(Math.round(target * (1 - (1 - k) * (1 - k))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, active, skip, ms]);
+  return val;
+}
+
+function RecapPoints({
+  value,
+  active,
+  skip,
+  plus,
+  ms,
+}: {
+  value: number;
+  active: boolean;
+  skip: boolean;
+  plus?: boolean;
+  ms?: number;
+}) {
+  const v = useCountUp(value, active, skip, ms);
+  return (
+    <span className="rc-pts">
+      {plus && value > 0 ? '+' : ''}★ {v}
+    </span>
+  );
+}
+
 export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud());
   const [flagPop, setFlagPop] = useState(false);
@@ -135,6 +179,10 @@ export default function App() {
   const [bestPop, setBestPop] = useState(false);
 
   const hudRef = useRef<HudSnapshot>(hud);
+  const [recapStep, setRecapStep] = useState(0);
+  const [recapSkip, setRecapSkip] = useState(false);
+  const [recapDone, setRecapDone] = useState(false);
+  const recapRef = hud.recap;
   hudRef.current = hud;
   const catalogOpenRef = useRef(catalogOpen);
   catalogOpenRef.current = catalogOpen;
@@ -146,41 +194,16 @@ export default function App() {
   const gmRef = useRef<HTMLElement | null>(null);
   const oilBarRef = useRef<HTMLElement | null>(null);
   const oilPctRef = useRef<HTMLSpanElement | null>(null);
-  const warnTimerRef = useRef<HTMLSpanElement | null>(null);
-  const warnPinRef = useRef<HTMLDivElement | null>(null);
-  const warnPinDirRef = useRef<HTMLElement | null>(null);
-  const warnPinSecRef = useRef<HTMLSpanElement | null>(null);
-  const warnPinArrowRef = useRef<HTMLSpanElement | null>(null);
-  const escapePinRef = useRef<HTMLDivElement | null>(null);
-  const escapePinIconRef = useRef<HTMLSpanElement | null>(null);
-  const escapePinTitleRef = useRef<HTMLElement | null>(null);
-  const escapePinSubRef = useRef<HTMLSpanElement | null>(null);
   const pkRef = useRef<HTMLDivElement | null>(null);
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
   const actsRef = useRef<HTMLDivElement | null>(null);
-  const nearDdRef = useRef<number | null>(null);
 
   const overlayCacheRef = useRef({
     gmLeft: '',
     oilWidth: '',
     oilText: '',
-    warnSecText: '',
-    wpVisible: false,
-    wpClass: '',
-    wpLeft: -9999,
-    wpTop: -9999,
-    wpDir: '',
-    wpSec: '',
-    wpDeg: '',
-    epVisible: false,
-    epClass: '',
-    epLeft: -9999,
-    epTop: -9999,
-    epIcon: '',
-    epTitle: '',
-    epSub: '',
     pkVisible: false,
     pkKey: '',
     pkLeft: -9999,
@@ -190,8 +213,8 @@ export default function App() {
     sayLeft: -9999,
     sayTop: -9999,
     actsVisible: false,
-    actsW: 175,
-    actsH: 92,
+    actsW: 110,
+    actsH: 44,
     actsStateKey: '',
     actsLeft: -9999,
     actsTop: -9999,
@@ -308,100 +331,8 @@ export default function App() {
       oilPctRef.current.textContent = oilTextStr;
     }
 
-    if (warnTimerRef.current && isPlaying && currentHud.cyclopsWarn) {
-      const secStr = `${overlay.cyclopsWarnSec.toFixed(1)}d`;
-      if (cache.warnSecText !== secStr) {
-        cache.warnSecText = secStr;
-        warnTimerRef.current.textContent = secStr;
-      }
-    }
-
-    // Reserve critical alert rects first so crate tips never cover Cyclops pins
+    // Ruang yang dicadangkan untuk peringatan kritis, supaya label peti tidak menutupinya.
     const reservedAlerts: RectBox[] = [];
-
-    const wpEl = warnPinRef.current;
-    if (wpEl) {
-      const wp = isPlaying ? overlay.cyclopsWarnPin : null;
-      if (!wp) {
-        if (cache.wpVisible) {
-          cache.wpVisible = false;
-          wpEl.classList.add('hide');
-        }
-      } else {
-        const cls = `cyclops-warn-pin${wp.onScreen ? '' : ' offscreen'}`;
-        if (!cache.wpVisible || cache.wpClass !== cls) {
-          cache.wpVisible = true;
-          cache.wpClass = cls;
-          wpEl.className = cls;
-        }
-        if (Math.abs(cache.wpLeft - wp.screenX) >= 0.5) {
-          cache.wpLeft = wp.screenX;
-          wpEl.style.left = `${wp.screenX.toFixed(1)}px`;
-        }
-        if (Math.abs(cache.wpTop - wp.screenY) >= 0.5) {
-          cache.wpTop = wp.screenY;
-          wpEl.style.top = `${wp.screenY.toFixed(1)}px`;
-        }
-        const dirTxt = `DARI ${wp.dirLabel}`;
-        if (warnPinDirRef.current && cache.wpDir !== dirTxt) {
-          cache.wpDir = dirTxt;
-          warnPinDirRef.current.textContent = dirTxt;
-        }
-        const secTxt = `TANGAN KELUAR ${wp.secLeft.toFixed(1)}d`;
-        if (warnPinSecRef.current && cache.wpSec !== secTxt) {
-          cache.wpSec = secTxt;
-          warnPinSecRef.current.textContent = secTxt;
-        }
-        const degStr = `rotate(${wp.arrowDeg.toFixed(1)}deg)`;
-        if (warnPinArrowRef.current && cache.wpDeg !== degStr) {
-          cache.wpDeg = degStr;
-          warnPinArrowRef.current.style.transform = degStr;
-        }
-        reservedAlerts.push({ l: wp.screenX, t: wp.screenY + 24, w: 192, h: 52 });
-      }
-    }
-
-    const escEl = escapePinRef.current;
-    if (escEl) {
-      const ep = isPlaying ? overlay.escapePin : null;
-      if (!ep) {
-        if (cache.epVisible) {
-          cache.epVisible = false;
-          escEl.classList.add('hide');
-        }
-      } else {
-        const cls = `escape-pin${ep.hidden ? ' ok' : ''}${ep.onScreen ? '' : ' offscreen'}`;
-        if (!cache.epVisible || cache.epClass !== cls) {
-          cache.epVisible = true;
-          cache.epClass = cls;
-          escEl.className = cls;
-        }
-        if (Math.abs(cache.epLeft - ep.screenX) >= 0.5) {
-          cache.epLeft = ep.screenX;
-          escEl.style.left = `${ep.screenX.toFixed(1)}px`;
-        }
-        if (Math.abs(cache.epTop - ep.screenY) >= 0.5) {
-          cache.epTop = ep.screenY;
-          escEl.style.top = `${ep.screenY.toFixed(1)}px`;
-        }
-        const icTxt = ep.hidden ? '✓' : ep.dir === 'up' ? '▲' : '▼';
-        if (escapePinIconRef.current && cache.epIcon !== icTxt) {
-          cache.epIcon = icTxt;
-          escapePinIconRef.current.textContent = icTxt;
-        }
-        const titleTxt = `TANGGA #${ep.step}`;
-        if (escapePinTitleRef.current && cache.epTitle !== titleTxt) {
-          cache.epTitle = titleTxt;
-          escapePinTitleRef.current.textContent = titleTxt;
-        }
-        const subTxt = ep.hidden ? 'TERLINDUNG POHON' : 'SEMBUNYI DI SINI';
-        if (escapePinSubRef.current && cache.epSub !== subTxt) {
-          cache.epSub = subTxt;
-          escapePinSubRef.current.textContent = subTxt;
-        }
-        reservedAlerts.push({ l: ep.screenX, t: ep.screenY, w: 164, h: 48 });
-      }
-    }
 
     const pkEl = pkRef.current;
     if (pkEl) {
@@ -455,17 +386,6 @@ export default function App() {
           } else {
             sayText = 'Bangkit perlahan...';
           }
-        } else if (currentHud.cyclopsWarn && currentHud.cyclopsEscapeStep !== null) {
-          if (currentHud.cyclopsHidden) {
-            sayText = 'Terlindung pohon! Tahan posisi...';
-          } else {
-            const arrow = currentHud.cyclopsEscapeDir === 'up' ? '▲' : '▼';
-            sayText = `Awas tangan! Sembunyi di #${currentHud.cyclopsEscapeStep} ${arrow}!`;
-          }
-        } else if (currentHud.cyclopsGrab) {
-          sayText = 'Tangan raksasa! Cepat menghindar!';
-        } else if (currentHud.cyclopsGaze) {
-          sayText = 'Mata itu menatapku... jangan terburu-buru!';
         } else if (currentHud.windDir !== null && currentHud.load > 0) {
           sayText = `Angin kencang ke ${currentHud.windDir > 0 ? 'kanan' : 'kiri'}!`;
         } else if (currentHud.oilEmpty && currentHud.load > 0) {
@@ -624,10 +544,8 @@ export default function App() {
           cache.actsVisible = false;
           actsEl.classList.add('hide');
         }
-        nearDdRef.current = null;
       } else {
-        nearDdRef.current = nearTip.dd;
-        const stateKey = `${nearTip.kind}|${currentHud.load >= currentHud.maxLoad ? 1 : 0}|${nearTip.dd < 0 ? -1 : 1}`;
+        const stateKey = `${nearTip.kind}|${currentHud.load >= currentHud.maxLoad ? 1 : 0}`;
         let needActsMeasure = false;
         if (!cache.actsVisible) {
           cache.actsVisible = true;
@@ -639,8 +557,8 @@ export default function App() {
           needActsMeasure = true;
         }
         if (needActsMeasure) {
-          cache.actsW = actsEl.offsetWidth || 175;
-          cache.actsH = actsEl.offsetHeight || 92;
+          cache.actsW = actsEl.offsetWidth || 110;
+          cache.actsH = actsEl.offsetHeight || 44;
         }
         const aw = cache.actsW;
         const ah = cache.actsH;
@@ -773,6 +691,43 @@ export default function App() {
   }, []);
 
   // Mount isolated Three.js engine once
+  useEffect(() => {
+    if (!recapRef) {
+      setRecapStep(0);
+      setRecapSkip(false);
+      setRecapDone(false);
+      return;
+    }
+    const reduce =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      setRecapSkip(true);
+      setRecapDone(true);
+      return;
+    }
+    setRecapStep(0);
+    setRecapSkip(false);
+    setRecapDone(false);
+    // Baris item (peti, keserakahan, kontrak) muncul tiap 120 ms; total menghitung naik 800 ms.
+    const items = recapRef.rows.length + (recapRef.greedBonus ? 1 : 0) + (recapRef.contractBonus ? 1 : 0);
+    let n = 0;
+    let doneTimer = 0;
+    const id = window.setInterval(() => {
+      n += 1;
+      setRecapStep(n);
+      if (n <= items && n <= RECAP_MAX_TICKS) engineRef.current?.playRecapTick();
+      if (n >= items + 1) {
+        window.clearInterval(id);
+        doneTimer = window.setTimeout(() => setRecapDone(true), RECAP_TOTAL_MS);
+      }
+    }, RECAP_ROW_MS);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(doneTimer);
+    };
+  }, [recapRef]);
+
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
@@ -1028,19 +983,10 @@ export default function App() {
     engineRef.current?.restartRun();
   };
 
-  const handleSkipNear = (e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const dd = nearDdRef.current;
-    if (dd !== null) {
-      engineRef.current?.step(dd > 0 ? 1 : -1);
-    }
-  };
-
   const effectiveVol = hud.audio.muted ? 0 : hud.audio.sfxVolume;
   const showPlay = hud.flow === 'playing';
-  const needLeft = showPlay && hud.load > 0 && hud.balanceDir === 'right';
-  const needRight = showPlay && hud.load > 0 && hud.balanceDir === 'left';
+  const needLeft = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'right';
+  const needRight = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'left';
   const nearIsOil = hud.canTakeOil && (!hud.canTake || hud.load >= hud.maxLoad);
   const contractTargetAccepted = Boolean(
     hud.activeContract &&
@@ -1138,18 +1084,15 @@ export default function App() {
       {/* Active environmental hazard banner */}
       <div
         id="hazardBanner"
-        className={`${hud.hazardBannerText ? '' : 'hide'} ${hud.hazardBannerCrit ? 'crit' : ''} ${hud.cyclopsHidden ? 'safe' : ''}`.trim()}
+        className={`${hud.hazardBannerText ? '' : 'hide'} ${hud.hazardBannerCrit ? 'crit' : ''}`.trim()}
       >
         <span>{hud.hazardBannerText ?? ''}</span>
-        <span ref={warnTimerRef} className={hud.cyclopsWarn ? 'warn-cd' : 'hide'}>
-          2.0d
-        </span>
       </div>
 
       {/* Balance gauge (top left) */}
       <div
         id="gauge"
-        className={`${hud.load > 0 ? '' : 'hide'} ${hud.warning ? 'warn' : ''}`.trim()}
+        className={`${hud.load > 0 && hud.balanceActive ? '' : 'hide'} ${hud.warning ? 'warn' : ''}`.trim()}
       >
         <div className="gl">
           <svg viewBox="0 0 13 12" shapeRendering="crispEdges" aria-hidden="true">
@@ -1190,6 +1133,40 @@ export default function App() {
         </div>
       </div>
 
+      {/* Sisa kesempatan jatuh (4). Satu hilang per jatuh, jatuh ke-4 = kalah. */}
+      <div
+        id="falls"
+        className={showPlay ? '' : 'hide'}
+        role="img"
+        aria-label={`Sisa kesempatan jatuh: ${Math.max(0, hud.fallLimit - hud.runFalls)}`}
+      >
+        {Array.from({ length: hud.fallLimit }, (_, i) => (
+          <i key={i} className={i < hud.runFalls ? 'gone' : ''} />
+        ))}
+      </div>
+
+      {/* Ikon danger: tekan naik lagi sebelum bilah habis */}
+      <div id="danger" className={showPlay && hud.danger ? '' : 'hide'} aria-hidden="true">
+        {hud.danger && (
+          <div
+            key={hud.danger.seq}
+            className="dg-in"
+            style={{ '--win': `${hud.danger.win}s` } as CSSProperties}
+          >
+            <div className="dg-tri">
+              <svg viewBox="0 0 11 10" shapeRendering="crispEdges">
+                <path fill="#fff" d="M5 0h1v1h1v1h1v1h1v1h1v1h1v5H0V5h1V4h1V3h1V2h1V1h1z" />
+                <path fill="#000" d="M5 3h1v3H5zM5 7h1v1H5z" />
+              </svg>
+            </div>
+            <div className="dg-up">▲</div>
+            <div className="dg-bar">
+              <i />
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Active station contract HUD */}
       <div
         id="contractHud"
@@ -1215,39 +1192,6 @@ export default function App() {
 
       {/* Character speech bubble */}
       <div ref={sayRef} id="say" className="hide" />
-
-      {/* On-screen directional Cyclops incoming hand warning (symbol + arrow) */}
-      <div ref={warnPinRef} id="cyclopsWarnPin" className="cyclops-warn-pin hide">
-        <span className="cw-tri" aria-hidden="true">
-          <svg viewBox="0 0 16 14" shapeRendering="crispEdges">
-            <path fill="currentColor" d="M7 0h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V8h1V6h1V4h1V2h1z" />
-            <path className="cw-ex" d="M7 4h2v5H7zM7 10h2v2H7z" />
-          </svg>
-        </span>
-        <span className="cw-tx">
-          <b ref={warnPinDirRef}>DARI KIRI</b>
-          <span ref={warnPinSecRef}>TANGAN KELUAR 2.0d</span>
-        </span>
-        <span ref={warnPinArrowRef} className="cw-arr" aria-hidden="true">
-          <svg viewBox="0 0 16 14" shapeRendering="crispEdges">
-            <path
-              fill="currentColor"
-              d="M0 5h8V2h2v1h2v1h2v2h2v2h-2v2h-2v1h-2v1H8V9H0z"
-            />
-          </svg>
-        </span>
-      </div>
-
-      {/* Floating 3D escape stair beacon during 2s Cyclops warning */}
-      <div ref={escapePinRef} id="escapePin" className="escape-pin hide">
-        <span ref={escapePinIconRef} className="ep-ic">
-          ▲
-        </span>
-        <span className="ep-tx">
-          <b ref={escapePinTitleRef}>TANGGA #0</b>
-          <span ref={escapePinSubRef}>SEMBUNYI DI SINI</span>
-        </span>
-      </div>
 
       {/* Floating crate & oil labels + action menu */}
       <div id="tips">
@@ -1300,13 +1244,11 @@ export default function App() {
                 engineRef.current?.doTake();
               }}
             >
-              <i />
               <span>Isi Minyak (+45%)</span>
               <kbd>E</kbd>
             </button>
           ) : hud.load >= hud.maxLoad ? (
             <button type="button" disabled>
-              <i />
               <span>Punggung penuh ({hud.maxLoad})</span>
               <kbd>E</kbd>
             </button>
@@ -1321,16 +1263,10 @@ export default function App() {
                 engineRef.current?.doTake();
               }}
             >
-              <i />
-              <span>Bawa di punggung</span>
+              <span>Ambil box</span>
               <kbd>E</kbd>
             </button>
           )}
-          <button type="button" onPointerDown={handleSkipNear}>
-            <i />
-            <span>Lewati</span>
-            <kbd>{nearDdRef.current !== null && nearDdRef.current < 0 ? '▼' : '▲'}</kbd>
-          </button>
         </div>
       </div>
 
@@ -1365,7 +1301,7 @@ export default function App() {
 
       {/* Backpack load tag anchored to character torso */}
       <div ref={pkRef} id="pk" className="hide">
-        <b ref={pkTitleRef}>BEBAN · 0/10</b>
+        <b ref={pkTitleRef}>BEBAN · 0/16</b>
         <span ref={pkWeightRef}>0 kg</span>
       </div>
 
@@ -1455,7 +1391,7 @@ export default function App() {
 
       {/* Control hint */}
       <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
-        ▲▼ jalan · ◀▶ seimbangkan · E ambil/taruh · hindari tangan Cyclops!
+        ▲▼ jalan · ◀▶ seimbangkan · E ambil/taruh
       </div>
 
       {/* Title screen overlay */}
@@ -1565,43 +1501,68 @@ export default function App() {
             <h2 id="upT">{hud.recap ? 'REKAP POS' : 'UPGRADE'}</h2>
 
             {hud.recap && (
-              <div className="rc" id="upRecap">
-                {hud.recap.rows.map((row) => (
-                  <div
-                    key={`${row.name}-${row.tierLabel}-${row.qualityLabel}-${row.special ?? ''}`}
-                    className="rc-row"
-                  >
-                    <span>
-                      {row.name}
-                      {row.special && (
-                        <em className="recap-sp">
-                          {row.special === 'fragile' ? 'RAPUH +35%' : 'GETAR +25%'}
-                        </em>
-                      )}{' '}
-                      <small>
-                        {'★'.repeat(row.stars)} {row.tierLabel}, {row.qualityLabel} ×{row.count}
-                      </small>
-                    </span>
-                    <span>★ {row.points}</span>
-                  </div>
-                ))}
-                {hud.recap.contractBonus && (
-                  <div className="rc-row">
-                    <span>
-                      {hud.recap.contractBonus.title}{' '}
-                      <small>{hud.recap.contractBonus.subtitle}</small>
-                    </span>
-                    <span>
-                      {hud.recap.contractBonus.points > 0
-                        ? `+★ ${hud.recap.contractBonus.points}`
-                        : '★ 0'}
-                    </span>
-                  </div>
-                )}
-                <div className="tot">
-                  <span>Total {hud.recap.totalCount} peti</span>
-                  <span>★ {hud.recap.totalPoints}</span>
-                </div>
+              <div
+                className="rc"
+                id="upRecap"
+                onPointerDown={() => {
+                  setRecapSkip(true);
+                  setRecapDone(true);
+                }}
+              >
+                {(() => {
+                  const r = hud.recap;
+                  const shown = (i: number) => recapSkip || recapStep > i;
+                  const live = (i: number) => recapStep === i + 1;
+                  const rowsN = r.rows.length;
+                  const greedI = rowsN;
+                  const contractI = rowsN + (r.greedBonus ? 1 : 0);
+                  const totalI = contractI + (r.contractBonus ? 1 : 0);
+                  return (
+                    <>
+                      {r.rows.map((row, i) => (
+                        <div
+                          key={`${row.name}-${row.tierLabel}-${row.qualityLabel}-${row.special ?? ''}`}
+                          className={`rc-row${shown(i) ? ' in' : ' wait'}`}
+                        >
+                          <span>
+                            {row.name}
+                            {row.special && (
+                              <em className="recap-sp">
+                                {row.special === 'fragile' ? 'RAPUH +35%' : 'GETAR +25%'}
+                              </em>
+                            )}{' '}
+                            <small>
+                              {'★'.repeat(row.stars)} {row.tierLabel}, {row.qualityLabel} ×{row.count}
+                            </small>
+                          </span>
+                          <span className="rc-pts">★ {row.points}</span>
+                        </div>
+                      ))}
+                      {r.greedBonus && (
+                        <div className={`rc-row${shown(greedI) ? ' in' : ' wait'}`}>
+                          <span>
+                            KESERAKAHAN <small>×{r.greedBonus.mult.toFixed(2).replace('.', ',')}</small>
+                          </span>
+                          <span className="rc-pts">+★ {r.greedBonus.points}</span>
+                        </div>
+                      )}
+                      {r.contractBonus && (
+                        <div className={`rc-row${shown(contractI) ? ' in' : ' wait'}`}>
+                          <span>
+                            {r.contractBonus.title} <small>{r.contractBonus.subtitle}</small>
+                          </span>
+                          <span className="rc-pts">
+                            {r.contractBonus.points > 0 ? `+★ ${r.contractBonus.points}` : '★ 0'}
+                          </span>
+                        </div>
+                      )}
+                      <div className={`tot${shown(totalI) ? ' in' : ' wait'}${live(totalI) ? ' pop' : ''}`}>
+                        <span>Total {r.totalCount} peti</span>
+                        <RecapPoints value={r.totalPoints} active={shown(totalI)} skip={recapSkip} ms={RECAP_TOTAL_MS} />
+                      </div>
+                    </>
+                  );
+                })()}
                 {hud.recap.hasDamaged && (
                   <small>Harga turun untuk peti yang pernah jatuh.</small>
                 )}
@@ -1669,6 +1630,7 @@ export default function App() {
                 type="button"
                 className="cl"
                 id="upClose"
+                disabled={!!hud.recap && !recapDone && !recapSkip}
                 onClick={() => engineRef.current?.closeStation()}
               >
                 LANJUT
@@ -1780,18 +1742,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Game Over screen when caught by Cyclops */}
+      {/* Game Over screen (jatuh ke-4) */}
       {hud.flow === 'gameover' && hud.gameOverStats && (
         <div
           id="gameover"
           role="dialog"
           aria-modal="true"
-          aria-label="Tertangkap Cyclops"
+          aria-label="Terjatuh"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2>TERTANGKAP CYCLOPS</h2>
-            <p>Tangan raksasa dari balik jendela menarikmu ke dalam kegelapan menara.</p>
+            <h2>TERJATUH</h2>
+            <p>Empat kali terjatuh. Menara tidak memberi kesempatan kelima.</p>
             <div className="stats" id="goStats">
               <div>
                 <span>Tangga tertinggi sesi</span>

@@ -20,7 +20,7 @@ const VALID_ACHIEVEMENT_IDS = new Set<AchievementId>(ACHIEVEMENTS.map((a) => a.i
 
 export function createDefaultStats(): LifetimeStats {
   return {
-    cyclopsDodged: 0,
+    cyclopsGazed: 0,
     oilPicked: 0,
     contractsDone: 0,
     darkStationArrivals: 0,
@@ -73,7 +73,7 @@ function sanitizeStats(raw: unknown): LifetimeStats {
   if (!raw || typeof raw !== 'object') return def;
   const r = raw as Partial<LifetimeStats>;
   return {
-    cyclopsDodged: Math.max(0, Math.floor(Number(r.cyclopsDodged) || 0)),
+    cyclopsGazed: Math.max(0, Math.floor(Number(r.cyclopsGazed) || 0)),
     oilPicked: Math.max(0, Math.floor(Number(r.oilPicked) || 0)),
     contractsDone: Math.max(0, Math.floor(Number(r.contractsDone) || 0)),
     darkStationArrivals: Math.max(0, Math.floor(Number(r.darkStationArrivals) || 0)),

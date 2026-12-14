@@ -15,7 +15,7 @@ import {
   trunkRadius,
 } from './constants';
 import type { WorldMaterials } from './materials';
-import type { StairHazardType } from './types';
+import type { FragileStone, StairHazardType } from './types';
 
 export interface TowerWindow {
   group: THREE.Group;
@@ -187,6 +187,14 @@ export class WorldManager {
   private readonly materials: WorldMaterials;
   private readonly onPopulate: (chunkIndex: number) => void;
   private readonly onDepopulate: (chunkIndex: number) => void;
+  // Seed dan status batu rapuh milik simulasi. Dibaca saat chunk dibangun.
+  public runSeed = 0;
+  private fragile: Map<number, FragileStone> = new Map();
+
+  public bindRun(seed: number, fragile: Map<number, FragileStone>): void {
+    this.runSeed = seed;
+    this.fragile = fragile;
+  }
 
   constructor(
     scene: THREE.Scene,
@@ -257,7 +265,7 @@ export class WorldManager {
       const a = stepAngle(i);
       const top = (i + 1) * STEP_H;
       const s = i * 13 + 7;
-      const hType = stairHazardType(i);
+      const hType = stairHazardType(i, this.runSeed);
       const main = rockBox(3.0, 0.62, 1.0, s, 0.1);
       main.translate(3.25, top - 0.31, 0);
       const tail = rockBox(1.05, 0.5, 0.92, s + 3, 0.12);
@@ -270,14 +278,19 @@ export class WorldManager {
       main.applyMatrix4(m);
       tail.applyMatrix4(m);
 
-      if (hType) {
+      const fs = hType === 'fragile' ? this.fragile.get(i) : undefined;
+      if (fs?.collapsed) {
+        // Batu sudah roboh dalam run ini: tinggal lubang.
+        main.dispose();
+        tail.dispose();
+      } else if (hType) {
         const hg = new THREE.Group();
         const mergedStep = mergeGeometries([main, tail]);
         main.dispose();
         tail.dispose();
         const stMesh = new THREE.Mesh(
           mergedStep,
-          hType === 'crack' ? this.materials.crackStair : this.materials.stone,
+          fs && fs.hits >= 1 ? this.materials.crackStair : this.materials.stone,
         );
         stMesh.castShadow = true;
         stMesh.receiveShadow = true;
@@ -470,6 +483,14 @@ export class WorldManager {
     const c = Math.floor(stepIdx / SPT);
     const chunk = this.chunks.get(c);
     return chunk?.hazardMeshes.get(stepIdx) ?? null;
+  }
+
+  // Tampilan retak untuk batu rapuh yang sudah diinjak.
+  public setHazardLook(stepIdx: number, cracked: boolean): void {
+    const m = this.getHazardMesh(stepIdx)?.mesh.children[0];
+    if (m instanceof THREE.Mesh) {
+      m.material = cracked ? this.materials.crackStair : this.materials.stone;
+    }
   }
 
   public ensureChunks(idx: number): void {

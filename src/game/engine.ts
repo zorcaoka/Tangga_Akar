@@ -27,7 +27,6 @@ import {
   CyclopsWatcher,
   DustField,
   RainDrops,
-  SnakeFlock,
   WindField,
 } from './environment';
 import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
@@ -37,8 +36,6 @@ import { loadSaveData } from './storage';
 import { createSharedTextures } from './textures';
 import type {
   CrateTipData,
-  CyclopsWarnPinData,
-  EscapePinData,
   HudSnapshot,
   OverlayFrameData,
   UpgradeKey,
@@ -94,7 +91,6 @@ export class GameEngine {
   private readonly hemi: THREE.HemisphereLight;
   private readonly drops: RainDrops;
   private readonly bats: BatFlock;
-  private readonly snakes: SnakeFlock;
   private readonly dust: DustField;
   private readonly windField: WindField;
   private readonly sim: GameSimulation;
@@ -110,7 +106,6 @@ export class GameEngine {
   private readonly tmpLook = new THREE.Vector3();
   private readonly tmpMoonPos = new THREE.Vector3();
   private readonly tmpTip = new THREE.Vector3();
-  private readonly tmpWinPos = new THREE.Vector3();
 
   private readonly rawMode: boolean;
   private readonly clock = new THREE.Clock();
@@ -141,7 +136,7 @@ export class GameEngine {
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.cssText =
       'position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;image-rendering:pixelated;image-rendering:crisp-edges;';
     this.container.appendChild(this.renderer.domElement);
@@ -253,7 +248,6 @@ void main(){
 
     this.drops = new RainDrops(this.scene);
     this.bats = new BatFlock(this.scene, 2.3);
-    this.snakes = new SnakeFlock(this.scene);
     this.dust = new DustField(this.scene);
     this.windField = new WindField(this.scene);
 
@@ -439,10 +433,7 @@ void main(){
       this.needsInitialShadow = false;
       this.renderer.shadowMap.needsUpdate = true;
     } else if (activeDt > 0) {
-      const armActive =
-        this.cyclops.grabPhase === 'telegraph' ||
-        this.cyclops.grabPhase === 'snap' ||
-        this.cyclops.grabPhase === 'recoil';
+      const armActive = this.cyclops.armPhase !== 'idle';
       const stepMoved = this.sim.stepId !== this.lastShadowStepId || this.sim.prog < 1;
       const cadence = this.isSoftwareGl ? 4 : 2;
       if (stepMoved || armActive || this.shadowCounter++ % cadence === 0) {
@@ -528,6 +519,13 @@ void main(){
             }
           : null,
         dizzy: this.sim.fallS ? 0 : this.sim.dizzy,
+        edge: this.sim.fallS
+          ? null
+          : this.sim.danger
+            ? { mode: 'danger', k: Math.min(1, this.sim.danger.t / this.sim.danger.win) }
+            : this.sim.climb
+              ? { mode: 'climb', k: this.sim.prog }
+              : null,
         pain: Boolean(this.sim.fallS) || this.sim.flow === 'gameover',
         pick,
         rootX: rProj.x * facing,
@@ -663,99 +661,12 @@ void main(){
 
     const nearTip = tips.find((t) => t.near) ?? null;
 
-    let escapePin: EscapePinData | null = null;
-    if (active && this.cyclops.grabPhase === 'warning' && this.cyclops.escapeStep >= 0) {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const escStep = this.cyclops.escapeStep;
-      stairPosition(escStep, this.tmpTip);
-      this.tmpTip.y += 0.35;
-      this.tmpTip.project(this.camera);
-      const behindCam = this.tmpTip.z > 1;
-      let sx = ((this.tmpTip.x + 1) / 2) * vw;
-      let sy = ((1 - this.tmpTip.y) / 2) * vh;
-      if (behindCam) {
-        sx = vw - sx;
-        sy = vh - 135;
-      }
-      const onScreen =
-        !behindCam && sx >= 40 && sx <= vw - 40 && sy >= 90 && sy <= vh - 130;
-      escapePin = {
-        step: escStep,
-        dir: escStep >= this.sim.idx ? 'up' : 'down',
-        hidden: this.cyclops.playerHidden,
-        screenX: clamp(sx, 78, Math.max(78, vw - 78)),
-        screenY: clamp(sy, 118, Math.max(118, vh - 140)),
-        onScreen,
-      };
-    }
-
-    let cyclopsWarnPin: CyclopsWarnPinData | null = null;
-    if (
-      active &&
-      this.cyclops.grabPhase === 'warning' &&
-      this.cyclops.getActiveWindowOrigin(this.tmpWinPos)
-    ) {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      this.tmpWinPos.y += 1.15;
-      this.tmpVec.copy(this.tmpWinPos).applyMatrix4(this.camera.matrixWorldInverse);
-      this.tmpTip.copy(this.tmpWinPos).project(this.camera);
-
-      const inFront = this.tmpVec.z < -0.25;
-      let rawX = ((this.tmpTip.x + 1) / 2) * vw;
-      let rawY = ((1 - this.tmpTip.y) / 2) * vh;
-      if (!inFront) {
-        const len = Math.hypot(this.tmpVec.x, this.tmpVec.y) || 1;
-        rawX = vw * 0.5 + (this.tmpVec.x / len) * vw;
-        rawY = vh * 0.5 - (this.tmpVec.y / len) * vh;
-      }
-
-      const onScreen =
-        inFront && rawX >= 52 && rawX <= vw - 52 && rawY >= 88 && rawY <= vh - 125;
-
-      const minX = 92;
-      const maxX = Math.max(minX, vw - 92);
-      const minY = 104;
-      const maxY = Math.max(minY, vh - 138);
-      let pinX = clamp(rawX, minX, maxX);
-      let pinY = clamp(rawY, minY, maxY);
-
-      if (escapePin && Math.hypot(pinX - escapePin.screenX, pinY - escapePin.screenY) < 92) {
-        pinY = pinY > minY + 64 ? pinY - 62 : Math.min(maxY, pinY + 62);
-      }
-
-      const heroChestX = clamp(this.heroScr.x, 40, vw - 40);
-      const heroChestY = clamp(this.heroScr.y + 85 * (vh / this.view.h), 90, vh - 120);
-      const arrowDeg = (Math.atan2(heroChestY - pinY, heroChestX - pinX) * 180) / Math.PI;
-
-      const srcDx = rawX - heroChestX;
-      const srcDy = rawY - heroChestY;
-      const horiz = Math.abs(srcDx) > 36 ? (srcDx < 0 ? 'KIRI' : 'KANAN') : '';
-      const vert = Math.abs(srcDy) > 78 ? (srcDy < 0 ? 'ATAS' : 'BAWAH') : '';
-      const dirLabel =
-        horiz && vert ? `${horiz} ${vert}` : horiz || vert || (srcDx < 0 ? 'KIRI' : 'KANAN');
-
-      cyclopsWarnPin = {
-        screenX: pinX,
-        screenY: pinY,
-        onScreen,
-        arrowDeg,
-        dirLabel,
-        secLeft: Math.max(0, this.cyclops.grabTimer),
-      };
-    }
-
     return {
       heroX: this.heroScr.x,
       heroY: this.heroScr.y,
       facing: this.sim.facing,
       gaugePct: 50 + clamp(this.sim.bal.b, -1, 1) * 46,
       oilPct: this.sim.oil,
-      cyclopsWarnSec:
-        this.cyclops.grabPhase === 'warning' ? Math.max(0, this.cyclops.grabTimer) : 0,
-      cyclopsWarnPin,
-      escapePin,
       tips,
       nearDd: nearTip ? nearTip.dd : null,
       nearKind: nearTip ? nearTip.kind : null,
@@ -826,7 +737,12 @@ void main(){
     this.camSmooth.y += (cy - this.camSmooth.y) * camAlpha;
 
     polar(12.2, this.camSmooth.a + 0.55, this.camSmooth.y + 1.65, this.tmpCamPos);
-    this.tmpLook.set(0, this.camSmooth.y + 1.0, 0);
+    // Layar sempit (HP portrait): arahkan kamera sedikit ke karakter agar tidak terpotong di tepi.
+    // Di layar lebar bias = 0, sehingga sudut pandang tetap seperti semula.
+    const portraitBias = Math.min(1, Math.max(0, (1.0 - this.camera.aspect) / 0.6)) * 0.85;
+    this.tmpLook
+      .set(0, this.camSmooth.y + 1.0, 0)
+      .lerp(polar(PATH_R, a, y + 1.0, this.tmpRoot), portraitBias);
 
     if (this.trauma > 0 && !isPaused) {
       const shakePower = this.trauma * this.trauma;
@@ -878,48 +794,17 @@ void main(){
           onGazeStart: () => {
             this.audio.playGrowl();
             if (this.sim.flow === 'playing') {
-              this.sim.addLog('Mata Cyclops berkilat! Jangan bergerak terlalu cepat!');
+              this.sim.recordCyclopsGaze();
             }
           },
-          onGrabWarning: (escapeStep: number) => {
-            this.audio.playCyclopsWarn();
+          onArmReach: () => {
             if (this.sim.flow === 'playing') {
-              const dirTxt = escapeStep >= this.sim.idx ? 'naik' : 'turun';
-              this.sim.addLog(
-                `AWAS! Tangan Cyclops akan keluar 2d! Sembunyi di tangga #${escapeStep} (${dirTxt})!`,
-              );
+              this.audio.playWoodTap(0.4);
             }
-          },
-          onGrabCancelHidden: () => {
-            this.audio.playWoodTap(0.5);
-            if (this.sim.flow === 'playing') {
-              this.sim.addLog('Berhasil bersembunyi di balik pohon! Tangan Cyclops urung keluar.');
-              this.sim.recordCyclopsDodge();
-            }
-          },
-          onGrabTelegraph: () => {
-            this.audio.playGrowl();
-            if (this.sim.flow === 'playing') {
-              this.sim.addLog('TANGAN CYCLOPS MENJULUR! Cepat menjauh atau sembunyi!');
-            }
-          },
-          onGrabDodge: () => {
-            this.audio.playThud();
-            this.audio.playScrape();
-            this.sim.hit = Math.max(this.sim.hit, 0.55);
-            if (this.sim.flow === 'playing') {
-              this.sim.addLog('Lolos! Tangan Cyclops menghantam kosong dan terpental!');
-              this.sim.recordCyclopsDodge();
-            }
-          },
-          onGrabHit: () => {
-            this.sim.triggerGameOver();
           },
         },
       );
-      this.sim.syncCyclopsStatus();
       this.bats.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
-      this.snakes.update(activeDt, this.elapsed, this.sim.idx, this.camSmooth.y);
       this.windField.update(
         activeDt,
         this.sim.wind ? this.sim.wind.dir : null,
@@ -931,9 +816,6 @@ void main(){
     } else if (isGameOver) {
       const goDt = hitstopActive ? 0 : frameDt;
       this.elapsed += goDt;
-      if (goDt > 0) {
-        this.cyclops.updateGameOverSnap(goDt, this.elapsed);
-      }
       this.updateHero(0, this.tmpRoot);
     } else {
       this.updateHero(0, this.tmpRoot);
@@ -1043,6 +925,10 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public playRecapTick(): void {
+    this.audio.playWoodTap(0.45);
+  }
+
   public unlockAudio(): void {
     this.audio.unlock();
   }
@@ -1065,7 +951,6 @@ void main(){
     this.crates.dispose();
     this.drops.dispose();
     this.bats.dispose();
-    this.snakes.dispose();
     this.dust.dispose();
     this.windField.dispose();
     this.cyclops.dispose();

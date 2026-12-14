@@ -1,26 +1,37 @@
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
-  CRACK_BREAK_LIMIT,
-  CRACK_HEAVY_WEIGHT,
-  CRACK_RECOVERY_SEC,
-  CRACK_WARN_WEIGHT,
+  BASE_LOAD,
   CRATE_BASE_SIZE,
   CRATE_TIERS,
+  DANGER_WINDOW,
+  DANGER_WINDOW_DARK,
+  FRAGILE_COLLAPSE_DELAY,
+  FRAGILE_CRACK_SHAKE,
+  HANG_CLIMB_DURATION,
   HITSTOP_GAMEOVER_MS,
   HITSTOP_LAND_MS,
   MAX_LOAD,
   MAX_UPGRADE_LEVEL,
+  OIL_DRAIN_IDLE,
+  OIL_DRAIN_MOVE,
+  OIL_DRAIN_PER_CRATE,
   OIL_PICKUP_AMOUNT,
+  PIT_FALL_MIN_SLIDE,
+  RUN_FALL_LIMIT,
   SPT,
   STATION_INTERVAL,
   STEP_DIST,
   STEP_H,
   STORY_LINES,
   TAU,
+  ZONE_NAMES,
+  balanceK,
   clamp,
   cratePrice,
   getAltitudeTier,
+  greedMult,
+  loadSlow,
   makeContractForStation,
   pickItemName,
   qualityLabel,
@@ -43,6 +54,7 @@ import type {
   CatalogEntry,
   ContractHudStatus,
   FallState,
+  FragileStone,
   GameFlowState,
   GameOverStats,
   HudSnapshot,
@@ -62,19 +74,20 @@ import type {
 } from './types';
 import type { WorldManager } from './world';
 
+// Jeda antar angin (detik, acak seragam) per zona: Akar Dangkal, Hutan Jamur, Akar Berbisik, Menara Tua.
+const WIND_COOLDOWN: readonly (readonly [number, number])[] = [
+  [8, 14],
+  [6, 10],
+  [4.5, 8],
+  [3.5, 6.5],
+];
+
 interface ActiveWind {
   dir: -1 | 1;
   timer: number;
   force: number;
 }
 
-interface StairHazardRuntime {
-  type: StairHazardType;
-  timer: number;
-  collapsed: boolean;
-  recoverTimer: number;
-  warned: boolean;
-}
 
 export interface PendingPickupRaw {
   id: number;
@@ -108,7 +121,15 @@ export class GameSimulation {
   public oilDepletedThisLeg = false;
   public wind: ActiveWind | null = null;
   private windCd = 4;
-  private hazardState = new Map<number, StairHazardRuntime>();
+  // Batu rapuh, lubang, danger (Bagian 9). Status disimpan di sini agar selamat dari rebuild chunk.
+  public runSeed = 0;
+  public readonly fragile = new Map<number, FragileStone>();
+  public danger: { t: number; win: number } | null = null;
+  public climb: { to: number } | null = null;
+  public runFalls = 0;
+  private dangerSeq = 0;
+  private pendingSlip = false;
+  private zoneSeen = new Set<number>();
   private simTime = 0;
   private oilPanicTimer = 0;
 
@@ -116,6 +137,7 @@ export class GameSimulation {
   public activeContract: StationContract | null = null;
   public offeredContract: StationContract | null = null;
   public legFalls = 0;
+  private passedBaseLoadLogged = false;
   public gameOverStats: GameOverStats | null = null;
 
   public inL = false;
@@ -151,11 +173,6 @@ export class GameSimulation {
   private prevOilEmpty = false;
   private prevBalAbsBucket = 0;
   private prevHazardSig = '';
-  private prevCyclopsGaze = false;
-  private prevCyclopsWarn = false;
-  private prevCyclopsGrab = false;
-  private prevCyclopsEscapeStep = -1;
-  private prevCyclopsHidden = false;
   private pickupEventSeq = 0;
   private pendingPickupRaw: PendingPickupRaw | null = null;
   private pointsEventSeq = 0;
@@ -190,6 +207,13 @@ export class GameSimulation {
     this.achievements = [...saved.achievements];
     this.stats = { ...saved.stats };
     this.audio.setSettings(this.audioSettings);
+
+    this.newRunSeed();
+    this.crates.hazard = {
+      isPit: (k) => this.isPit(k),
+      isFragile: (k) => this.hazardAt(k) === 'fragile',
+    };
+    this.crates.onCrateLand = (k) => this.onCrateLanded(k);
   }
 
   private save(): void {
@@ -277,8 +301,8 @@ export class GameSimulation {
     }
   }
 
-  public recordCyclopsDodge(): void {
-    this.stats = { ...this.stats, cyclopsDodged: this.stats.cyclopsDodged + 1 };
+  public recordCyclopsGaze(): void {
+    this.stats = { ...this.stats, cyclopsGazed: this.stats.cyclopsGazed + 1 };
     this.checkAchievements();
     this.save();
     this.hudDirty = true;
@@ -294,28 +318,6 @@ export class GameSimulation {
     return true;
   }
 
-  public syncCyclopsStatus(): void {
-    const gaze = this.cyclops.gazeTimer > 0;
-    const warn = this.cyclops.grabPhase === 'warning';
-    const grab = this.cyclops.grabPhase === 'telegraph';
-    const esc = warn ? this.cyclops.escapeStep : -1;
-    const hidden = warn ? this.cyclops.playerHidden : false;
-    if (
-      gaze !== this.prevCyclopsGaze ||
-      warn !== this.prevCyclopsWarn ||
-      grab !== this.prevCyclopsGrab ||
-      esc !== this.prevCyclopsEscapeStep ||
-      hidden !== this.prevCyclopsHidden
-    ) {
-      this.prevCyclopsGaze = gaze;
-      this.prevCyclopsWarn = warn;
-      this.prevCyclopsGrab = grab;
-      this.prevCyclopsEscapeStep = esc;
-      this.prevCyclopsHidden = hidden;
-      this.hudDirty = true;
-    }
-  }
-
   public get load(): number {
     return this.cargo.length;
   }
@@ -324,13 +326,26 @@ export class GameSimulation {
     return this.cargo.reduce((sum, item) => sum + CRATE_TIERS[item.t].weight, 0);
   }
 
+  // Intensitas keseimbangan 0..1. 0 = zona A (1-10 peti): keseimbangan mati.
+  public balK(): number {
+    if (this.cargo.length <= BASE_LOAD) return 0;
+    const vibCount = this.cargo.filter((o) => o.sp === 'vib').length;
+    return balanceK(this.cargo.length, this.totalWeight(), vibCount);
+  }
+
+  private kickBalance(base: number, perK: number): void {
+    const k = this.balK();
+    if (k <= 0) return;
+    this.bal.v += (Math.random() < 0.5 ? -1 : 1) * (base + perK * k);
+  }
+
   private slowFactor(): number {
-    return (
+    const slow =
       1 +
-      0.05 * this.totalWeight() * (1 - 0.12 * this.upgrades.str) +
+      loadSlow(this.load) * (1 - 0.12 * this.upgrades.str) +
       0.3 * this.dizzy +
-      (this.oil <= 0 ? 0.18 : 0)
-    );
+      (this.oil <= 0 ? 0.18 : 0);
+    return Math.min(slow, 1.8);
   }
 
   public getEstStepDur(): number {
@@ -468,11 +483,18 @@ export class GameSimulation {
     this.oilPanicTimer = 0;
     this.wind = null;
     this.windCd = 4;
-    this.hazardState.clear();
+    this.fragile.clear();
+    this.danger = null;
+    this.climb = null;
+    this.runFalls = 0;
+    this.pendingSlip = false;
+    this.zoneSeen.clear();
+    this.newRunSeed();
     this.maxStepSession = 0;
     this.activeContract = null;
     this.offeredContract = null;
     this.legFalls = 0;
+    this.passedBaseLoadLogged = false;
     this.gameOverStats = null;
     this.crateSpawnTimer = 9;
     this.pendingTrauma = 0;
@@ -485,11 +507,6 @@ export class GameSimulation {
     this.prevOilEmpty = false;
     this.prevBalAbsBucket = 0;
     this.prevHazardSig = '';
-    this.prevCyclopsGaze = false;
-    this.prevCyclopsWarn = false;
-    this.prevCyclopsGrab = false;
-    this.prevCyclopsEscapeStep = -1;
-    this.prevCyclopsHidden = false;
 
     this.crates.clearAll();
     this.world.reset(0);
@@ -507,7 +524,6 @@ export class GameSimulation {
     this.flow = 'gameover';
     this.autoPaused = false;
     this.recap = null;
-    this.audio.playGrowl();
     this.audio.playThud();
     this.flashKey++;
     this.addTrauma(0.9);
@@ -550,38 +566,198 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  private checkStepHazard(k: number): void {
-    const ht = stairHazardType(k);
-    if (!ht) return;
-    let st = this.hazardState.get(k);
-    if (!st) {
-      st = { type: ht, timer: 0, collapsed: false, recoverTimer: 0, warned: false };
-      this.hazardState.set(k, st);
+  // ===== Batu rapuh, lubang, danger (Bagian 9) =====
+  private newRunSeed(): void {
+    this.runSeed = Math.floor(Math.random() * 1000000) + 1;
+    this.world.bindRun(this.runSeed, this.fragile);
+  }
+
+  public hazardAt(k: number): StairHazardType | null {
+    return stairHazardType(k, this.runSeed);
+  }
+
+  public isPit(k: number): boolean {
+    return this.fragile.get(k)?.collapsed === true;
+  }
+
+  private getFragile(k: number): FragileStone | null {
+    if (this.hazardAt(k) !== 'fragile') return null;
+    let fs = this.fragile.get(k);
+    if (!fs) {
+      fs = { hits: 0, collapsed: false, leaveTimer: -1, shake: 0, fall: 0 };
+      this.fragile.set(k, fs);
     }
-    const tier = getAltitudeTier(k);
-    if (ht === 'moss') {
-      const slipChance = Math.max(0.24, 0.72 + tier * 0.05 - 0.1 * this.upgrades.grip);
-      if (Math.random() < slipChance) {
-        this.hit = Math.max(this.hit, 0.55);
-        this.audio.playScrape();
-        if (this.load > 0) {
-          this.bal.v +=
-            (Math.random() < 0.5 ? -1 : 1) * (1.2 + tier * 0.25 + 0.25 * this.totalWeight());
+    return fs;
+  }
+
+  private playerOn(k: number): boolean {
+    return this.idx === k || (this.prog < 1 && this.from === k);
+  }
+
+  // Jumlah anak tangga yang bisa dituruni (maks n) tanpa melewati lubang atau dasar tangga.
+  private slideLimit(n: number): number {
+    let s = 0;
+    for (let j = 1; j <= n; j++) {
+      const t = this.idx - j;
+      if (t < 0 || this.isPit(t)) break;
+      s = j;
+    }
+    return s;
+  }
+
+  // Satu injakan: pijakan karakter mendarat, tergelincir lumut mendarat, mendarat setelah naik, atau peti mendarat.
+  private stompFragile(k: number): void {
+    const fs = this.getFragile(k);
+    if (!fs || fs.collapsed || fs.hits >= 2) return;
+    fs.hits = fs.hits === 0 ? 1 : 2;
+    this.world.setHazardLook(k, true);
+    if (fs.hits === 1) {
+      this.audio.playNoise(0.1, 0.3, 'lowpass', 260, 1.1);
+    } else {
+      fs.shake = FRAGILE_CRACK_SHAKE;
+      this.audio.playNoise(0.18, 0.5, 'lowpass', 210, 1.3);
+    }
+  }
+
+  private onCrateLanded(k: number): void {
+    const fs = this.getFragile(k);
+    if (fs && !fs.collapsed) this.stompFragile(k);
+  }
+
+  private collapseStone(k: number, fs: FragileStone): void {
+    fs.collapsed = true;
+    fs.fall = 0.7;
+    fs.shake = 0;
+    const cr = this.crates.crates.get(k);
+    if (cr && this.picking?.cr !== cr) {
+      this.crates.removeCrate(cr);
+    }
+    if (Math.abs(k - this.idx) < 14) {
+      this.audio.playShatter();
+      this.addTrauma(0.08);
+    }
+    this.hudDirty = true;
+  }
+
+  private updateFragile(dt: number): void {
+    for (const [k, fs] of this.fragile) {
+      const hm = this.world.getHazardMesh(k);
+      if (fs.collapsed) {
+        if (fs.fall > 0) {
+          fs.fall = Math.max(0, fs.fall - dt);
+          if (hm) {
+            const u = 1 - fs.fall / 0.7;
+            hm.mesh.position.y = -3.2 * u * u;
+            if (fs.fall <= 0) hm.mesh.visible = false;
+          }
         }
-        this.addLog('Lumut licin! Pijakan hampir tergelincir.');
+        continue;
       }
-    } else if (ht === 'crack') {
-      if (st.collapsed) {
-        this.audio.playNoise(0.16, 0.45, 'lowpass', 220, 1.3);
-        this.addLog('Batu retak belum pulih! Cepat melangkah!');
-      } else if (this.totalWeight() > CRACK_WARN_WEIGHT) {
-        this.audio.playNoise(0.14, 0.4, 'lowpass', 240, 1.2);
-        this.addLog('Batu tangga retak bergetar! Jangan berhenti di sini!');
-        st.warned = true;
+      if (fs.shake > 0) {
+        fs.shake = Math.max(0, fs.shake - dt);
+        if (hm) {
+          const f = fs.shake / FRAGILE_CRACK_SHAKE;
+          hm.mesh.position.y = Math.sin(this.simTime * 62) * 0.02 * f - (1 - f) * 0.05;
+        }
+      }
+      if (fs.hits >= 2) {
+        if (this.playerOn(k)) {
+          fs.leaveTimer = -1;
+        } else if (fs.leaveTimer < 0) {
+          fs.leaveTimer = FRAGILE_COLLAPSE_DELAY;
+        } else {
+          fs.leaveTimer -= dt;
+          if (fs.leaveTimer <= 0) this.collapseStone(k, fs);
+        }
       }
     }
   }
 
+  private startDanger(): void {
+    const win = this.oil <= 0 ? DANGER_WINDOW_DARK : DANGER_WINDOW;
+    this.danger = { t: 0, win };
+    this.dangerSeq++;
+    this.moveDir = 1;
+    this.queuedDir = 0;
+    this.inL = false;
+    this.inR = false;
+    this.audio.playNoise(0.12, 0.35, 'bandpass', 700, 1.4);
+    this.hudDirty = true;
+  }
+
+  private startClimb(): void {
+    this.danger = null;
+    const to = this.idx + 2;
+    if (this.isPit(to)) {
+      this.triggerFall(true);
+      return;
+    }
+    this.climb = { to };
+    this.from = this.idx;
+    this.idx = to;
+    this.prog = 0;
+    this.moveDir = 1;
+    this.stepId++;
+    this.stepDur = HANG_CLIMB_DURATION;
+    this.queuedDir = 0;
+    this.world.ensureChunks(to);
+    this.audio.playScrape();
+    this.noteZone();
+    this.noteAdvance();
+    this.hudDirty = true;
+  }
+
+  private blockPitStep(): void {
+    this.audio.playNoise(0.1, 0.32, 'bandpass', 1100, 1.2);
+  }
+
+  private noteZone(): void {
+    const tier = getAltitudeTier(this.idx);
+    if (tier > 0 && !this.zoneSeen.has(tier)) {
+      this.zoneSeen.add(tier);
+      this.showStory(ZONE_NAMES[tier], 3.4);
+    }
+  }
+
+  private noteAdvance(): void {
+    if (this.idx > this.maxStepSession) this.maxStepSession = this.idx;
+    if (this.idx > this.best) {
+      this.best = this.idx;
+      this.checkAchievements();
+      this.save();
+      if (STORY_LINES[this.idx]) {
+        this.showStory(STORY_LINES[this.idx], 4.2);
+      }
+      this.hudDirty = true;
+    }
+  }
+
+  private checkStepHazard(k: number): void {
+    const ht = this.hazardAt(k);
+    if (!ht) return;
+    if (ht === 'fragile') {
+      this.stompFragile(k);
+      return;
+    }
+    const tier = getAltitudeTier(k);
+    const mk = this.balK();
+    const slipChance = Math.max(
+      0.15,
+      0.35 + 0.15 * mk + 0.05 * tier - 0.05 * this.upgrades.grip - 0.04 * this.upgrades.bal,
+    );
+    if (Math.random() < slipChance) {
+      this.hit = Math.max(this.hit, 0.55);
+      this.audio.playScrape();
+      if (mk > 0) {
+        this.kickBalance(0.6 + 0.15 * tier, 0.6);
+        this.addLog('Lumut licin! Pijakan hampir tergelincir.');
+      } else {
+        // Zona A: tergelincir mundur satu anak tangga (bukan jatuh, peti tidak lepas).
+        if (this.moveDir > 0) this.pendingSlip = true;
+        this.addLog('Lumut licin! Kakimu tergelincir mundur.');
+      }
+    }
+  }
   private beginStep(d: 1 | -1, dur: number): void {
     this.from = this.idx;
     this.idx += d;
@@ -593,6 +769,7 @@ export class GameSimulation {
     this.audio.playStep();
     this.applyStepImpulse(d);
     this.checkStepHazard(this.idx);
+    this.noteZone();
     if (this.idx > this.maxStepSession) {
       this.maxStepSession = this.idx;
     }
@@ -602,33 +779,42 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  public step(d: 1 | -1): void {
-    if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
+  public step(d: 1 | -1, fresh = true): void {
+    if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
+    if (this.danger) {
+      // Hanya tekanan baru pada naik yang dihitung. Menahan tombol tidak.
+      if (d > 0 && fresh) this.startClimb();
+      return;
+    }
     if (this.prog < 1) {
       this.queuedDir = d;
       return;
     }
     if (this.idx + d < 0) return;
+    if (this.isPit(this.idx + d)) {
+      if (d > 0) this.startDanger();
+      else if (fresh) this.blockPitStep();
+      return;
+    }
 
     const cr = this.crates.crates.get(this.idx + d);
     if (cr && !cr.fall) {
-      this.bal.v += (Math.random() < 0.5 ? -1 : 1) * (0.12 + (0.1 * this.totalWeight()) / 1.6);
+      this.kickBalance(0.06, 0.12);
     }
 
     this.beginStep(d, (d > 0 ? 0.42 : 0.36) * this.slowFactor());
-    if (d > 0 && this.idx > this.best) {
-      this.best = this.idx;
-      this.checkAchievements();
-      this.save();
-      if (STORY_LINES[this.idx]) {
-        this.showStory(STORY_LINES[this.idx], 4.2);
-      }
-      this.hudDirty = true;
-    }
+    if (d > 0) this.noteAdvance();
   }
-
   public doTake(): void {
-    if (this.flow !== 'playing' || this.prog < 1 || this.picking || this.putting || this.fallS) {
+    if (
+      this.flow !== 'playing' ||
+      this.prog < 1 ||
+      this.picking ||
+      this.putting ||
+      this.fallS ||
+      this.danger ||
+      this.climb
+    ) {
       return;
     }
     const adj = this.adjCrate();
@@ -644,7 +830,7 @@ export class GameSimulation {
         this.collectOilAt(adjOilItem.o.k);
         return;
       }
-      this.addLog('Beban penuh (10). Taruh dulu di POS.');
+      this.addLog(`Beban penuh (${MAX_LOAD}). Taruh dulu di POS.`);
       return;
     }
 
@@ -671,6 +857,8 @@ export class GameSimulation {
       this.picking ||
       this.putting ||
       this.fallS ||
+      this.danger ||
+      this.climb ||
       !this.stationHere()
     ) {
       return;
@@ -830,10 +1018,14 @@ export class GameSimulation {
     const spTag =
       c.special === 'fragile' ? ' [RAPUH +35%]' : c.special === 'vib' ? ' [GETAR +25%]' : '';
     this.addLog(`Kotak ${c.name}${spTag} diperoleh. Total ${this.cargo.length}/${MAX_LOAD}`);
+    if (this.cargo.length === BASE_LOAD + 1 && !this.passedBaseLoadLogged) {
+      this.passedBaseLoadLogged = true;
+      this.addLog('Beban melewati sepuluh. Punggungmu mulai goyah.');
+    }
     if (this.cargo.length === MAX_LOAD - 2) this.addLog('Mendekati batas beban.');
     if (this.cargo.length === MAX_LOAD) this.addLog('Beban penuh.');
 
-    this.bal.v += (Math.random() < 0.5 ? -1 : 1) * 0.3 * CRATE_TIERS[c.tier].weight;
+    this.kickBalance(0.06, 0.14);
     this.audio.playWoodTap(0.8);
     this.hudDirty = true;
   }
@@ -863,6 +1055,17 @@ export class GameSimulation {
       grouped.set(key, existing);
     }
 
+    // Keserakahan: pengali aditif untuk peti di atas BASE_LOAD, hanya untuk poin peti (bukan bonus kontrak).
+    let greedBonus: RecapResult['greedBonus'] = null;
+    const gMult = greedMult(items.length);
+    if (gMult > 1) {
+      const gPts = Math.round(totalPoints * (gMult - 1));
+      if (gPts > 0) {
+        greedBonus = { mult: +gMult.toFixed(2), points: gPts };
+        totalPoints += gPts;
+      }
+    }
+
     let contractBonus: RecapResult['contractBonus'] = null;
     if (this.activeContract && this.idx >= this.activeContract.targetPos) {
       if (this.checkContractSatisfied(this.activeContract, items)) {
@@ -890,26 +1093,17 @@ export class GameSimulation {
     return {
       rows,
       contractBonus,
+      greedBonus,
       totalCount: items.length,
       totalPoints,
       hasDamaged,
     };
   }
 
-  private applyStepImpulse(d: 1 | -1): void {
-    if (this.load <= 0) return;
-    const gazeBoost = this.cyclops.gazeTimer > 0 ? 2.4 : 1;
-    const oilBoost = this.oil <= 0 ? 1.35 : 1;
-    const n = (this.totalWeight() / 1.6) * (1 - 0.09 * this.upgrades.bal);
-    this.bal.v +=
-      ((Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.025 * n) -
-        this.facing * (d > 0 ? 1 : -1) * 0.015 * n) *
-      gazeBoost *
-      oilBoost;
-    if (this.cyclops.gazeTimer > 0) {
-      this.hit = Math.max(this.hit, 0.45);
-      this.addLog('Tatapan Cyclops mengguncang bebanmu!');
-    }
+  private applyStepImpulse(_d: 1 | -1): void {
+    const k = this.balK();
+    if (k <= 0) return;
+    this.bal.v += (Math.random() < 0.5 ? -1 : 1) * (0.1 + 0.2 * k) * (1 - 0.09 * this.upgrades.bal);
   }
 
   private updateOil(dt: number): void {
@@ -930,13 +1124,17 @@ export class GameSimulation {
     } else {
       const tier = getAltitudeTier(this.idx);
       const drain =
-        (this.prog < 1 ? 1.55 : 0.95) +
+        (this.prog < 1 ? OIL_DRAIN_MOVE : OIL_DRAIN_IDLE) * (1 + OIL_DRAIN_PER_CRATE * this.load) +
         (this.wind ? 0.55 : 0) +
         tier * 0.12;
       this.oil = Math.max(0, this.oil - drain * dt);
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
         this.oilDepletedThisLeg = true;
-        this.addLog('MINYAK HABIS! Gelap memicu oleng lebih berat hingga POS / botol minyak!');
+        this.addLog(
+          this.balK() > 0
+            ? 'MINYAK HABIS! Gelap memicu oleng lebih berat hingga POS / botol minyak!'
+            : 'MINYAK HABIS! Gelap dan langkah melambat hingga POS / botol minyak!',
+        );
         this.hudDirty = true;
       }
     }
@@ -960,17 +1158,20 @@ export class GameSimulation {
     }
   }
 
+  private windForce(): number {
+    const k = this.balK();
+    return (0.9 + 1.5 * k) * (1 + 0.1 * getAltitudeTier(this.idx)) * (1 - 0.08 * this.upgrades.bal);
+  }
+
   private updateWind(dt: number): void {
     const tier = getAltitudeTier(this.idx);
     this.windCd = Math.max(0, this.windCd - dt);
-    const allowWithCyclops = tier >= 2 || this.cyclops.grabPhase === 'idle';
     if (
       !this.wind &&
       this.windCd <= 0 &&
       this.idx >= 4 &&
       !this.stationHere() &&
-      !this.fallS &&
-      allowWithCyclops
+      !this.fallS
     ) {
       const pAng = ((stepAngle(this.idx) % TAU) + TAU) % TAU;
       const pY = (this.idx + 1) * STEP_H;
@@ -981,15 +1182,13 @@ export class GameSimulation {
           if (dAng > Math.PI) dAng = TAU - dAng;
           if (dAng < 0.48 && Math.abs(pY - (win.wy + 2.5)) < 2.6) {
             const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
-            const baseCd = tier >= 3 ? 4.8 : tier === 2 ? 6.5 : 9.0;
+            const [cdLo, cdHi] = WIND_COOLDOWN[Math.min(3, tier)];
             this.wind = {
               dir,
-              timer: 2.3 + Math.random() * 1.4 + tier * 0.25,
-              force:
-                (1.55 + Math.min(1.55, this.idx / 95) + tier * 0.16) *
-                (1 - 0.08 * this.upgrades.bal),
+              timer: 2.3 + Math.random() * 1.4,
+              force: this.windForce(),
             };
-            this.windCd = baseCd + Math.random() * (tier >= 2 ? 3.5 : 5);
+            this.windCd = cdLo + Math.random() * (cdHi - cdLo);
             this.audio.playWind();
             this.addLog(`Angin jendela menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}!`);
             this.hudDirty = true;
@@ -1002,7 +1201,9 @@ export class GameSimulation {
 
     if (this.wind) {
       this.wind.timer -= dt;
-      if (this.load > 0 && !this.fallS) {
+      // Angin hanya mendorong keseimbangan di zona B (k > 0). Di zona A hanya kosmetik.
+      if (this.balK() > 0 && !this.fallS && !this.danger && !this.climb) {
+        this.wind.force = this.windForce();
         this.bal.v += this.wind.dir * this.wind.force * dt;
       }
       if (this.wind.timer <= 0) {
@@ -1012,105 +1213,34 @@ export class GameSimulation {
     }
   }
 
-  private updateHazardStair(dt: number): void {
-    // Recover or heal non-active cracked stairs so collapsed steps aren't permanently broken
-    for (const [k, st] of this.hazardState) {
-      if (k === this.idx && !this.fallS && this.prog >= 1) continue;
-      if (st.type !== 'crack') continue;
-      const hm = this.world.getHazardMesh(k);
-      if (st.collapsed) {
-        st.recoverTimer -= dt;
-        if (st.recoverTimer <= 0) {
-          st.collapsed = false;
-          st.timer = 0;
-          st.recoverTimer = 0;
-          st.warned = false;
-          if (hm) hm.mesh.position.y = 0;
-        } else if (hm) {
-          hm.mesh.position.y = -0.22 * clamp(st.recoverTimer / CRACK_RECOVERY_SEC, 0.25, 1);
-        }
-      } else if (st.timer > 0) {
-        st.timer = Math.max(0, st.timer - dt * 0.45);
-        if (hm) {
-          hm.mesh.position.y = -Math.min(0.14, (st.timer / CRACK_BREAK_LIMIT) * 0.14);
-        }
-      }
-    }
-
-    if (this.fallS || this.prog < 1) return;
-    const ht = stairHazardType(this.idx);
-    if (ht !== 'crack') return;
-
-    let st = this.hazardState.get(this.idx);
-    if (!st) {
-      st = { type: 'crack', timer: 0, collapsed: false, recoverTimer: 0, warned: false };
-      this.hazardState.set(this.idx, st);
-    }
-
-    const w = this.totalWeight();
-    const rate = st.collapsed
-      ? 2.4
-      : w > CRACK_HEAVY_WEIGHT
-        ? 1.0
-        : w > CRACK_WARN_WEIGHT
-          ? 0.52
-          : 0.22;
-
-    st.timer += dt * rate;
-    if (!st.warned && st.timer >= CRACK_BREAK_LIMIT * 0.45) {
-      st.warned = true;
-      this.audio.playNoise(0.12, 0.35, 'lowpass', 240, 1.1);
-      this.addLog('Batu tangga retak mulai berderak! Segera pindah!');
-    }
-
-    const hm = this.world.getHazardMesh(this.idx);
-    if (hm) {
-      const frac = clamp(st.timer / CRACK_BREAK_LIMIT, 0, 1);
-      const amp = st.collapsed || w > CRACK_WARN_WEIGHT ? 0.02 : 0.009;
-      hm.mesh.position.y = -Math.min(0.22, frac * 0.2) + Math.sin(this.simTime * 55) * amp;
-    }
-
-    if (st.timer >= CRACK_BREAK_LIMIT) {
-      st.collapsed = true;
-      st.recoverTimer = CRACK_RECOVERY_SEC;
-      this.audio.playShatter();
-      this.addLog('Batu tangga retak ambles!');
-      this.bal.b = (Math.random() < 0.5 ? -1 : 1) * 1.12;
-      this.bal.fail = 1;
-      this.triggerFall();
-    }
-  }
-
   private updateBalance(dt: number): void {
-    if (this.fallS) return;
-    if (this.load <= 0) {
+    if (this.fallS || this.danger || this.climb) return;
+    const k = this.balK();
+    if (this.load <= 0 || k <= 0) {
+      // Zona A (1-10 peti) atau tanpa beban: keseimbangan mati, b dikunci kembali ke 0.
       this.bal.b *= Math.exp(-dt * 3);
       this.bal.v *= Math.exp(-dt * 3);
       this.bal.fail = 0;
       return;
     }
 
-    const vibCount = this.cargo.filter((o) => o.sp === 'vib').length;
-    const n = (this.totalWeight() / 1.6 + vibCount * 0.85) * (1 - 0.09 * this.upgrades.bal);
     const moving = this.prog < 1 && !this.picking;
-    const gazeMult = this.cyclops.gazeTimer > 0 ? 1.85 : 1;
     const oilEmpty = this.oil <= 0;
-    const oilMult = oilEmpty ? 1.55 : 1;
-    const lam = (0.25 + 0.05 * n) * (moving ? 1.25 : 1) * gazeMult * oilMult;
+    const lam = (0.25 + 0.15 * k) * (moving ? 1.25 : 1);
 
     this.bal.nt -= dt;
     if (this.bal.nt <= 0) {
-      const baseCd = ((moving ? 1.2 : 3.5) + Math.random() * 2) / (1 + 0.25 * vibCount);
-      this.bal.nt = oilEmpty ? baseCd * 0.68 : baseCd;
+      const interval = (3.0 + Math.random() * 2.0) * (moving ? 1 : 1.6) * (oilEmpty ? 0.75 : 1);
+      this.bal.nt = interval;
       this.bal.v +=
         (Math.random() < 0.5 ? -1 : 1) *
-        (0.17 + 0.03 * n) *
+        (0.14 + 0.16 * k) *
         (moving ? 1 : 0.6) *
-        gazeMult *
-        (oilEmpty ? 1.45 : 1);
+        (oilEmpty ? 1.3 : 1) *
+        (1 - 0.09 * this.upgrades.bal);
     }
 
-    const darkSway = oilEmpty ? Math.sin(this.simTime * 5.3) * 0.55 : 0;
+    const darkSway = oilEmpty ? Math.sin(this.simTime * 5.3) * (0.2 + 0.4 * k) : 0;
     const u = (this.inR ? 1 : 0) - (this.inL ? 1 : 0);
     this.bal.v += (lam * this.bal.b + darkSway + 5.5 * (1 + 0.1 * this.upgrades.grip) * u) * dt;
     this.bal.v *= Math.exp(-dt * 1.3);
@@ -1119,21 +1249,27 @@ export class GameSimulation {
     if (Math.abs(this.bal.b) >= 1) {
       this.bal.fail += dt;
     } else {
-      this.bal.fail = Math.max(0, this.bal.fail - dt * 2);
+      this.bal.fail = Math.max(0, this.bal.fail - dt * 3);
     }
 
-    if (this.bal.fail > 0.35) {
+    if (this.bal.fail > 0.6) {
       this.triggerFall();
     }
   }
 
-  private triggerFall(): void {
+  private triggerFall(pit = false): void {
     this.legFalls++;
+    this.runFalls++;
+    this.danger = null;
+    this.pendingSlip = false;
     const weightScale = 1 + Math.min(0.6, this.totalWeight() * 0.04);
     this.addTrauma(0.35 * weightScale);
-    const fd = Math.sign(this.bal.b * this.facing) || 1;
-    const slideCount = clamp(1 + Math.floor(this.totalWeight() / 3.5), 1, 6);
-    const planned = Math.min(slideCount, this.idx);
+    const fd = pit ? -1 : Math.sign(this.bal.b * this.facing) || 1;
+    // Jumlah anak tangga yang dituruni saat jatuh: 1 + floor(4k), maks 5. Jatuh ke lubang minimal 2.
+    let slideCount = clamp(1 + Math.floor(4 * this.balK()), 1, 5);
+    if (pit) slideCount = Math.max(PIT_FALL_MIN_SLIDE, slideCount);
+    // Meluncur berhenti tepat di atas lubang terdekat di bawah pemain.
+    const planned = this.slideLimit(slideCount);
     this.fallS = {
       t: 0,
       dir: fd,
@@ -1153,13 +1289,14 @@ export class GameSimulation {
     };
     this.clearInputs();
     this.addLog(
-      planned > 0
-        ? `Oleng! ${fd > 0 ? 'Terjerembap ke depan' : 'Terjengkang ke belakang'}...`
-        : 'Oleng! Terjatuh di dasar tangga!',
+      pit
+        ? 'Kakimu terperosok ke lubang!'
+        : planned > 0
+          ? `Oleng! ${fd > 0 ? 'Terjerembap ke depan' : 'Terjengkang ke belakang'}...`
+          : 'Oleng! Terjatuh di tempat!',
     );
     this.hudDirty = true;
   }
-
   private updateFall(dt: number): void {
     if (!this.fallS) {
       if (this.dizzy > 0) {
@@ -1203,7 +1340,7 @@ export class GameSimulation {
           }
         }
         f.dropped = f.lost.length;
-        f.slides = f.tot = Math.min(f.N, this.idx);
+        f.slides = f.tot = this.slideLimit(f.N);
         this.bal.b = 0;
         this.bal.v = 0;
         this.bal.fail = 0;
@@ -1263,6 +1400,11 @@ export class GameSimulation {
       f.t2 += dt;
       f.k = f.t2 / 0.7;
       if (f.t2 >= 0.7) {
+        if (this.runFalls >= RUN_FALL_LIMIT) {
+          // Jatuh ke-4: game over dipicu setelah pemain sempat melihat dirinya terkapar.
+          this.triggerGameOver();
+          return;
+        }
         f.ph = 3;
         f.k = 0;
         this.hudDirty = true;
@@ -1318,6 +1460,45 @@ export class GameSimulation {
       if (this.prog >= 1) this.hudDirty = true;
     }
 
+    if (this.climb && this.prog >= 1) {
+      this.climb = null;
+      this.stompFragile(this.idx);
+      this.hudDirty = true;
+    }
+
+    if (this.danger) {
+      this.danger.t += dt;
+      if (this.danger.t >= this.danger.win) {
+        this.triggerFall(true);
+      }
+    }
+
+    // Tergelincir lumut di zona A: mundur satu anak tangga setelah langkah selesai.
+    if (
+      this.pendingSlip &&
+      this.prog >= 1 &&
+      !this.fallS &&
+      !this.picking &&
+      !this.putting &&
+      !this.danger &&
+      !this.climb
+    ) {
+      this.pendingSlip = false;
+      const to = this.idx - 1;
+      if (to >= 0 && !this.isPit(to)) {
+        this.queuedDir = 0;
+        this.from = this.idx;
+        this.idx = to;
+        this.prog = 0;
+        this.moveDir = -1;
+        this.stepId++;
+        this.stepDur = 0.34;
+        this.audio.playScrape();
+        this.stompFragile(to);
+        this.hudDirty = true;
+      }
+    }
+
     // Auto-collect lantern oil flask on current stair
     if (!this.fallS && this.prog >= 0.35 && this.crates.oilPickups.has(this.idx)) {
       this.collectOilAt(this.idx);
@@ -1356,19 +1537,19 @@ export class GameSimulation {
       }
     }
 
-    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS) {
+    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS && !this.danger && !this.climb) {
       if (this.queuedDir !== 0) {
         const d = this.queuedDir;
         this.queuedDir = 0;
-        this.step(d);
+        this.step(d, false);
       } else if (this.holdDir !== 0) {
-        this.step(this.holdDir);
+        this.step(this.holdDir, false);
       }
     }
 
     this.updateOil(dt);
     this.updateWind(dt);
-    this.updateHazardStair(dt);
+    this.updateFragile(dt);
 
     const prevWarn = !this.fallS && Math.abs(this.bal.b) > 0.3 && this.load > 0;
     const prevDir = this.bal.b > 0 ? 'right' : 'left';
@@ -1389,8 +1570,8 @@ export class GameSimulation {
     this.updateFall(dt);
 
     // Track active hazard banner changes
-    const ht = stairHazardType(this.idx);
-    const sig = `${this.cyclops.grabPhase}|${this.cyclops.escapeStep}|${this.cyclops.playerHidden ? 1 : 0}|${this.cyclops.gazeTimer > 0 ? 1 : 0}|${this.wind?.dir ?? 0}|${ht ?? ''}|${this.oil <= 0 ? 1 : 0}`;
+    const ht = this.hazardAt(this.idx);
+    const sig = `${this.wind?.dir ?? 0}|${ht ?? ''}|${this.oil <= 0 ? 1 : 0}`;
     if (sig !== this.prevHazardSig) {
       this.prevHazardSig = sig;
       this.hudDirty = true;
@@ -1455,7 +1636,8 @@ export class GameSimulation {
 
   public getHudSnapshot(): HudSnapshot {
     const absBal = Math.abs(this.bal.b);
-    const warning = !this.fallS && absBal > 0.3 && this.load > 0;
+    const balanceActive = this.balK() > 0;
+    const warning = !this.fallS && absBal > 0.3 && this.load > 0 && balanceActive;
     const balanceDir = absBal > 0.25 ? (this.bal.b > 0 ? 'right' : 'left') : null;
     const warningDir = warning ? (this.bal.b > 0 ? 'right' : 'left') : null;
     const adj = this.adjCrate();
@@ -1469,6 +1651,8 @@ export class GameSimulation {
         this.prog >= 1 &&
         !this.putting &&
         !this.fallS &&
+        !this.danger &&
+        !this.climb &&
         !this.picking,
     );
     const actLabel = stn
@@ -1485,43 +1669,24 @@ export class GameSimulation {
           ? `AMBIL ${CRATE_TIERS[adj.c.tier].label.toUpperCase()} (E)`
           : 'AMBIL (E)';
 
-    const currentHazard = stairHazardType(this.idx);
-    const cyclopsGaze = this.cyclops.gazeTimer > 0;
-    const cyclopsWarn = this.cyclops.grabPhase === 'warning';
-    const cyclopsGrab = this.cyclops.grabPhase === 'telegraph';
-    const cyclopsEscapeStep =
-      cyclopsWarn && this.cyclops.escapeStep >= 0 ? this.cyclops.escapeStep : null;
-    const cyclopsEscapeDir: 'up' | 'down' | null =
-      cyclopsEscapeStep !== null ? (cyclopsEscapeStep >= this.idx ? 'up' : 'down') : null;
-    const cyclopsHidden = cyclopsWarn && this.cyclops.playerHidden;
+    const currentHazard = this.hazardAt(this.idx);
 
     let hazardBannerText: string | null = null;
     let hazardBannerCrit = false;
     if (this.flow === 'playing') {
-      if (cyclopsWarn && cyclopsEscapeStep !== null) {
-        if (cyclopsHidden) {
-          hazardBannerText = 'TERSEMBUNYI DI BALIK POHON! PERTAHANKAN POSISI';
-          hazardBannerCrit = false;
-        } else {
-          const arrow = cyclopsEscapeDir === 'up' ? '▲ NAIK' : '▼ TURUN';
-          hazardBannerText = `AWAS TANGAN CYCLOPS! SEMBUNYI KE #${cyclopsEscapeStep} (${arrow})`;
-          hazardBannerCrit = true;
-        }
-      } else if (cyclopsGrab) {
-        hazardBannerText = 'TANGAN CYCLOPS MENYAMBAR! MENJAUH / SEMBUNYI!';
-        hazardBannerCrit = true;
-      } else if (cyclopsGaze) {
-        hazardBannerText = 'TATAPAN CYCLOPS! BERHENTI / LANGKAH PELAN!';
-        hazardBannerCrit = true;
-      } else if (this.wind) {
-        hazardBannerText = `ANGIN JENDELA KE ${this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀'} — TAHAN PENYEIMBANG!`;
-      } else if (currentHazard === 'crack') {
-        hazardBannerText = 'BATU TANGGA RETAK — JANGAN BERDIAM LAMA!';
+      if (this.wind) {
+        const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
+        hazardBannerText =
+          balanceActive
+            ? `ANGIN JENDELA KE ${windDirTxt} — TAHAN PENYEIMBANG!`
+            : `ANGIN JENDELA KE ${windDirTxt}`;
       } else if (currentHazard === 'moss') {
         hazardBannerText = 'LUMUT LICIN DI ANAK TANGGA!';
       } else if (this.oil <= 0) {
-        hazardBannerText = 'MINYAK HABIS! GELAP & BEBAN OLENG LEBIH BERAT!';
-        hazardBannerCrit = this.load > 0;
+        hazardBannerText = balanceActive
+          ? 'MINYAK HABIS! GELAP & BEBAN OLENG LEBIH BERAT!'
+          : 'MINYAK HABIS! GELAP & LANGKAH MELAMBAT!';
+        hazardBannerCrit = balanceActive;
       }
     }
 
@@ -1550,6 +1715,7 @@ export class GameSimulation {
       load: this.load,
       maxLoad: MAX_LOAD,
       weightKg: Math.round(this.totalWeight() * 3),
+      balanceActive,
       balanceAbs: absBal,
       balanceDir,
       warning,
@@ -1563,12 +1729,9 @@ export class GameSimulation {
       oilEmpty: this.oil <= 0,
       windDir: this.wind ? this.wind.dir : null,
       currentHazard,
-      cyclopsGaze,
-      cyclopsWarn,
-      cyclopsGrab,
-      cyclopsEscapeStep,
-      cyclopsEscapeDir,
-      cyclopsHidden,
+      runFalls: this.runFalls,
+      fallLimit: RUN_FALL_LIMIT,
+      danger: this.danger ? { win: this.danger.win, seq: this.dangerSeq } : null,
       hazardBannerText,
       hazardBannerCrit,
       stationHere: stn,

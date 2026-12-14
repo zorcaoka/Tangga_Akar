@@ -22,7 +22,7 @@ export interface CatalogEntry {
 }
 
 export interface LifetimeStats {
-  cyclopsDodged: number;
+  cyclopsGazed: number;
   oilPicked: number;
   contractsDone: number;
   darkStationArrivals: number;
@@ -33,7 +33,7 @@ export type AchievementId =
   | 'climb_30'
   | 'climb_90'
   | 'climb_150'
-  | 'dodge_cyclops_5'
+  | 'gaze_cyclops_20'
   | 'oil_collector_5'
   | 'dark_survivor'
   | 'full_load_pos'
@@ -84,7 +84,16 @@ export interface UpgradeSpec {
 
 export type CrateSpecialType = 'fragile' | 'vib';
 
-export type StairHazardType = 'crack' | 'moss';
+export type StairHazardType = 'fragile' | 'moss';
+
+// Status batu rapuh. Disimpan di simulasi (bukan di chunk) supaya selamat dari rebuild chunk.
+export interface FragileStone {
+  hits: 0 | 1 | 2;
+  collapsed: boolean;
+  leaveTimer: number; // < 0 = belum dijadwalkan roboh
+  shake: number; // detik getar tersisa
+  fall: number; // detik animasi ambruk tersisa (0 = tidak sedang ambruk)
+}
 
 export type ContractId = 'intact4' | 'fastOil' | 'rare2';
 
@@ -193,6 +202,7 @@ export interface RecapRow {
 export interface RecapResult {
   rows: RecapRow[];
   contractBonus: { title: string; subtitle: string; points: number } | null;
+  greedBonus: { mult: number; points: number } | null;
   totalCount: number;
   totalPoints: number;
   hasDamaged: boolean;
@@ -216,6 +226,8 @@ export interface HeroPoseInput {
   fall: { mode: number; ph: number; k: number; roll: number } | null;
   dizzy: number;
   pain: boolean;
+  // Pose di tepi lubang: 'danger' = condong menunggu tekan, 'climb' = menggantung lalu naik. k = 0..1.
+  edge: { mode: 'danger' | 'climb'; k: number } | null;
   pick: {
     p: number;
     crate: boolean;
@@ -247,33 +259,12 @@ export interface CrateTipData {
   screenY: number;
 }
 
-export interface EscapePinData {
-  step: number;
-  dir: 'up' | 'down';
-  hidden: boolean;
-  screenX: number;
-  screenY: number;
-  onScreen: boolean;
-}
-
-export interface CyclopsWarnPinData {
-  screenX: number;
-  screenY: number;
-  onScreen: boolean;
-  arrowDeg: number;
-  dirLabel: string;
-  secLeft: number;
-}
-
 export interface OverlayFrameData {
   heroX: number;
   heroY: number;
   facing: number;
   gaugePct: number;
   oilPct: number;
-  cyclopsWarnSec: number;
-  cyclopsWarnPin: CyclopsWarnPinData | null;
-  escapePin: EscapePinData | null;
   tips: CrateTipData[];
   nearDd: number | null;
   nearKind: 'crate' | 'oil' | null;
@@ -321,6 +312,7 @@ export interface HudSnapshot {
   load: number;
   maxLoad: number;
   weightKg: number;
+  balanceActive: boolean;
   balanceAbs: number;
   balanceDir: 'left' | 'right' | null;
   warning: boolean;
@@ -334,12 +326,9 @@ export interface HudSnapshot {
   oilEmpty: boolean;
   windDir: -1 | 1 | null;
   currentHazard: StairHazardType | null;
-  cyclopsGaze: boolean;
-  cyclopsWarn: boolean;
-  cyclopsGrab: boolean;
-  cyclopsEscapeStep: number | null;
-  cyclopsEscapeDir: 'up' | 'down' | null;
-  cyclopsHidden: boolean;
+  runFalls: number;
+  fallLimit: number;
+  danger: { win: number; seq: number } | null;
   hazardBannerText: string | null;
   hazardBannerCrit: boolean;
   stationHere: boolean;
