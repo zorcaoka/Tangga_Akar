@@ -1831,9 +1831,24 @@ body,
   z-index: 6;
   transform: translate(-50%, -100%);
   pointer-events: none;
-  background: #000;
-  border: 2px solid #fff;
-  padding: 2px 4px 0;
+}
+
+/* Tanpa kotak: hanya bar. Garis hitam di bawah garis putih menjaga keterbacaan di latar ramai. */
+#skillMeter .sk-arc-bg {
+  fill: none;
+  stroke: #000;
+  stroke-width: 7;
+}
+
+#skillMeter .sk-sweet-bg {
+  fill: none;
+  stroke: #000;
+  stroke-width: 18;
+}
+
+#skillMeter .sk-needle-bg {
+  stroke: #000;
+  stroke-width: 7;
 }
 
 #skillMeter svg {
@@ -1878,18 +1893,11 @@ body,
 }
 
 #skillMeter.flash-hit {
-  background: #fff;
+  filter: invert(1);
 }
 
-#skillMeter.flash-hit .sk-arc,
-#skillMeter.flash-hit .sk-needle,
-#skillMeter.flash-hit .sk-sweet,
-#skillMeter.flash-hit .sk-hub {
-  stroke: #000;
-}
-
-#skillMeter.flash-miss {
-  border-style: dashed;
+#skillMeter.flash-miss .sk-arc {
+  stroke-dasharray: 1 6;
 }
 
 /* Inventory peti */

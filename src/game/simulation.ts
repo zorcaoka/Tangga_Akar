@@ -172,6 +172,7 @@ export class GameSimulation {
   public slipTilt = 0; // kemiringan sprite saat terpeleset
   private stableT = 0; // kebal hazard setelah lolos skill check
   private skillBanner: { text: string; t: number } | null = null;
+  private loadTip = false; // tooltip beban: muncul saat mengambil peti, hilang saat berjalan lagi
   // Batu rapuh, lubang, danger (Bagian 9). Status disimpan di sini agar selamat dari rebuild chunk.
   public runSeed = 0;
   public readonly fragile = new Map<number, FragileStone>();
@@ -670,6 +671,7 @@ export class GameSimulation {
     this.windCd = 4;
     this.skill = null;
     this.edge = null;
+    this.loadTip = false;
     this.rescue = null;
     this.checkpointIdx = 0;
     this.world.clearCheckpoints();
@@ -1122,8 +1124,8 @@ export class GameSimulation {
       angle: 0,
       dir: 1,
       center: 90,
-      width: skillSweetWidth(n, sorted, this.upgrades.bal),
-      omega: skillOmega(n, sorted, this.upgrades.grip),
+      width: skillSweetWidth(n, sorted, this.upgrades.bal, this.idx),
+      omega: skillOmega(n, sorted, this.upgrades.grip, this.idx),
       sorted,
       results: [],
       flash: null,
@@ -1283,6 +1285,10 @@ export class GameSimulation {
   }
 
   private beginStep(d: 1 | -1, dur: number): void {
+    if (this.loadTip) {
+      this.loadTip = false;
+      this.hudDirty = true;
+    }
     this.from = this.idx;
     this.idx += d;
     this.prog = 0;
@@ -1554,6 +1560,7 @@ export class GameSimulation {
     this.crates.removeCrate(c);
     this.cargo.push({ t: c.tier, q: c.q, r: c.rar, n: c.name, sp: c.special ?? null });
     this.picking = null;
+    this.loadTip = true;
 
     const spTag =
       c.special === 'fragile' ? ' [RAPUH +35%]' : c.special === 'vib' ? ' [GETAR +25%]' : '';
@@ -2280,6 +2287,7 @@ export class GameSimulation {
       weightKg: Math.round(this.totalWeight() * 3),
       balanceActive,
       skillActive: Boolean(this.skill),
+      showLoadTip: this.loadTip,
       rescueStage: this.rescue ? this.rescue.stage : null,
       rescueFade: this.rescueFadeOn(),
       checkpointIdx: this.checkpointIdx,

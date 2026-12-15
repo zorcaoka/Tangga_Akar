@@ -313,17 +313,27 @@ export const SKILL_OMEGA_PER_BOX = 3.5;
 export const SKILL_BAL_WIDEN_PER_LEVEL = 1.5;
 export const SKILL_GRIP_SLOW_PER_LEVEL = 0.03;
 
-export const skillSweetWidth = (boxes: number, sorted: boolean, balLevel: number): number => {
+// Kenyamanan awal: zona putih dilebarkan dan jarum diperlambat di anak tangga awal, lalu bertahap
+// kembali ke angka tabel sampai SKILL_EASE_END_STEP. Supaya pemain baru tidak ditekan di awal.
+export const SKILL_EASE_END_STEP = 150;
+export const SKILL_EASE_WIDEN = 0.6; // tambahan lebar relatif di tangga 0 (x1,6)
+export const SKILL_EASE_SLOW = 0.12; // jarum paling lambat 12% di tangga 0
+export const SKILL_MAX_WIDTH = 100; // derajat, batas atas setelah pelebaran
+const skillEase = (idx: number): number => 1 - clamp(idx / SKILL_EASE_END_STEP, 0, 1); // 1 -> 0
+
+export const skillSweetWidth = (boxes: number, sorted: boolean, balLevel: number, idx = 9999): number => {
   const p = sorted ? SKILL_SORTED : SKILL_UNSORTED;
-  return Math.max(p.min, p.base - boxes * p.penalty) + SKILL_BAL_WIDEN_PER_LEVEL * balLevel;
+  const base = Math.max(p.min, p.base - boxes * p.penalty) + SKILL_BAL_WIDEN_PER_LEVEL * balLevel;
+  return Math.min(SKILL_MAX_WIDTH, base * (1 + SKILL_EASE_WIDEN * skillEase(idx)));
 };
 
-export const skillOmega = (boxes: number, sorted: boolean, gripLevel: number): number => {
+export const skillOmega = (boxes: number, sorted: boolean, gripLevel: number, idx = 9999): number => {
   const p = sorted ? SKILL_SORTED : SKILL_UNSORTED;
   return (
     (SKILL_OMEGA_BASE * p.omegaMult + boxes * SKILL_OMEGA_PER_BOX) *
     SKILL_OMEGA_SCALE *
-    (1 - SKILL_GRIP_SLOW_PER_LEVEL * gripLevel)
+    (1 - SKILL_GRIP_SLOW_PER_LEVEL * gripLevel) *
+    (1 - SKILL_EASE_SLOW * skillEase(idx))
   );
 };
 

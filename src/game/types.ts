@@ -373,6 +373,7 @@ export interface HudSnapshot {
   weightKg: number;
   balanceActive: boolean;
   skillActive: boolean;
+  showLoadTip: boolean;
   rescueStage: RescueStage | null;
   rescueFade: boolean;
   checkpointIdx: number;

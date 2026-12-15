@@ -47,6 +47,7 @@ function createInitialHud(): HudSnapshot {
     weightKg: 0,
     balanceActive: false,
     skillActive: false,
+    showLoadTip: false,
     rescueStage: null,
     rescueFade: false,
     checkpointIdx: 0,
@@ -186,6 +187,8 @@ export default function App() {
   const skillElRef = useRef<HTMLDivElement | null>(null);
   const skillNeedleRef = useRef<SVGLineElement | null>(null);
   const skillSweetRef = useRef<SVGPathElement | null>(null);
+  const skillSweetBgRef = useRef<SVGPathElement | null>(null);
+  const skillNeedleBgRef = useRef<SVGLineElement | null>(null);
   const skillDotsRef = useRef<(SVGCircleElement | null)[]>([]);
   const skillWarnRef = useRef<HTMLDivElement | null>(null);
   const skillCacheRef = useRef({ warn: false, visible: false, sweet: '', dots: '', flash: '', left: -9999, top: -9999 });
@@ -366,6 +369,12 @@ export default function App() {
             needle.setAttribute('x2', nx.toFixed(1));
             needle.setAttribute('y2', ny.toFixed(1));
             needle.style.visibility = sk.phase === 'sweep' ? 'visible' : 'hidden';
+            const nb = skillNeedleBgRef.current;
+            if (nb) {
+              nb.setAttribute('x2', nx.toFixed(1));
+              nb.setAttribute('y2', ny.toFixed(1));
+              nb.style.visibility = needle.style.visibility;
+            }
           }
           const sweet = skillSweetRef.current;
           const key = `${sk.phase}|${sk.sweetStart.toFixed(1)}|${sk.sweetEnd.toFixed(1)}`;
@@ -374,10 +383,14 @@ export default function App() {
             if (sk.phase === 'sweep') {
               const [x1, y1] = pt(sk.sweetStart);
               const [x2, y2] = pt(sk.sweetEnd);
-              sweet.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+              const dd = `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+              sweet.setAttribute('d', dd);
               sweet.style.visibility = 'visible';
+              skillSweetBgRef.current?.setAttribute('d', dd);
+              if (skillSweetBgRef.current) skillSweetBgRef.current.style.visibility = 'visible';
             } else {
               sweet.style.visibility = 'hidden';
+              if (skillSweetBgRef.current) skillSweetBgRef.current.style.visibility = 'hidden';
             }
           }
           const dk = `${sk.attempts}|${sk.results.join(',')}|${sk.flash ?? ''}`;
@@ -423,7 +436,7 @@ export default function App() {
 
     const pkEl = pkRef.current;
     if (pkEl) {
-      if (isPlaying && currentHud.load > 0) {
+      if (isPlaying && currentHud.load > 0 && currentHud.showLoadTip) {
         if (!cache.pkVisible) {
           cache.pkVisible = true;
           pkEl.classList.remove('hide');
@@ -1457,8 +1470,11 @@ export default function App() {
       </div>
       <div id="skillMeter" ref={skillElRef} className="hide" aria-hidden="true">
         <svg viewBox="0 0 160 100" width="160" height="100">
+          <path className="sk-arc-bg" d="M 10 80 A 70 70 0 0 1 150 80" />
           <path className="sk-arc" d="M 10 80 A 70 70 0 0 1 150 80" />
+          <path ref={skillSweetBgRef} className="sk-sweet-bg" d="M 80 10 A 70 70 0 0 1 81 10" />
           <path ref={skillSweetRef} className="sk-sweet" d="M 80 10 A 70 70 0 0 1 81 10" />
+          <line ref={skillNeedleBgRef} className="sk-needle-bg" x1="80" y1="80" x2="10" y2="80" />
           <line ref={skillNeedleRef} className="sk-needle" x1="80" y1="80" x2="10" y2="80" />
           <circle cx="80" cy="80" r="4" className="sk-hub" />
           {[0, 1, 2].map((i) => (
