@@ -38,6 +38,19 @@ import type {
   UpgradeKey,
 } from './game/types';
 
+function hasDevUrlFlag(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('dev')) return true;
+  const hash = window.location.hash.toLowerCase();
+  return (
+    hash === '#dev' ||
+    hash.startsWith('#dev=') ||
+    hash.startsWith('#dev/') ||
+    hash.startsWith('#dev?')
+  );
+}
+
 const ITEM_ICON: Record<ConsumableId, string> = {
   oil: 'Botol Minyak',
   rope: 'Tali Pengaman',
@@ -164,6 +177,10 @@ const ACH_TOAST_MS = 3000;
 const RECAP_ROW_MS = 120;
 const RECAP_TOTAL_MS = 800;
 const RECAP_MAX_TICKS = 8;
+const HEARTS_START_SHOW_MS = 2300;
+const HEARTS_LOSS_SHOW_MS = 2200;
+const HEARTS_REFILL_SHOW_MS = 1800;
+const HEARTS_FADE_OUT_MS = 1150;
 
 function useCountUp(target: number, active: boolean, skip: boolean, ms = 420): number {
   const [val, setVal] = useState(0);
@@ -209,12 +226,10 @@ function RecapPoints({
 
 export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud());
+  const [devOpen, setDevOpen] = useState<boolean>(() => hasDevUrlFlag());
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
-  const [devOpen, setDevOpen] = useState(
-    () => typeof window !== 'undefined' && /(^|[?#&])dev\b/.test(window.location.search + window.location.hash),
-  );
   const [invSel, setInvSel] = useState(-1);
   const [invMode, setInvMode] = useState(false);
   const [invMulti, setInvMulti] = useState<number[]>([]);
@@ -242,6 +257,19 @@ export default function App() {
   const [achQueue, setAchQueue] = useState<AchievementEvent[]>([]);
   const [pointsToasts, setPointsToasts] = useState<PointsFeedbackEvent[]>([]);
   const [bestPop, setBestPop] = useState(false);
+  const [heartsVisible, setHeartsVisible] = useState(false);
+  const [heartsFading, setHeartsFading] = useState(false);
+  const [heartsCycle, setHeartsCycle] = useState(0);
+  const [losingHearts, setLosingHearts] = useState<number[]>([]);
+  const [heartsHit, setHeartsHit] = useState(false);
+  const [heartsRefill, setHeartsRefill] = useState(false);
+  const heartsVisibleRef = useRef(heartsVisible);
+  heartsVisibleRef.current = heartsVisible;
+  const hasShownStartHeartsRef = useRef(false);
+  const prevRunFallsRef = useRef(0);
+  const heartHideTimerRef = useRef(0);
+  const heartFadeTimerRef = useRef(0);
+  const heartTimersRef = useRef<number[]>([]);
 
   const hudRef = useRef<HudSnapshot>(hud);
   const [recapStep, setRecapStep] = useState(0);
@@ -265,6 +293,7 @@ export default function App() {
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
+  const fallsRef = useRef<HTMLDivElement | null>(null);
 
   const overlayCacheRef = useRef({
     gmLeft: '',
@@ -278,6 +307,8 @@ export default function App() {
     sayText: '',
     sayLeft: -9999,
     sayTop: -9999,
+    fallsLeft: -9999,
+    fallsTop: -9999,
   });
 
   const tipSlotsRef = useRef<TipSlotRefs[]>([
@@ -512,6 +543,7 @@ export default function App() {
     }
 
     const sayEl = sayRef.current;
+    let sayShown = false;
     if (sayEl) {
       let sayText = '';
       if (isPlaying) {
@@ -547,6 +579,7 @@ export default function App() {
       }
 
       if (sayText) {
+        sayShown = true;
         if (cache.sayText !== sayText) {
           cache.sayText = sayText;
           sayEl.textContent = sayText;
@@ -568,6 +601,24 @@ export default function App() {
       } else if (cache.sayVisible) {
         cache.sayVisible = false;
         sayEl.classList.add('hide');
+      }
+    }
+
+    const fallsEl = fallsRef.current;
+    if (fallsEl && (isPlaying || heartsVisibleRef.current)) {
+      const fl = clamp(overlay.heroX, 64, Math.max(64, vw - 64));
+      const ft = clamp(
+        overlay.heroY - (sayShown ? 88 : 42),
+        isCompact ? 76 : 84,
+        Math.max(84, vh - 135),
+      );
+      if (Math.abs(cache.fallsLeft - fl) >= 0.5) {
+        cache.fallsLeft = fl;
+        fallsEl.style.left = `${fl.toFixed(1)}px`;
+      }
+      if (Math.abs(cache.fallsTop - ft) >= 0.5) {
+        cache.fallsTop = ft;
+        fallsEl.style.top = `${ft.toFixed(1)}px`;
       }
     }
 
@@ -892,16 +943,110 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [hud.idx, hud.falling]);
 
-  // Panel dev: tombol ` atau F2
+  const showHeartsBriefly = useCallback((durationMs: number) => {
+    if (heartHideTimerRef.current) {
+      window.clearTimeout(heartHideTimerRef.current);
+      heartHideTimerRef.current = 0;
+    }
+    if (heartFadeTimerRef.current) {
+      window.clearTimeout(heartFadeTimerRef.current);
+      heartFadeTimerRef.current = 0;
+    }
+    setHeartsFading(false);
+    setHeartsVisible(true);
+    setHeartsCycle((c) => c + 1);
+    heartFadeTimerRef.current = window.setTimeout(() => {
+      heartFadeTimerRef.current = 0;
+      setHeartsFading(true);
+    }, durationMs);
+    heartHideTimerRef.current = window.setTimeout(() => {
+      heartHideTimerRef.current = 0;
+      setHeartsVisible(false);
+      setHeartsFading(false);
+    }, durationMs + HEARTS_FADE_OUT_MS);
+  }, []);
+
+  // Indikator nyawa di atas kepala: hanya muncul di awal bermain, saat jatuh (kehilangan nyawa),
+  // dan saat pulih di pos setelah penyelamatan, dengan transisi blink berulang dan fade pelan.
   useEffect(() => {
-    const onDevKey = (e: KeyboardEvent) => {
-      if (e.code === 'Backquote' || e.code === 'F2') {
+    if (hud.flow === 'title' || hud.flow === 'gameover') {
+      prevRunFallsRef.current = 0;
+      hasShownStartHeartsRef.current = false;
+      if (heartHideTimerRef.current) {
+        window.clearTimeout(heartHideTimerRef.current);
+        heartHideTimerRef.current = 0;
+      }
+      if (heartFadeTimerRef.current) {
+        window.clearTimeout(heartFadeTimerRef.current);
+        heartFadeTimerRef.current = 0;
+      }
+      setHeartsVisible(false);
+      setHeartsFading(false);
+      setLosingHearts([]);
+      setHeartsHit(false);
+      setHeartsRefill(false);
+      return;
+    }
+    const prev = prevRunFallsRef.current;
+    const curr = hud.runFalls;
+    prevRunFallsRef.current = curr;
+
+    if (hud.flow !== 'playing') return;
+
+    if (curr > prev) {
+      hasShownStartHeartsRef.current = true;
+      const gainedLoss: number[] = [];
+      for (let k = prev + 1; k <= curr; k++) {
+        const idx = hud.fallLimit - k;
+        if (idx >= 0 && idx < hud.fallLimit) gainedLoss.push(idx);
+      }
+      if (gainedLoss.length > 0) {
+        setLosingHearts((list) => Array.from(new Set([...list, ...gainedLoss])));
+        setHeartsHit(true);
+        showHeartsBriefly(HEARTS_LOSS_SHOW_MS);
+        const hitTimer = window.setTimeout(() => {
+          setHeartsHit(false);
+        }, 460);
+        const clearTimer = window.setTimeout(() => {
+          setLosingHearts((list) => list.filter((idx) => !gainedLoss.includes(idx)));
+        }, 820);
+        heartTimersRef.current.push(hitTimer, clearTimer);
+      }
+    } else if (curr === 0 && prev > 0) {
+      hasShownStartHeartsRef.current = true;
+      setLosingHearts([]);
+      setHeartsRefill(true);
+      showHeartsBriefly(HEARTS_REFILL_SHOW_MS);
+      const refillTimer = window.setTimeout(() => {
+        setHeartsRefill(false);
+      }, 650);
+      heartTimersRef.current.push(refillTimer);
+    } else if (!hasShownStartHeartsRef.current) {
+      hasShownStartHeartsRef.current = true;
+      showHeartsBriefly(HEARTS_START_SHOW_MS);
+    }
+  }, [hud.runFalls, hud.fallLimit, hud.flow, showHeartsBriefly]);
+
+  useEffect(() => {
+    return () => {
+      if (heartHideTimerRef.current) window.clearTimeout(heartHideTimerRef.current);
+      if (heartFadeTimerRef.current) window.clearTimeout(heartFadeTimerRef.current);
+      for (const id of heartTimersRef.current) window.clearTimeout(id);
+      heartTimersRef.current = [];
+    };
+  }, []);
+
+  // Pintasan terpisah untuk membuka/menutup Panel Dev (` atau F2)
+  useEffect(() => {
+    const onDevKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'Backquote' || e.key === '`' || e.code === 'F2' || e.key === 'F2') {
         e.preventDefault();
-        setDevOpen((v) => !v);
+        setDevOpen((prev) => !prev);
       }
     };
-    window.addEventListener('keydown', onDevKey);
-    return () => window.removeEventListener('keydown', onDevKey);
+    window.addEventListener('keydown', onDevKeyDown);
+    return () => window.removeEventListener('keydown', onDevKeyDown);
   }, []);
 
   // Global keyboard & blur/visibility input cleanup
@@ -1120,6 +1265,23 @@ export default function App() {
     setInvOpen(true);
   }, []);
 
+  const handleDevOpenInventory = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    setCatalogOpen(false);
+    if (hudRef.current.flow === 'title') {
+      eng.start();
+    } else if (hudRef.current.flow !== 'playing' || hudRef.current.skillActive) {
+      eng.dev('stop');
+    }
+    openInventory();
+  }, [openInventory]);
+
+  const handleDevOpenCatalog = useCallback((tab: 'catalog' | 'achievements') => {
+    setCatalogTab(tab);
+    setCatalogOpen(true);
+  }, []);
+
   const openInventoryRef = useRef(openInventory);
   openInventoryRef.current = openInventory;
 
@@ -1159,6 +1321,8 @@ export default function App() {
   const handleRestart = () => {
     clearAllInputs();
     setCatalogOpen(false);
+    hasShownStartHeartsRef.current = false;
+    prevRunFallsRef.current = 0;
     engineRef.current?.unlockAudio();
     engineRef.current?.restartRun();
   };
@@ -1282,56 +1446,54 @@ export default function App() {
         </div>
       ) : null}
 
-      {/* Balance gauge (top left) */}
-      <div
-        id="gauge"
-        className={`${showPlay && hud.load > 0 ? '' : 'hide'} gauge-load`.trim()}
-      >
-        <div className="gl">
-          <svg viewBox="0 0 13 12" shapeRendering="crispEdges" aria-hidden="true">
-            <path fill="#fff" d="M0 0h13v12H0z" />
-            <path fill="#000" d="M1 1h11v10H1z" />
-            <path fill="#fff" d="M2 2h9v1H2zM2 5h9v1H2zM2 8h9v1H2z" />
-          </svg>
-          <span id="lc">
-            {hud.load}/{hud.maxLoad} · {hud.weightKg}kg
-          </span>
-        </div>
-      </div>
-
-      {/* Lantern oil gauge (below balance gauge) */}
-      <div
-        id="oilBox"
-        className={`${showPlay ? '' : 'hide'} ${hud.oilWarn ? 'warn' : ''} ${hud.oilEmpty ? 'empty' : ''}`.trim()}
-      >
-        <div className="gl">
-          <span>
-            <svg viewBox="0 0 10 12" shapeRendering="crispEdges" aria-hidden="true">
-              <path fill="#fff" d="M3 0h4v2H3zM2 2h6v1H2zM1 3h8v6H1zM2 9h6v2H2z" />
-              <path fill="#000" d="M3 4h4v4H3z" />
-              <path fill="#fff" d="M4 5h2v2H4z" />
+      {/* Top-left HUD stack: balance/load, oil, hearts, and activity logs */}
+      <div id="hudTopLeft">
+        {/* Balance gauge */}
+        <div
+          id="gauge"
+          className={`${showPlay && hud.load > 0 ? '' : 'hide'} gauge-load`.trim()}
+        >
+          <div className="gl">
+            <svg viewBox="0 0 13 12" shapeRendering="crispEdges" aria-hidden="true">
+              <path fill="#fff" d="M0 0h13v12H0z" />
+              <path fill="#000" d="M1 1h11v10H1z" />
+              <path fill="#fff" d="M2 2h9v1H2zM2 5h9v1H2zM2 8h9v1H2z" />
             </svg>
-            <em className="oil-lbl">LENTERA</em>
-          </span>
-          <span ref={oilPctRef} id="oilPct">
-            100%
-          </span>
+            <span id="lc">
+              {hud.load}/{hud.maxLoad} · {hud.weightKg}kg
+            </span>
+          </div>
         </div>
-        <div className="ob">
-          <b ref={oilBarRef} id="oilBar" />
-        </div>
-      </div>
 
-      {/* Sisa kesempatan jatuh (4). Satu hilang per jatuh, jatuh ke-4 = kalah. */}
-      <div
-        id="falls"
-        className={showPlay ? '' : 'hide'}
-        role="img"
-        aria-label={`Sisa kesempatan jatuh: ${Math.max(0, hud.fallLimit - hud.runFalls)}`}
-      >
-        {Array.from({ length: hud.fallLimit }, (_, i) => (
-          <i key={i} className={i < hud.runFalls ? 'gone' : ''} />
-        ))}
+        {/* Lantern oil gauge */}
+        <div
+          id="oilBox"
+          className={`${showPlay ? '' : 'hide'} ${hud.oilWarn ? 'warn' : ''} ${hud.oilEmpty ? 'empty' : ''}`.trim()}
+        >
+          <div className="gl">
+            <span>
+              <svg viewBox="0 0 10 12" shapeRendering="crispEdges" aria-hidden="true">
+                <path fill="#fff" d="M3 0h4v2H3zM2 2h6v1H2zM1 3h8v6H1zM2 9h6v2H2z" />
+                <path fill="#000" d="M3 4h4v4H3z" />
+                <path fill="#fff" d="M4 5h2v2H4z" />
+              </svg>
+              <em className="oil-lbl">LENTERA</em>
+            </span>
+            <span ref={oilPctRef} id="oilPct">
+              100%
+            </span>
+          </div>
+          <div className="ob">
+            <b ref={oilBarRef} id="oilBar" />
+          </div>
+        </div>
+
+        {/* Short activity log */}
+        <div id="log">
+          {hud.logs.map((entry) => (
+            <div key={entry.id}>{entry.text}</div>
+          ))}
+        </div>
       </div>
 
       {/* Ikon danger: tekan naik lagi sebelum bilah habis */}
@@ -1378,6 +1540,59 @@ export default function App() {
           </>
         )}
       </div>
+
+      {/* Sisa nyawa di atas kepala karakter: hanya hati tanpa kotak, blink berkali & fade pelan */}
+      {(() => {
+        const livesLeft = Math.max(0, hud.fallLimit - hud.runFalls);
+        return (
+          <div
+            ref={fallsRef}
+            id="falls"
+            className={`${showPlay && heartsVisible ? '' : 'hide'}${heartsFading ? ' fading' : ' entering'}${heartsHit ? ' hit' : ''}${heartsRefill ? ' refill' : ''}${livesLeft === 1 ? ' low' : ''}`}
+            role="img"
+            aria-label={`Nyawa tersisa: ${livesLeft} dari ${hud.fallLimit}`}
+          >
+            <div key={heartsCycle} className="hearts">
+              {Array.from({ length: hud.fallLimit }, (_, i) => {
+                const gone = i >= livesLeft;
+                const losing = losingHearts.includes(i);
+                return (
+                  <span
+                    key={i}
+                    style={{ '--hi': i } as CSSProperties}
+                    className={`heart${gone ? ' gone' : ''}${losing ? ' losing' : ''}`}
+                  >
+                    <svg viewBox="0 0 11 10" shapeRendering="crispEdges" aria-hidden="true">
+                      {gone ? (
+                        <path
+                          fill="#fff"
+                          d="M2 0h2v1H2zm5 0h2v1H7zM1 1h1v1H1zm3 0h1v1H4zm2 0h1v1H6zm3 0h1v1H9zM0 2h1v3H0zm5 0h1v1H5zm5 0h1v3h-1zM1 5h1v1H1zm8 0h1v1H9zM2 6h1v1H2zm6 0h1v1H8zM3 7h1v1H3zm4 0h1v1H7zM4 8h1v1H4zm2 0h1v1H6zM5 9h1v1H5z"
+                        />
+                      ) : (
+                        <path
+                          fill="#fff"
+                          d="M2 0h2v1h1v1h1V1h1V0h2v1h1v1h1v3h-1v1H9v1H8v1H7v1H6v1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1z"
+                        />
+                      )}
+                    </svg>
+                    {losing && (
+                      <span className="heart-burst" aria-hidden="true">
+                        <svg viewBox="0 0 11 10" shapeRendering="crispEdges">
+                          <path
+                            fill="#fff"
+                            d="M2 0h2v1h1v1h1V1h1V0h2v1h1v1h1v3h-1v1H9v1H8v1H7v1H6v1H5V9H4V8H3V7H2V6H1V5H0V2h1V1h1z"
+                          />
+                        </svg>
+                        <em>-1</em>
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Character speech bubble */}
       <div ref={sayRef} id="say" className="hide" />
@@ -1479,13 +1694,6 @@ export default function App() {
       <div ref={pkRef} id="pk" className="hide">
         <b ref={pkTitleRef}>BEBAN · 0/16</b>
         <span ref={pkWeightRef}>0 kg</span>
-      </div>
-
-      {/* Short activity log */}
-      <div id="log">
-        {hud.logs.map((entry) => (
-          <div key={entry.id}>{entry.text}</div>
-        ))}
       </div>
 
       {/* Contextual action button */}
@@ -2557,26 +2765,30 @@ export default function App() {
           </div>
         </div>
       )}
-      {!devOpen && (hud.flow === 'title' || hud.flow === 'paused') && !invOpen && !catalogOpen && (
-        <button type="button" id="devbtn" onClick={() => setDevOpen(true)}>
+
+      {(hud.flow === 'title' || (hud.flow === 'paused' && !catalogOpen && !invOpen)) && (
+        <button
+          id="devBtn"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setDevOpen((prev) => !prev);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-expanded={devOpen}
+          aria-label="Buka atau tutup Panel Dev"
+        >
           DEV
         </button>
       )}
+
       {devOpen && (
         <DevPanel
           engine={engineRef.current}
           flow={hud.flow}
           onClose={() => setDevOpen(false)}
-          onOpenInventory={() => {
-            if (hudRef.current.flow === 'title') {
-              engineRef.current?.start();
-              window.setTimeout(() => openInventoryRef.current(), 150);
-            } else openInventoryRef.current();
-          }}
-          onOpenCatalog={(tab) => {
-            setCatalogTab(tab);
-            setCatalogOpen(true);
-          }}
+          onOpenInventory={handleDevOpenInventory}
+          onOpenCatalog={handleDevOpenCatalog}
         />
       )}
     </>

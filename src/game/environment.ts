@@ -18,7 +18,7 @@ import {
   RESCUE_PALM_BEHIND,
   RESCUE_PALM_OFFSET,
 } from './constants';
-import { CyclopsArm } from './cyclopsArm';
+import { CyclopsArm, type CyclopsHoldPose } from './cyclopsArm';
 import type { WorldMaterials } from './materials';
 import type { ChunkData, TowerWindow } from './world';
 
@@ -37,9 +37,6 @@ export interface CyclopsUpdateCallbacks {
   onArmReach: () => void;
 }
 
-const SHOULDER_SIDE_OUT = 0.2; // bahu di dalam batu bingkai jendela (tepi kaca +0.2)
-const SHOULDER_HEIGHT = 0.9; // tinggi bahu dari ambang jendela
-
 export class CyclopsWatcher {
   public readonly texture: THREE.CanvasTexture;
   public gazeTimer = 0;
@@ -52,7 +49,14 @@ export class CyclopsWatcher {
   private readonly grip = new THREE.Vector3();
   private readonly holdDir = new THREE.Vector3();
   private readonly holdFacing = new THREE.Vector3(0, 0, 1);
-  private readonly holdOpts = { handScale: RESCUE_HAND_SCALE, thick: RESCUE_ARM_THICK, palmFacing: new THREE.Vector3(0, 0, 1) };
+  private readonly camRight = new THREE.Vector3(1, 0, 0);
+  private readonly holdOpts: CyclopsHoldPose = {
+    handScale: RESCUE_HAND_SCALE,
+    thick: RESCUE_ARM_THICK,
+    palmFacing: new THREE.Vector3(0, 0, 1),
+    palmDir: new THREE.Vector3(-1, 0.22, 0).normalize(),
+    handSide: -1,
+  };
 
   private readonly arm: CyclopsArm;
   private readonly canvas: HTMLCanvasElement;
@@ -286,12 +290,18 @@ export class CyclopsWatcher {
     const cl = Math.hypot(camera.position.x, camera.position.z) || 1;
     const cx = camera.position.x / cl;
     const cz = camera.position.z / cl;
+    // Arah kanan layar (sisi ruang terbuka di luar spiral) agar lengan menjulur alami dari sisi kanan-belakang.
+    const rx = cz;
+    const rz = -cx;
     for (const chunk of chunks.values()) {
       for (const win of chunk.windows) {
         win.group.getWorldPosition(this.cv3);
         const wl = Math.hypot(this.cv3.x, this.cv3.z) || 1;
-        const side = Math.max(0, (this.cv3.x / wl) * cx + (this.cv3.z / wl) * cz);
-        const score = this.cv3.distanceTo(p) + 16 * side;
+        const wx = this.cv3.x / wl;
+        const wz = this.cv3.z / wl;
+        const side = Math.max(0, wx * cx + wz * cz);
+        const rightBias = wx * rx + wz * rz;
+        const score = this.cv3.distanceTo(p) + 16 * side - 2.5 * rightBias;
         if (score < bestScore) {
           bestScore = score;
           best = win;
@@ -348,18 +358,12 @@ export class CyclopsWatcher {
     return null;
   }
 
-  // Bahu lengan berada di sisi bingkai jendela (bukan di tengah kaca tempat wajah digambar),
-  // pada sisi yang paling dekat dengan titik acuan, sehingga lengan tampak keluar dari badan
-  // di balik dinding dan bukan dari wajah.
-  private computeWindowShoulder(win: TowerWindow, ref: THREE.Vector3): void {
-    const side = win.wh[0] / 2 + SHOULDER_SIDE_OUT;
-    win.group.updateWorldMatrix(true, false);
-    this.cv4.set(side, SHOULDER_HEIGHT, 0);
-    win.group.localToWorld(this.cv4);
-    this.winOrigin.set(-side, SHOULDER_HEIGHT, 0);
-    win.group.localToWorld(this.winOrigin);
-    if (this.cv4.distanceToSquared(ref) < this.winOrigin.distanceToSquared(ref)) this.winOrigin.copy(this.cv4);
+  private computeWindowShoulder(win: TowerWindow): void {
+    win.group.getWorldPosition(this.winOrigin);
+    // Start slightly inside the lower window opening so the arm emerges cleanly from the frame
     this.radialOut.set(this.winOrigin.x, 0, this.winOrigin.z).normalize();
+    this.winOrigin.addScaledVector(this.radialOut, 0.9);
+    this.winOrigin.y += 1.05;
   }
 
   public update(
@@ -483,27 +487,54 @@ export class CyclopsWatcher {
       this.arm.root.visible = false;
     }
     if (this.rescue.on && this.activeWin) {
-      this.computeWindowShoulder(this.activeWin, this.rescue.target);
-      // Titik genggam G = pusat badan pemain. Telapak berada di G, pergelangan di sisi luar tangga
-      // (arah radial) sehingga lengan tidak menembus batang dan jari melingkari badan pemain.
+      this.computeWindowShoulder(this.activeWin);
+      // Titik genggam G = pusat badan pemain. Tangan meraih dengan lengkungan polar agar tidak pernah
+      // menembus batang pohon, lalu membungkus badan dari sisi ruang terbuka (+camRight) dengan
+      // ibu jari di atas dan empat jari melingkar ke depan sprite pemain.
       const ext = clamp(this.rescue.ext, 0, 1);
       const grip = this.rescue.grip;
-      this.grip.copy(this.winOrigin).lerp(this.rescue.target, lerp(0.12, 1, ext));
-      this.grip.y += this.rescue.lift + Math.sin(elapsed * 2.4) * 0.04 * (0.4 + 0.6 * grip);
-      this.holdDir.set(-this.grip.x, 0, -this.grip.z);
-      if (this.holdDir.lengthSq() < 1e-4) this.holdDir.set(0, 0, 1);
-      this.holdDir.normalize();
-      this.holdDir.y = -0.22;
-      this.holdDir.normalize();
-      this.holdFacing.copy(camera.position).sub(this.grip);
+      const tArc = lerp(0.12, 1, ext);
+      if (tArc >= 0.999) {
+        this.grip.copy(this.rescue.target);
+      } else {
+        const r0 = Math.hypot(this.winOrigin.x, this.winOrigin.z);
+        const r1 = Math.hypot(this.rescue.target.x, this.rescue.target.z);
+        const a0 = Math.atan2(this.winOrigin.z, this.winOrigin.x);
+        const a1 = Math.atan2(this.rescue.target.z, this.rescue.target.x);
+        let da = a1 - a0;
+        while (da > Math.PI) da -= TAU;
+        while (da < -Math.PI) da += TAU;
+        const camAng = Math.atan2(camera.position.z, camera.position.x);
+        if (Math.cos(a0 + da * 0.5 - camAng) > 0.35) {
+          da = da > 0 ? da - TAU : da + TAU;
+        }
+        polar(lerp(r0, r1, tArc), a0 + da * tArc, lerp(this.winOrigin.y, this.rescue.target.y, tArc), this.grip);
+      }
+      this.grip.y += this.rescue.lift + Math.sin(elapsed * 2.4) * 0.04 * grip;
+
+      this.holdFacing.copy(camera.position).sub(this.rescue.target);
       this.holdFacing.y = 0;
       if (this.holdFacing.lengthSq() < 1e-4) this.holdFacing.set(0, 0, 1);
       this.holdFacing.normalize();
-      this.wristPos.copy(this.grip).addScaledVector(this.holdDir, -RESCUE_PALM_OFFSET).addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
-      this.targetPos.copy(this.grip).addScaledVector(this.holdDir, 1.2).addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
-      this.holdOpts.palmFacing = this.holdFacing;
-      const spread = lerp(0.85, 0.15, grip);
-      const curl = lerp(0.2, 0.72, grip);
+
+      // Screen-right (up x holdFacing): selalu mengarah ke sisi luar spiral (aman dari batang pohon)
+      this.camRight.set(this.holdFacing.z, 0, -this.holdFacing.x).normalize();
+      this.holdDir.set(-this.camRight.x, 0.22, -this.camRight.z).normalize();
+
+      this.wristPos
+        .copy(this.grip)
+        .addScaledVector(this.holdDir, -RESCUE_PALM_OFFSET)
+        .addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
+      this.targetPos
+        .copy(this.grip)
+        .addScaledVector(this.holdDir, 1.0)
+        .addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
+      this.holdOpts.palmFacing.copy(this.holdFacing);
+      this.holdOpts.palmDir?.copy(this.holdDir);
+      this.holdOpts.handSide = -1;
+
+      const spread = lerp(0.85, 0.08, grip);
+      const curl = lerp(0.14, 0.82, grip);
       this.arm.root.visible = true;
       this.arm.pose(this.winOrigin, this.wristPos, this.targetPos, spread, curl, 0, elapsed, this.holdOpts);
       this.wristOut.copy(this.grip);
@@ -520,7 +551,7 @@ export class CyclopsWatcher {
       } else {
         this.armTimer -= dt;
         const p = 1 - clamp(this.armTimer / ARM_REACH_DUR, 0, 1);
-        this.computeWindowShoulder(this.activeWin, camera.position);
+        this.computeWindowShoulder(this.activeWin);
         // Titik tuju: dari jendela menuju pohon, bukan posisi pemain.
         this.radialOut.set(this.winOrigin.x, 0, this.winOrigin.z).normalize();
         this.targetPos.copy(this.winOrigin).addScaledVector(this.radialOut, -ARM_REACH_DIST);
@@ -569,18 +600,6 @@ export class CyclopsWatcher {
     }
   }
 
-  // Panel dev: percepat jadwal acak. 'peek' memunculkan wajah di jendela terdekat,
-  // 'arm' menjulurkan tangan (butuh wajah terlihat dan anak tangga >= 10), 'gaze' memicu tatapan.
-  public devTrigger(action: 'peek' | 'arm' | 'gaze'): void {
-    if (action === 'peek') {
-      if (this.mode === 'hide') this.timer = 0;
-    } else if (action === 'arm') {
-      this.armCd = 0;
-    } else {
-      this.gazeCd = 0;
-    }
-  }
-
   public reset(materials: WorldMaterials): void {
     if (this.activeWin) {
       this.activeWin.pane.material = materials.win;
@@ -597,6 +616,20 @@ export class CyclopsWatcher {
     this.armCd = 11;
     this.arm.root.visible = false;
     this.draw();
+  }
+
+  public devTrigger(action: 'peek' | 'arm' | 'gaze'): void {
+    switch (action) {
+      case 'peek':
+        if (this.mode === 'hide') this.timer = 0;
+        break;
+      case 'arm':
+        this.armCd = 0;
+        break;
+      case 'gaze':
+        this.gazeCd = 0;
+        break;
+    }
   }
 
   public dispose(): void {

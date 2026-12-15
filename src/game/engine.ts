@@ -21,6 +21,7 @@ import {
   polar,
   qualityLabel,
   rarityStars,
+  RESCUE_FALLEN_LIFT,
   RESCUE_HERO_LIFT,
   RESCUE_LIFT_HEIGHT,
   RESCUE_SPRITE_DEPTH,
@@ -106,6 +107,7 @@ export class GameEngine {
 
   private readonly view = { w: 1, h: 1 };
   private readonly camSmooth = { a: 0, y: 0, init: false };
+  private readonly stepCurve = { stepId: -1, p: 0, e: 0, m: 0 };
   private upSign: 1 | -1 = 1;
   private heroScr = { x: 0, y: 0 };
 
@@ -113,6 +115,7 @@ export class GameEngine {
   private readonly tmpRoot = new THREE.Vector3();
   private readonly tmpRescue = new THREE.Vector3();
   private rescueCarrying = false;
+  private rescueCarryOffset = RESCUE_HERO_LIFT;
   private readonly tmpCamPos = new THREE.Vector3();
   private readonly tmpLook = new THREE.Vector3();
   private readonly tmpMoonPos = new THREE.Vector3();
@@ -491,19 +494,21 @@ void main(){
       return;
     }
     const k = clamp(rs.t / rs.dur, 0, 1);
-    const e = smoothstep01(k);
+    const fallenPhase = rs.stage === 'reach' || rs.stage === 'lift';
+    const liftOffset = fallenPhase ? RESCUE_FALLEN_LIFT : RESCUE_HERO_LIFT;
+    this.rescueCarryOffset = liftOffset;
     r.on = true;
-    stairPosition(rs.stage === 'reach' || rs.stage === 'lift' ? rs.from : rs.to, r.target);
-    r.target.y += RESCUE_HERO_LIFT;
+    stairPosition(fallenPhase ? rs.from : rs.to, r.target);
+    r.target.y += liftOffset;
     if (rs.stage === 'reach') {
-      r.ext = 0.1 + 0.9 * e;
-      r.grip = smoothstep01((k - 0.75) / 0.25);
+      r.ext = 0.1 + 0.9 * smoothstep01(k / 0.78);
+      r.grip = smoothstep01((k - 0.65) / 0.35);
       r.lift = 0;
     } else if (rs.stage === 'lift') {
       // Angkat dulu dari pijakan, baru ditarik ke arah jendela.
       const up = smoothstep01(k / 0.45);
       const pull = smoothstep01((k - 0.3) / 0.7);
-      r.ext = 1 - 0.2 * pull;
+      r.ext = 1 - 0.15 * pull;
       r.grip = 1;
       r.lift = RESCUE_LIFT_HEIGHT * up;
       this.rescueCarrying = true;
@@ -511,18 +516,24 @@ void main(){
       // Kebalikannya: dibawa mendekat, lalu diturunkan pelan ke pijakan.
       const come = smoothstep01(k / 0.6);
       const down = smoothstep01((k - 0.45) / 0.55);
-      r.ext = 0.8 + 0.2 * come;
+      r.ext = 0.85 + 0.15 * come;
       r.grip = 1;
       r.lift = RESCUE_LIFT_HEIGHT * (1 - down);
       this.rescueCarrying = true;
     } else {
-      r.ext = 1 - 0.9 * e;
+      // Buka genggaman terlebih dahulu di pos, lalu tarik tangan menjauh ke jendela.
       r.grip = 1 - smoothstep01(k / 0.35);
+      r.ext = 1 - 0.9 * smoothstep01((k - 0.25) / 0.75);
       r.lift = 0;
     }
   }
 
-  private updateHero(dt: number, root: THREE.Vector3): void {
+  private updateHero(
+    dt: number,
+    root: THREE.Vector3,
+    renderProg = this.sim.prog,
+    contOut = false,
+  ): void {
     const tanH = Math.tan((this.camera.fov * Math.PI) / 360);
     const { w, h } = this.view;
 
@@ -592,9 +603,12 @@ void main(){
       {
         idx: this.sim.idx,
         from: this.sim.from,
-        prog: this.sim.prog,
+        prog: renderProg,
         hit: this.sim.hit,
         stepId: this.sim.stepId,
+        facing,
+        contIn: this.sim.stepContIn,
+        contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
         quals: this.sim.cargo.map((o) => o.q),
         weight: this.sim.totalWeight(),
@@ -827,7 +841,78 @@ void main(){
     }
 
     // Interpolated camera & visual world update
-    const e = easeInOutQuad(this.sim.prog);
+    const canSubstepInterp =
+      isPlaying &&
+      this.sim.prog < 1 &&
+      !this.sim.fallS &&
+      !this.sim.picking &&
+      !this.sim.putting &&
+      !this.sim.climb &&
+      !this.sim.danger &&
+      !this.sim.skill &&
+      !this.sim.rescue &&
+      this.sim.stepDur > 0;
+    const renderProg = canSubstepInterp
+      ? clamp(this.sim.prog + this.accumulator / this.sim.stepDur, 0, 1)
+      : this.sim.prog;
+    const contOut = this.sim.isStepContinuingOut();
+
+    if (this.sim.stepId !== this.stepCurve.stepId) {
+      this.stepCurve.stepId = this.sim.stepId;
+      if (renderProg >= 1) {
+        this.stepCurve.p = 1;
+        this.stepCurve.e = 1;
+        this.stepCurve.m = 0;
+      } else {
+        this.stepCurve.p = 0;
+        this.stepCurve.e = 0;
+        this.stepCurve.m = !this.sim.climb && !this.sim.fallS && this.sim.stepContIn ? 0.85 : 0;
+      }
+    }
+
+    let e: number;
+    if (this.sim.climb || this.sim.fallS) {
+      e = easeInOutQuad(renderProg);
+      this.stepCurve.p = renderProg;
+      this.stepCurve.e = e;
+    } else if (renderProg >= 1 - 1e-4) {
+      e = 1;
+      this.stepCurve.p = 1;
+      this.stepCurve.e = 1;
+      this.stepCurve.m = contOut ? 0.85 : 0;
+    } else if (renderProg > this.stepCurve.p) {
+      const v1 = contOut ? 0.85 : 0;
+      const e0 = this.stepCurve.e;
+      const m0 = this.stepCurve.m;
+      const h = Math.max(1e-4, 1 - this.stepCurve.p);
+      const u = clamp((renderProg - this.stepCurve.p) / h, 0, 1);
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const nextE = clamp(
+        (2 * u3 - 3 * u2 + 1) * e0 +
+          (u3 - 2 * u2 + u) * (h * m0) +
+          (-2 * u3 + 3 * u2) +
+          (u3 - u2) * (h * v1),
+        e0,
+        1,
+      );
+      const nextM = clamp(
+        ((6 * u2 - 6 * u) * e0 +
+          (3 * u2 - 4 * u + 1) * (h * m0) +
+          (-6 * u2 + 6 * u) +
+          (3 * u2 - 2 * u) * (h * v1)) /
+          h,
+        0,
+        2.2,
+      );
+      this.stepCurve.p = renderProg;
+      this.stepCurve.e = nextE;
+      this.stepCurve.m = nextM;
+      e = nextE;
+    } else {
+      e = this.stepCurve.e;
+    }
+
     const aFrom = stepAngle(this.sim.from);
     const yFrom = (this.sim.from + 1) * STEP_H;
     const aTo = stepAngle(this.sim.idx);
@@ -835,14 +920,14 @@ void main(){
     const a = aFrom + (aTo - aFrom) * e;
     const y = yFrom + (yTo - yFrom) * e;
 
-    const ca = aTo;
-    const cy = yTo;
+    const ca = a;
+    const cy = y;
     if (!this.camSmooth.init) {
       this.camSmooth.a = ca;
       this.camSmooth.y = cy;
       this.camSmooth.init = true;
     }
-    const camAlpha = 1 - Math.exp(-activeDt * 4);
+    const camAlpha = 1 - Math.exp(-activeDt * 6.5);
     this.camSmooth.a += (ca - this.camSmooth.a) * camAlpha;
     this.camSmooth.y += (cy - this.camSmooth.y) * camAlpha;
 
@@ -926,15 +1011,15 @@ void main(){
       if (this.rescueCarrying) {
         // Hero ikut terangkat di genggaman tangan Cyclops.
         this.tmpRoot.copy(this.tmpRescue.copy(this.cyclops.wristOut));
-        this.tmpRoot.y -= RESCUE_HERO_LIFT;
+        this.tmpRoot.y -= this.rescueCarryOffset;
       }
-      this.updateHero(activeDt, this.tmpRoot);
+      this.updateHero(activeDt, this.tmpRoot, renderProg, contOut);
     } else if (isGameOver) {
       const goDt = hitstopActive ? 0 : frameDt;
       this.elapsed += goDt;
-      this.updateHero(0, this.tmpRoot);
+      this.updateHero(0, this.tmpRoot, renderProg, contOut);
     } else {
-      this.updateHero(0, this.tmpRoot);
+      this.updateHero(0, this.tmpRoot, renderProg, contOut);
     }
 
     this.pushHudIfNeeded();
@@ -977,6 +1062,7 @@ void main(){
   public restartRun(): void {
     this.hero.resetPose();
     this.camSmooth.init = false;
+    this.stepCurve.stepId = -1;
     this.needsInitialShadow = true;
     this.trauma = 0;
     this.hitstopMs = 0;
@@ -1072,16 +1158,6 @@ void main(){
     this.pushHudIfNeeded();
   }
 
-  public dev(action: string, n = 0): void {
-    this.sim.dev(action, n);
-    this.pushHudIfNeeded();
-  }
-
-  // Panel dev: memicu tampilan Cyclops tanpa menunggu jadwal acak.
-  public devCyclops(action: 'peek' | 'arm' | 'gaze'): void {
-    this.cyclops.devTrigger(action);
-  }
-
   public buySkill(key: UpgradeKey): void {
     this.sim.buySkill(key);
     this.pushHudIfNeeded();
@@ -1107,6 +1183,15 @@ void main(){
 
   public getFlow(): HudSnapshot['flow'] {
     return this.sim.flow;
+  }
+
+  public dev(action: string, n = 0): void {
+    this.sim.dev(action, n);
+    this.pushHudIfNeeded();
+  }
+
+  public devCyclops(action: 'peek' | 'arm' | 'gaze'): void {
+    this.cyclops.devTrigger(action);
   }
 
   public dispose(): void {

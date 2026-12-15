@@ -299,7 +299,7 @@ function solveIK(
   ay: number,
   l1: number,
   l2: number,
-  pick: 'fwd' | 'up' | 'down',
+  pick: 'fwd' | 'up' | 'down' | [number, number],
 ): { k: [number, number]; e: [number, number] } {
   let dx = ax - hx;
   let dy = ay - hy;
@@ -322,8 +322,11 @@ function solveIK(
   const uy = dy / d;
   const k1: [number, number] = [hx + ux * a - uy * h, hy + uy * a + ux * h];
   const k2: [number, number] = [hx + ux * a + uy * h, hy + uy * a - ux * h];
-  const k =
-    pick === 'fwd'
+  const k = Array.isArray(pick)
+    ? k1[0] * pick[0] + k1[1] * pick[1] >= k2[0] * pick[0] + k2[1] * pick[1]
+      ? k1
+      : k2
+    : pick === 'fwd'
       ? k1[0] > k2[0]
         ? k1
         : k2
@@ -393,7 +396,7 @@ const FOOT: [number, number][] = [
   [3, 0],
 ];
 
-function drawBoot(toe: [number, number], pitch: number, tone: number): void {
+function drawBoot(toe: [number, number], pitch: number, tone: number, far = false): void {
   const p = (x: number, y: number): [number, number] => {
     const [rx, ry] = rot(x, y, -pitch);
     return [toe[0] + rx, toe[1] + ry];
@@ -407,7 +410,11 @@ function drawBoot(toe: [number, number], pitch: number, tone: number): void {
   line(...p(-14.5, 15.5), ...p(-5, 15.5), 0.05, 1.2);
   line(...p(-4.4, 11), ...p(-1.5, 8), 0.05);
   line(...p(-4.2, 13.5), ...p(-0.5, 10.2), 0.05);
-  line(...p(-12, 5.5), ...p(1, 5.5), 0.05);
+  line(...p(-12, 5.5), ...p(1, 5.5), 0.86);
+  if (!far) {
+    line(...p(-14.2, 11.2), ...p(-4.6, 11.2), 0.05, 1.4);
+    circ(...p(-9.5, 11.2), 1.1, 0.9, { flat: 1, noid: 1 });
+  }
 }
 
 function drawLeg(
@@ -417,23 +424,115 @@ function drawLeg(
   toe: [number, number],
   pitch: number,
   far: boolean,
+  footVelX = 0,
 ): void {
-  const b = far ? 0.55 : 0.74;
   const g = far ? 'legF' : 'legN';
-  cap(hip[0], hip[1], knee[0], knee[1], 9, 7, b, { grp: g });
-  cap(knee[0], knee[1], ankle[0], ankle[1], 6.8, 5, b, { grp: g });
+  const pantTone = far ? 0.36 : 0.48;
+  const wrapTone = far ? 0.44 : 0.58;
+
+  // Hitung rasio tekukan lutut untuk tonjolan & lipatan celana dinamis
+  const limbDist = Math.hypot(ankle[0] - hip[0], ankle[1] - hip[1]);
+  const bend = clamp(1 - limbDist / 71, 0, 0.78);
+
+  const tdx = knee[0] - hip[0];
+  const tdy = knee[1] - hip[1];
+  const td = Math.hypot(tdx, tdy) || 1;
+  const tnx = -tdy / td;
+  const tny = tdx / td;
+
+  // Paha celana longgar yang menggembung alami saat lutut ditekuk
+  cap(hip[0], hip[1], knee[0], knee[1], 9.8, 7.6 + bend * 1.8, pantTone, { grp: g });
+  if (!far) {
+    line(
+      hip[0] + tnx * 1.6,
+      hip[1] + tny * 1.6 - 4,
+      knee[0] + tnx * 2.2,
+      knee[1] + tny * 2.2 + 2,
+      0.05,
+      1.1,
+    );
+  }
+
   const dx = ankle[0] - knee[0];
   const dy = ankle[1] - knee[1];
   const d = Math.hypot(dx, dy) || 1;
   const nx = -dy / d;
   const ny = dx / d;
-  if (!far) circ(knee[0] + 1, knee[1], 3.6, 0.95);
-  for (const t of far ? [0.6, 0.78] : [0.48, 0.62, 0.76]) {
+
+  // Betis atas celana hingga manset terlipat (puttees mulai di bawahnya)
+  const cuffT = 0.44;
+  const cuff: [number, number] = [knee[0] + dx * cuffT, knee[1] + dy * cuffT];
+  cap(knee[0], knee[1], cuff[0], cuff[1], 7.8 + bend * 1.4, 7.1, pantTone, { grp: g });
+  cap(cuff[0], cuff[1], ankle[0], ankle[1], 5.8, 4.7, wrapTone, { grp: g });
+
+  // Lipatan kerut celana di belakang/depan lutut saat menekuk
+  if (bend > 0.08) {
+    const kx = knee[0];
+    const ky = knee[1];
+    line(
+      kx - tnx * 2.4,
+      ky - tny * 2.4,
+      kx - tnx * (5.8 + bend * 3.0),
+      ky - tny * (5.8 + bend * 3.0) + 1.5,
+      0.05,
+      1.3,
+    );
+    line(
+      kx - tnx * 1.5,
+      ky - tny * 1.5 - 3,
+      kx - tnx * (5.0 + bend * 2.4),
+      ky - tny * (5.0 + bend * 2.4) - 2,
+      0.05,
+      1.1,
+    );
+    if (!far) {
+      line(
+        kx + tnx * (4.6 - bend),
+        ky + tny * (4.6 - bend) + 3.5,
+        kx + tnx * (5.6 - bend),
+        ky + tny * (5.6 - bend) - 2.5,
+        0.72,
+        1.1,
+      );
+    }
+  }
+
+  // Garis tepi manset celana yang dimasukkan di atas balutan betis
+  line(cuff[0] - nx * 7.2, cuff[1] - ny * 7.2, cuff[0] + nx * 7.2, cuff[1] + ny * 7.2, 0.05, 1.6);
+  if (!far) {
+    line(
+      cuff[0] - nx * 6.0 - (dx / d) * 1.4,
+      cuff[1] - ny * 6.0 - (dy / d) * 1.4,
+      cuff[0] + nx * 6.0 - (dx / d) * 1.4,
+      cuff[1] + ny * 6.0 - (dy / d) * 1.4,
+      0.74,
+      1.0,
+    );
+  }
+
+  // Balutan kain betis (puttees)
+  for (const t of far ? [0.6, 0.78] : [0.58, 0.72, 0.85]) {
     const cx = knee[0] + dx * t;
     const cy = knee[1] + dy * t;
-    line(cx - nx * 5.5, cy - ny * 5.5, cx + nx * 5.5, cy + ny * 5.5, 0.05);
+    line(cx - nx * 5.2, cy - ny * 5.2, cx + nx * 5.2, cy + ny * 5.2, 0.05);
   }
-  drawBoot(toe, pitch, far ? 0.74 : 0.95);
+
+  // Aksesoris tali pengikat kulit betis/pergelangan + ujung tali menjuntai yang bereaksi dengan gerak kaki
+  if (!far) {
+    const sPos: [number, number] = [knee[0] + dx * 0.52, knee[1] + dy * 0.52];
+    line(sPos[0] - nx * 5.8, sPos[1] - ny * 5.8, sPos[0] + nx * 5.8, sPos[1] + ny * 5.8, 0.05, 2.0);
+    circ(sPos[0] + nx * 2.4, sPos[1] + ny * 2.4, 1.35, 0.88, { flat: 1, noid: 1 });
+    const drag = clamp(-footVelX * 0.055, -7.5, 7.5);
+    const flare = clamp(Math.abs(pitch) * 4.5, 0, 3.5);
+    const tailTip: [number, number] = [
+      sPos[0] - nx * (3.2 + flare) + drag,
+      sPos[1] - ny * (2.0 + flare) - 9.5 + Math.abs(drag) * 0.25,
+    ];
+    line(sPos[0] - nx * 2.5, sPos[1] - ny * 2.5, tailTip[0], tailTip[1], 0.05, 1.5);
+    line(sPos[0] - nx * 2.0, sPos[1] - ny * 2.0, tailTip[0] + 0.8, tailTip[1] + 0.5, 0.62, 1.0);
+  }
+
+  drawBoot(toe, pitch, far ? 0.56 : 0.74, far);
 }
 
 function drawCrateSprite(
@@ -441,7 +540,7 @@ function drawCrateSprite(
   cy: number,
   ang: number,
   sz = 1,
-  tone = 0.74,
+  tone = 0.72,
   q = 1,
 ): void {
   const w = 19 * sz;
@@ -451,11 +550,13 @@ function drawCrateSprite(
     return [cx + x, cy + y];
   };
   poly(roundedRect(cx, cy, w, h, 1.2, ang), tone);
+  // Subtle wood highlight along top slat
+  poly([p(-w / 2 + 1, h / 2 - 3.5), p(w / 2 - 1, h / 2 - 3.5), p(w / 2 - 1, h / 2 - 1), p(-w / 2 + 1, h / 2 - 1)], Math.min(0.95, tone + 0.18), { noid: 1 });
   for (const rowY of [-h / 6, h / 6]) {
-    line(...p(-w / 2 + 1, rowY), ...p(w / 2 - 1, rowY), 0.16);
+    line(...p(-w / 2 + 1, rowY), ...p(w / 2 - 1, rowY), 0.14);
   }
-  line(...p(-w / 2 + 2, -h / 2 + 2), ...p(w / 2 - 2, h / 2 - 2), 0.2);
-  line(...p(-w / 2 + 2, h / 2 - 2), ...p(w / 2 - 2, -h / 2 + 2), 0.24);
+  line(...p(-w / 2 + 2, -h / 2 + 2), ...p(w / 2 - 2, h / 2 - 2), 0.18);
+  line(...p(-w / 2 + 2, h / 2 - 2), ...p(w / 2 - 2, -h / 2 + 2), 0.22);
   for (const [u, v] of [
     [-1, -1],
     [1, -1],
@@ -487,14 +588,15 @@ function layoutCrates(sizes: number[]): { u: number; v: number; sz: number; col:
   let col = 0;
   let cur = 0;
   for (const sz of sizes) {
-    const h = 17 * sz + 0.6;
-    if (cur > 0 && cur + h > 96) {
+    const h = 16.5 * sz + 0.5;
+    if (cur > 0 && cur + h > 76) {
       col++;
       cur = 0;
     }
+    const vCenter = 8 + cur + h / 2;
     out.push({
-      u: -38 - col * 21 + (((out.length * 7 + col * 3) % 3) - 1) * 0.9,
-      v: 6.5 + cur + h / 2,
+      u: -21 - vCenter * 0.13 - col * 19 + (((out.length * 7 + col * 3) % 3) - 1) * 0.7,
+      v: vCenter,
       sz,
       col,
     });
@@ -514,17 +616,19 @@ interface LegPose {
 export class Hero2D {
   public readonly tex: THREE.DataTexture;
   public readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  public readonly lantern = { x: 10, y: 120 };
+  public readonly lantern = { x: 14, y: 120 };
   public centerOffsetY = 96;
 
   private readonly sp = {
     hem: new Spring2D(),
     hemB: new Spring2D(),
+    hemM: new Spring2D(),
+    sash: new Spring2D(),
     cape: new Spring2D(),
-    tip: new Spring2D(-6, 27),
+    tip: new Spring2D(-14, 13),
     pole: new Spring2D(),
-    hN: new Spring2D(8, 40),
-    hF: new Spring2D(8, 40),
+    hN: new Spring2D(11, 24),
+    hF: new Spring2D(10, 4),
   };
 
   private readonly lan = {
@@ -545,6 +649,9 @@ export class Hero2D {
   private relax = 9;
   private restPitch = 0;
   private startPitch = 0;
+  private supPitch = 0;
+  private landPitch = 0;
+  private prevFacing: 1 | -1 = 1;
   private act: 'lantern' | 'look' | null = null;
   private actT = 0;
   private nextAct = 2.4;
@@ -560,6 +667,8 @@ export class Hero2D {
   private ssw = -1;
   private dir = 1;
   private restLeg = 1;
+  private prevToeX: [number, number] = [0, 0];
+  private toeVelX: [number, number] = [0, 0];
   private hasRendered = false;
   private idleFrameToggle = false;
 
@@ -593,6 +702,9 @@ export class Hero2D {
     this.relax = 9;
     this.restPitch = 0;
     this.startPitch = 0;
+    this.supPitch = 0;
+    this.landPitch = 0;
+    this.prevFacing = 1;
     this.act = null;
     this.actT = 0;
     this.nextAct = 2.4;
@@ -605,11 +717,38 @@ export class Hero2D {
     this.ssw = -1;
     this.dir = 1;
     this.restLeg = 1;
+    this.prevToeX = [0, 0];
+    this.toeVelX = [0, 0];
     this.lan.th = 0;
     this.lan.w = 0;
     this.lan.px = null;
     this.lan.vx = 0;
     this.lan.ax = 0;
+    for (const s of [
+      this.sp.hem,
+      this.sp.hemB,
+      this.sp.hemM,
+      this.sp.sash,
+      this.sp.cape,
+      this.sp.pole,
+    ]) {
+      s.x = 0;
+      s.y = 0;
+      s.vx = 0;
+      s.vy = 0;
+    }
+    this.sp.tip.x = -14;
+    this.sp.tip.y = 13;
+    this.sp.tip.vx = 0;
+    this.sp.tip.vy = 0;
+    this.sp.hN.x = 11;
+    this.sp.hN.y = 24;
+    this.sp.hN.vx = 0;
+    this.sp.hN.vy = 0;
+    this.sp.hF.x = 10;
+    this.sp.hF.y = 4;
+    this.sp.hF.vx = 0;
+    this.sp.hF.vy = 0;
     this.hasRendered = false;
     this.idleFrameToggle = false;
   }
@@ -623,6 +762,35 @@ export class Hero2D {
       return { x: p.x / HERO_SCALE, y: p.y / HERO_SCALE };
     };
 
+    const facing = c.facing ?? 1;
+    if (facing !== this.prevFacing) {
+      this.prevFacing = facing;
+      if (this.hx !== null && this.phx !== null) {
+        this.hx = -this.hx;
+        this.phx = -this.phx;
+        this.vx = -this.vx;
+      }
+      this.sp.cape.x = -this.sp.cape.x;
+      this.sp.cape.vx = -this.sp.cape.vx;
+      this.sp.hem.x = -this.sp.hem.x;
+      this.sp.hem.vx = -this.sp.hem.vx;
+      this.sp.hemB.x = -this.sp.hemB.x;
+      this.sp.hemB.vx = -this.sp.hemB.vx;
+      this.sp.hemM.x = -this.sp.hemM.x;
+      this.sp.hemM.vx = -this.sp.hemM.vx;
+      this.sp.sash.x = -this.sp.sash.x;
+      this.sp.sash.vx = -this.sp.sash.vx;
+      this.sp.pole.x = -this.sp.pole.x;
+      this.sp.pole.vx = -this.sp.pole.vx;
+      this.prevToeX = [-this.prevToeX[0], -this.prevToeX[1]];
+      this.toeVelX = [-this.toeVelX[0], -this.toeVelX[1]];
+      this.lan.th = -this.lan.th;
+      this.lan.w = -this.lan.w;
+      this.lan.vx = -this.lan.vx;
+      this.lan.ax = -this.lan.ax;
+      this.lan.px = null;
+    }
+
     const { idx, from, prog } = c;
     const moving = prog < 1;
 
@@ -630,14 +798,20 @@ export class Hero2D {
       this.legStair[this.sw] = this.se;
       this.done = true;
       this.relax = 0;
+      this.landPitch = this.supPitch;
+      this.restPitch = this.supPitch;
     }
 
     if (c.stepId !== this.stepId) {
       this.stepId = c.stepId;
-      if (!this.done) this.legStair[this.sw] = this.se;
+      if (!this.done) {
+        this.legStair[this.sw] = this.se;
+        this.landPitch = this.supPitch;
+        this.restPitch = this.supPitch;
+      }
       const dir = Math.sign(idx - from) || 1;
-      const ssn = dir > 0 ? from : idx;
-      const se = dir > 0 ? idx : idx + dir;
+      const ssn = from;
+      const se = idx;
       let sw = this.legStair[0] !== ssn ? 0 : 1;
       if (this.legStair[0] !== ssn && this.legStair[1] !== ssn) {
         sw = Math.abs(this.legStair[0] - ssn) > Math.abs(this.legStair[1] - ssn) ? 0 : 1;
@@ -659,7 +833,7 @@ export class Hero2D {
     } else {
       this.relax += dt;
     }
-    this.restPitch = moving ? this.restPitch : 0.65 * Math.max(0, 1 - this.relax / 0.35);
+    this.restPitch = moving ? this.restPitch : this.landPitch * Math.max(0, 1 - this.relax / 0.32);
 
     const qs = c.quals;
     const sizes = c.sizes;
@@ -717,28 +891,68 @@ export class Hero2D {
       { toe: [0, 0], pitch: 0, a: [0, 0], k: [0, 0], e: [0, 0] },
     ];
 
+    let stepLift = 0;
+    let stepS = 0;
+    let swAx0 = 0;
+    let swAx1 = 0;
+    let swAy0 = 0;
+    let swAy1 = 0;
     if (!this.done) {
       const a0 = st(this.ssw);
       const a1 = st(this.se);
       const sup = st(this.ss);
-      const s = ss(0.04, 0.86, prog);
-      const xs = this.dir > 0 ? ss(0.12, 1, s) : smoothstep01(s * 1.5);
-      const ys = this.dir > 0 ? smoothstep01(s * 1.7) : ss(0.4, 1, s);
+      const contIn = Boolean(c.contIn);
+      const contOut = Boolean(c.contOut);
+      const s =
+        contIn && contOut
+          ? prog
+          : contIn
+            ? ss(0, 0.94, prog)
+            : contOut
+              ? ss(0.04, 1, prog)
+              : ss(0.02, 0.94, prog);
+      stepS = s;
+      const xs = ss(0.04, 0.96, s);
+      const ys = this.dir > 0 ? ss(0.0, 0.92, s) : ss(0.14, 0.96, s);
+      const preLift = prog > 0.65 ? (prog - 0.65) / 0.35 : 0;
+      const preEase = preLift * preLift;
+      const supToeOff = lerp(12.5, this.dir > 0 ? 17 : 15, preEase);
+      const swStartOff = this.ssw !== this.ss ? (this.dir > 0 ? 17 : 15) : 12.5;
+      const swToeOff = lerp(swStartOff, 12.5, xs);
+      const spanSteps = Math.abs(this.se - this.ssw);
+      const clearancePeak = this.dir > 0 ? (spanSteps >= 2 ? 13.5 : 8.5) : 9.0;
+      stepLift = clearancePeak * Math.sin(Math.PI * s);
       const toe: [number, number] = [
-        lerp(a0.x, a1.x, xs) + 14,
-        lerp(a0.y, a1.y, ys) + (this.dir > 0 ? 7 : 5) * Math.sin(Math.PI * s),
+        lerp(a0.x, a1.x, xs) + swToeOff,
+        lerp(a0.y, a1.y, ys) + stepLift,
       ];
-      const pitch = this.startPitch * (1 - smoothstep01(s * 1.5)) - 0.16 * Math.sin(Math.PI * s);
+      const pitch =
+        s < 0.25
+          ? lerp(this.startPitch, 0, ss(0, 0.25, s)) +
+            Math.sin((s / 0.25) * Math.PI) * (this.dir > 0 ? 0.3 : 0.2)
+          : -Math.sin(((s - 0.25) / 0.75) * Math.PI) * (this.dir > 0 ? 0.22 : 0.18);
+      this.supPitch = (this.dir > 0 ? 0.48 : 0.36) * preEase;
       legs[this.sw].toe = toe;
       legs[this.sw].pitch = pitch;
-      legs[1 - this.sw].toe = [sup.x + 14, sup.y];
-      legs[1 - this.sw].pitch = 0.65 * ss(0.45, 0.95, prog);
+      legs[1 - this.sw].toe = [sup.x + supToeOff, sup.y];
+      legs[1 - this.sw].pitch = this.supPitch;
+      swAx0 = a0.x + swStartOff - 9.5;
+      swAx1 = a1.x + 12.5 - 9.5;
+      swAy0 = a0.y + 11;
+      swAy1 = a1.y + 11;
     } else {
+      const p0 = st(this.legStair[0]);
+      const p1 = st(this.legStair[1]);
+      const same = this.legStair[0] === this.legStair[1];
       for (let i = 0; i < 2; i++) {
-        const p = st(this.legStair[i]);
-        legs[i].toe = [p.x + 14, p.y];
+        const p = i === 0 ? p0 : p1;
+        const other = i === 0 ? p1 : p0;
+        const isBack = !same && p.x < other.x;
+        const toeOff = isBack ? (this.dir > 0 ? 17 : 15) : 12.5;
+        legs[i].toe = [p.x + toeOff, p.y];
         legs[i].pitch = i === this.restLeg ? this.restPitch : 0;
       }
+      this.supPitch = this.restPitch;
     }
 
     // Fall keyframes
@@ -778,11 +992,11 @@ export class Hero2D {
 
       const kp = {
         stumble: key(24, floorY(24) + 47, 0.85, [36, floorY(36) + 9], -0.25, [-10, floorY(-10)], 1, [64, floorY(64) + 34], [58, floorY(58) + 28]),
-        prone: key(6, floorY(6) + 11, 1.5 - al, [-58, floorY(-58) + 2], 1.8, [-52, floorY(-52) + 1], 1.7, [74, floorY(74) + 4], [66, floorY(66) + 3]),
+        prone: key(6, floorY(6) + 14, 1.5 - al, [-58, floorY(-58) + 2], 1.8, [-52, floorY(-52) + 1], 1.7, [74, floorY(74) + 4], [66, floorY(66) + 3]),
         push: key(4, floorY(4) + 27, 1.05 - al * 0.6, [-46, floorY(-46) + 2], 1.7, [-40, floorY(-40) + 1], 1.6, [46, floorY(46) + 2], [40, floorY(40) + 2]),
         kneel: key(6, floorY(6) + 34, 0.35, [26, floorY(26)], 0, [-26, floorY(-26) + 2], 1.5, [30, floorY(30) + 40], [24, floorY(24) + 36]),
         slip: key(0, floorY(0) + 50, -0.45, [42, floorY(42) + 30], -0.8, [-2, floorY(-2)], 0.3, [26, floorY(0) + 118], [-18, floorY(0) + 112]),
-        sit: key(-10, floorY(-10) + 13, -0.55, [52, floorY(52) + 17], -1.2, [46, floorY(46) + 19], -1, [-28, floorY(-28) + 3], [-34, floorY(-34) + 2]),
+        sit: key(-10, floorY(-10) + 14, -0.55, [52, floorY(52) + 17], -1.2, [46, floorY(46) + 19], -1, [-28, floorY(-28) + 3], [-34, floorY(-34) + 2]),
         tuck: key(0, floorY(0) + 28, 0.25, [18, floorY(0) + 34], -0.5, [14, floorY(0) + 31], -0.5, [36, floorY(0) + 44], [32, floorY(0) + 40]),
         back: key(2, floorY(2) + 17, -1.5 - al, [70, floorY(70) + 17], -1.35, [64, floorY(64) + 15], -1.3, [-48, floorY(-48) + 3], [-40, floorY(-40) + 4]),
       };
@@ -848,7 +1062,6 @@ export class Hero2D {
     }
 
     // Pose di tepi lubang: danger (condong menunggu) dan menggantung lalu naik.
-    // hb = bobot pose menggantung, de = bobot condong. Nilai posisi di sini perlu disetel saat playtest.
     let hb = 0;
     let de = 0;
     const hands: [number, number] = [0, 0];
@@ -886,18 +1099,26 @@ export class Hero2D {
       }
     }
 
-    for (const l of legs) {
+    for (let i = 0; i < 2; i++) {
+      const l = legs[i];
       const [ox, oy] = rot(-9.5, 11, -l.pitch);
       l.a = [l.toe[0] + ox, l.toe[1] + oy];
+      const tvx = clamp((l.toe[0] - this.prevToeX[i]) / Math.max(dt, 1e-3), -260, 260);
+      this.toeVelX[i] = this.hasRendered ? lerp(this.toeVelX[i], tvx, 0.35) : 0;
+      this.prevToeX[i] = l.toe[0];
     }
 
     const L1 = 36;
     const L2 = 36;
-    const Lr = 0.97 * (L1 + L2);
+    const Lr = 0.95 * (L1 + L2);
+    const activeWalk = !this.done && !F && !E;
+    const hxBase = activeWalk
+      ? (legs[1 - this.sw].a[0] + lerp(swAx0, swAx1, smoothstep01(stepS))) / 2 +
+        10 +
+        1.8 * Math.sin(Math.PI * prog)
+      : (legs[0].a[0] + legs[1].a[0]) / 2 + 10;
     let hxT =
-      (legs[0].a[0] + legs[1].a[0]) / 2 +
-      10 +
-      4 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) +
+      hxBase +
       7 * cr +
       Math.sin(t * 7) * 1.5 * wob * (load ? 1 : 0) +
       Math.sin(t * 3.2) * 4 * dz;
@@ -905,7 +1126,12 @@ export class Hero2D {
     for (const l of legs) {
       capY = Math.min(capY, l.a[1] + Math.sqrt(Math.max(1, Lr * Lr - Math.pow(hxT - l.a[0], 2))));
     }
-    const want = Math.max(legs[0].a[1], legs[1].a[1]) + 64;
+    const swGroundY = activeWalk ? lerp(swAy0, swAy1, smoothstep01(stepS)) : legs[0].a[1];
+    const supGroundY = activeWalk ? legs[1 - this.sw].a[1] : legs[1].a[1];
+    const avgGroundY = (swGroundY + supGroundY) / 2;
+    const maxGroundY = Math.max(swGroundY, supGroundY);
+    const pelvisBob = activeWalk ? 1.8 * Math.sin(Math.PI * prog * 2 - Math.PI / 2) : 0;
+    const want = Math.max(maxGroundY + 32, avgGroundY + 46) + pelvisBob;
     let hyT =
       Math.min(want, capY) -
       8 * hit -
@@ -930,7 +1156,7 @@ export class Hero2D {
       this.phy = hyT;
     }
 
-    const dampK = 1 - Math.exp(-dt * 38);
+    const dampK = 1 - Math.exp(-dt * 28);
     this.hx += (hxT - this.hx) * dampK;
     this.hy += (hyT - this.hy) * dampK;
     this.vx = lerp(this.vx, (this.hx - this.phx) / Math.max(dt, 1e-3), 0.3);
@@ -940,13 +1166,13 @@ export class Hero2D {
     const hip: [number, number] = [Math.round(this.hx), Math.round(this.hy)];
     this.centerOffsetY = (hip[1] + 24) * HERO_SCALE;
 
-    // Torso & head
-    const headUp = (this.act === 'look' ? 0.55 * env : 0) + (this.act === 'lantern' ? 0.5 * env : 0);
+    // Torso & head: semua transformasi kepala mengikuti kemiringan badan (pa = -lean - tr)
+    const headUp = (this.act === 'look' ? 0.48 * env : 0) + (this.act === 'lantern' ? 0.44 * env : 0);
     let lean =
-      (this.dir > 0 ? 0.17 : 0.06) +
-      0.1 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) -
+      (this.dir > 0 ? 0.17 : 0.05) +
+      (this.dir > 0 ? 0.05 : 0.03) * Math.sin(Math.PI * prog) * (moving ? 1 : 0) -
       0.4 * hit -
-      (this.act === 'look' ? 0.12 * env : 0) +
+      (this.act === 'look' ? 0.1 * env : 0) +
       Math.sin(t * 1.1) * 0.01 +
       0.008 * wt -
       tr * 0.6 +
@@ -974,44 +1200,45 @@ export class Hero2D {
       l.e = r.e;
     }
 
-    const ax = Math.sin(lean);
-    const ay = Math.cos(lean);
-    const fx = Math.cos(lean);
-    const fy = -Math.sin(lean);
-    const T = (u: number, v: number): [number, number] => [hip[0] + ax * v + fx * u, hip[1] + ay * v + fy * u];
-    const breath = Math.round(Math.sin(t * 2.1) * 0.9);
-    const sh = T(0, 42);
-    sh[1] += breath;
-    const neck = T(2, 44);
-    neck[1] += breath;
-    const headRot = rot(3, 13, headUp * 0.6);
-    const hc: [number, number] = [
-      Math.round(neck[0] + headRot[0] - tr * 6 + Math.sin(t * 3.2 + 1) * 3 * dz),
-      Math.round(neck[1] + headRot[1]),
-    ];
+    const pa = -lean - tr;
     const TP = (u: number, v: number): [number, number] => {
-      const [x, y] = T(u, v);
-      const [rx, ry] = rot(x - hip[0], y - hip[1], -tr);
+      const [rx, ry] = rot(u, v, pa);
       return [hip[0] + rx, hip[1] + ry];
     };
-    const pa = -lean - tr;
-    const phi = headUp * 0.6;
+    const breath = Math.round(Math.sin(t * 2.1) * 0.9);
+    const sh = TP(0, 42 + breath);
+    const neck = TP(2, 44 + breath);
+    const headStab = lean * 0.34 * (1 - fw) * (1 - hb);
+    const phi = pa + headStab + headUp * 0.6;
+    const headOff = rot(3, 13, phi);
+    const dizzyOff = rot(Math.sin(t * 3.2 + 1) * 3 * dz, 0, pa);
+    const hc: [number, number] = [
+      Math.round(neck[0] + headOff[0] + dizzyOff[0]),
+      Math.round(neck[1] + headOff[1] + dizzyOff[1]),
+    ];
     const HP = (u: number, v: number): [number, number] => {
       const [x, y] = rot(u, v, phi);
       return [hc[0] + x, hc[1] + y];
     };
 
-    // Lantern pole & pendulum
+    // Lantern pole & pendulum (melengkung tinggi dari rangka ransel ke depan atas tudung)
     this.sp.pole.step(clamp(-this.vx * 0.035, -9, 9), clamp(-this.vy * 0.02, -6, 6), 130, 9, dt);
-    const poleE = TP(10, 104);
-    poleE[0] += this.sp.pole.x;
-    poleE[1] += this.sp.pole.y;
-    const p0 = TP(-23, 22);
-    const p1 = TP(-40, 62);
-    const p2Base = TP(-30, 106);
+    const poleHookBase = TP(13, 102);
+    const poleE: [number, number] = [
+      poleHookBase[0] + this.sp.pole.x,
+      poleHookBase[1] + this.sp.pole.y,
+    ];
+    const poleTipBase = TP(18, 104);
+    const poleTip: [number, number] = [
+      poleTipBase[0] + this.sp.pole.x,
+      poleTipBase[1] + this.sp.pole.y,
+    ];
+    const p0 = TP(-18, 15);
+    const p1 = TP(-25, 58);
+    const p2Base = TP(-18, 105);
     const p2: [number, number] = [p2Base[0] + this.sp.pole.x * 0.5, p2Base[1] + this.sp.pole.y * 0.5];
-    const pv: [number, number] = [poleE[0] + 3, poleE[1] - 2];
-    const lLen = 15;
+    const pv: [number, number] = [poleE[0], poleE[1] - 2];
+    const lLen = 11.5;
     const ln = this.lan;
     const pva: [number, number] = [pv[0] + c.rootX / HERO_SCALE, pv[1] - c.rootY / HERO_SCALE];
     if (ln.px) {
@@ -1038,36 +1265,29 @@ export class Hero2D {
     this.lantern.x = lc[0] * HERO_SCALE;
     this.lantern.y = lc[1] * HERO_SCALE;
 
-    // Arms
-    const sn: [number, number] = [sh[0] + 2, sh[1] - 3];
-    const sf: [number, number] = [sh[0] - 3, sh[1] - 2];
+    // Arms: pose utama memegang tali selempang depan (tN) & lengan jauh berayun natural (tF)
+    const sn = TP(2, 39 + breath);
+    const sf = TP(-3, 40 + breath);
     const ph = moving ? Math.sin(Math.PI * prog) : 0;
     const sg = this.sw === 0 ? 1 : -1;
-    let tN: [number, number] = [
-      sn[0] + 7 + 12 * ph * sg * this.dir,
-      sn[1] - 37 + 5 * Math.abs(ph),
-    ];
-    let tF: [number, number] = [
-      sf[0] + 7 - 12 * ph * sg * this.dir,
-      sf[1] - 37 + 5 * Math.abs(ph),
-    ];
-    if (!moving) {
-      tN = [sn[0] + 9, sn[1] - 31];
-      tF = [sf[0] + 10, sf[1] - 33];
-    }
+    const swing = ph * sg;
+
+    const strapAnchor = TP(6.5 - 0.5 * swing, 25.5 + breath * 0.4 + 0.8 * Math.abs(ph));
+    let tN: [number, number] = strapAnchor;
+    let tF: [number, number] = moving
+      ? TP(9 + 7.5 * swing, 6 + 2.5 * Math.abs(swing) + breath * 0.4)
+      : TP(9.5, 6.5 + breath * 0.4);
+
     if (this.act === 'lantern') {
-      tN = [lerp(tN[0], lc[0] - 10, env), lerp(tN[1], lc[1] - 12, env)];
+      tN = [lerp(tN[0], lc[0] - 8, env), lerp(tN[1], lc[1] - 11, env)];
     }
-    if (load > 0) {
-      const w = Math.abs(tr) / 0.45;
-      tN = [
-        sn[0] + 7 + 5 * w * Math.sign(tr),
-        sn[1] - 24 + 16 * w + Math.sin(t * 17) * 1.5 * w,
-      ];
-      tF = [
-        sf[0] + 9 + 5 * w * Math.sign(tr),
-        sf[1] - 26 + 18 * w - Math.sin(t * 17) * 1.5 * w,
-      ];
+    if (load > 0 && (wob > 0.25 || load > 6)) {
+      const w = clamp(Math.abs(tr) / 0.45, 0, 1);
+      const balMix = wob > 0.25 ? 1 : smoothstep01((load - 6) / 4);
+      const balN = TP(6 + 6 * w * Math.sign(tr), 19 + 15 * w + Math.sin(t * 17) * 1.5 * w);
+      const balF = TP(8 + 6 * w * Math.sign(tr), 17 + 16 * w - Math.sin(t * 17) * 1.5 * w);
+      tN = [lerp(tN[0], balN[0], balMix), lerp(tN[1], balN[1], balMix)];
+      tF = [lerp(tF[0], balF[0], balMix), lerp(tF[1], balF[1], balMix)];
     }
     if (load > 0 && wob > 0.3) {
       const f = Math.sin(t * 13) * 3 * wob;
@@ -1095,8 +1315,10 @@ export class Hero2D {
       tF = [lerp(tF[0], hands[0] - 3, hb), lerp(tF[1], hands[1], hb)];
     }
     if (de > 0) {
-      tN = [lerp(tN[0], sn[0] + 22, de), lerp(tN[1], sn[1] - 14, de)];
-      tF = [lerp(tF[0], sf[0] + 18, de), lerp(tF[1], sf[1] - 18, de)];
+      const edgeN = TP(22, 26);
+      const edgeF = TP(18, 22);
+      tN = [lerp(tN[0], edgeN[0], de), lerp(tN[1], edgeN[1], de)];
+      tF = [lerp(tF[0], edgeF[0], de), lerp(tF[1], edgeF[1], de)];
     }
     tN[0] -= 8 * hit;
     tN[1] += 24 * hit;
@@ -1108,7 +1330,7 @@ export class Hero2D {
     if (pk && pk.crate) {
       const p = pk.p;
       const g: [number, number] = [(pk.cx ?? 0) / HERO_SCALE + 4, (pk.cy ?? 0) / HERO_SCALE + 9];
-      const chest: [number, number] = [hip[0] + 19, hip[1] + 31];
+      const chest: [number, number] = TP(18, 31);
       const over = TP(-10, 76);
       const slotSpec = layoutCrates([...sizes, pk.sz || 1])[load];
       const slot = TP(slotSpec.u, slotSpec.v);
@@ -1123,40 +1345,77 @@ export class Hero2D {
       } else if (p < 0.88) {
         const q = smoothstep01((p - 0.65) / 0.23);
         cpos = [lerp(chest[0], over[0], q), lerp(chest[1], over[1], q) + 10 * Math.sin(Math.PI * q)];
-        cang = lerp(-0.1, pa, q);
+        cang = lerp(-0.1, pa + 0.14, q);
       } else {
         const q = smoothstep01((p - 0.88) / 0.12);
         cpos = [lerp(over[0], slot[0], q), lerp(over[1], slot[1], q)];
-        cang = pa;
+        cang = pa + 0.14;
       }
       const wgt = p < 0.2 ? smoothstep01(p / 0.2) : p < 0.8 ? 1 : 1 - smoothstep01((p - 0.8) / 0.18);
       tN = [lerp(tN[0], cpos[0] + 5, wgt), lerp(tN[1], cpos[1] + 3, wgt)];
       tF = [lerp(tF[0], cpos[0] - 5, wgt), lerp(tF[1], cpos[1] - 1, wgt)];
     } else if (pk) {
       const wgt = Math.sin(Math.PI * clamp(pk.p, 0, 1));
-      tN = [lerp(tN[0], hip[0] + 30, wgt), lerp(tN[1], hip[1] - 4, wgt)];
-      tF = [lerp(tF[0], hip[0] + 24, wgt), lerp(tF[1], hip[1] - 8, wgt)];
+      const putN = TP(29, -4);
+      const putF = TP(23, -8);
+      tN = [lerp(tN[0], putN[0], wgt), lerp(tN[1], putN[1], wgt)];
+      tF = [lerp(tF[0], putF[0], wgt), lerp(tF[1], putF[1], wgt)];
     }
 
-    this.sp.hN.step(tN[0], tN[1], 240, 28, dt);
-    this.sp.hF.step(tF[0], tF[1], 240, 28, dt);
-    const hN = reach(sn[0], sn[1], this.sp.hN.x, this.sp.hN.y, 50);
-    const hF = reach(sf[0], sf[1], this.sp.hF.x, this.sp.hF.y, 50);
+    const grippingStrap =
+      !F &&
+      !E &&
+      !pk &&
+      !(load > 0 && (wob > 0.25 || load > 6)) &&
+      this.act !== 'lantern' &&
+      hit <= 0.05;
+    this.sp.hN.step(
+      tN[0] - hip[0],
+      tN[1] - hip[1],
+      grippingStrap ? 720 : 360,
+      grippingStrap ? 54 : 38,
+      dt,
+    );
+    this.sp.hF.step(tF[0] - hip[0], tF[1] - hip[1], 360, 38, dt);
+    const hN = reach(sn[0], sn[1], hip[0] + this.sp.hN.x, hip[1] + this.sp.hN.y, 46);
+    const hF = reach(sf[0], sf[1], hip[0] + this.sp.hF.x, hip[1] + this.sp.hF.y, 46);
 
-    // Cloak & hood springs
-    const kn = legs[0].k[0] > legs[1].k[0] ? legs[0].k : legs[1].k;
+    // Cloak, parted robe skirt, belt sash & hood springs (berinteraksi dengan lutut/kaki)
+    const frontK = legs[0].k[0] > legs[1].k[0] ? legs[0].k : legs[1].k;
+    const backK = legs[0].k[0] < legs[1].k[0] ? legs[0].k : legs[1].k;
+    const nearK = legs[0].k;
+    const legSpread = Math.max(0, frontK[0] - backK[0]);
+    const frontLift = Math.max(0, frontK[1] - (hip[1] - 30));
+    const nearLift = Math.max(0, nearK[1] - (hip[1] - 29));
+    const nearReach = Math.max(0, nearK[0] - (hip[0] + 15));
+    const clothLive = (1 - fw) * (1 - hb * 0.4);
     this.sp.hem.step(
-      Math.max(0, kn[0] - (hip[0] + 12)) * 0.5 * (1 - fw),
-      Math.max(0, kn[1] - (hip[1] - 28)) * 0.3 * (1 - fw),
-      220,
+      Math.max(0, frontK[0] - (hip[0] + 10)) * 0.65 * clothLive - clamp(this.vx * 0.018, -3, 3),
+      frontLift * 0.48 * clothLive,
+      230,
       18,
       dt,
     );
     this.sp.hemB.step(
-      -Math.max(0, kn[0] - (hip[0] + 12)) * 0.25 * (1 - fw) - this.vx * 0.02,
-      Math.sin(t * 1.7) * 0.8,
-      160,
+      (-Math.max(0, hip[0] - 8 - backK[0]) * 0.45 - legSpread * 0.14) * clothLive -
+        clamp(this.vx * 0.025, -4, 4),
+      Math.max(0, backK[1] - (hip[1] - 32)) * 0.25 * clothLive + Math.sin(t * 1.7) * 0.7,
+      170,
       14,
+      dt,
+    );
+    this.sp.hemM.step(
+      (legSpread * 0.28 + Math.max(0, frontK[0] - (hip[0] + 10)) * 0.22) * clothLive,
+      (frontLift * 0.55 + Math.min(10, legSpread * 0.22)) * clothLive,
+      210,
+      17,
+      dt,
+    );
+    this.sp.sash.step(
+      (nearReach * 0.36 + nearLift * 0.28) * clothLive - clamp(this.vx * 0.04, -5, 5),
+      nearLift * 0.35 * clothLive + Math.sin(t * 1.9) * 0.6,
+      190,
+      13,
       dt,
     );
     this.sp.cape.step(
@@ -1167,8 +1426,8 @@ export class Hero2D {
       dt,
     );
     this.sp.tip.step(
-      -6 - 4 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) - headUp * 8,
-      27 - (moving ? 2 : 0) - headUp * 6,
+      -15 - 3.5 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) - headUp * 5,
+      13 - (moving ? 1.5 : 0) - headUp * 4,
       150,
       11,
       dt,
@@ -1222,41 +1481,42 @@ export class Hero2D {
       lerp(hip[1] + v, hip[1] - v * td[1] + u * tp_[1], fw) + oy,
     ];
 
-    // Back cape
+    // 1. Back tattered cape
     poly(
       [
-        T(-10, 42),
-        T(-17, 27),
-        T(-18, 8),
-        hm(-26, -45, cp.x, cp.y),
-        hm(-22, -41, cp.x * 0.95, cp.y),
-        hm(-18, -51, cp.x * 0.9, cp.y),
-        hm(-12, -44, cp.x * 0.7, cp.y * 0.7),
-        hm(-8, -42, cp.x * 0.5, cp.y * 0.6),
-        hm(-1, -33),
-        T(-1, 14),
-        T(-2, 40),
+        TP(-10, 42),
+        TP(-18, 26),
+        TP(-20, 4),
+        hm(-28, -44, cp.x, cp.y),
+        hm(-23, -38, cp.x * 0.9, cp.y * 0.9),
+        hm(-19, -50, cp.x * 0.85, cp.y),
+        hm(-14, -40, cp.x * 0.7, cp.y * 0.8),
+        hm(-10, -47, cp.x * 0.6, cp.y * 0.7),
+        hm(-5, -36, cp.x * 0.4, cp.y * 0.5),
+        hm(0, -34),
+        TP(0, 14),
+        TP(-2, 40),
       ],
       0.38,
     );
-    line(...T(-9, 32), ...hm(-21, -44, cp.x, cp.y), 0.05);
-    line(...T(-8, 18), ...hm(-12, -46, cp.x * 0.7, cp.y * 0.8), 0.05);
+    line(...TP(-9, 32), ...hm(-21, -46, cp.x * 0.85, cp.y), 0.05);
+    line(...TP(-7, 18), ...hm(-11, -44, cp.x * 0.6, cp.y * 0.7), 0.05);
 
-    // Legs (far first)
-    for (const i of [1, 0]) {
-      const l = legs[i];
-      const far = i === 1;
-      drawLeg(
-        far ? [hip[0] - 2, hip[1] + 1] : hip,
-        [Math.round(l.k[0]), Math.round(l.k[1])],
-        [Math.round(l.e[0]), Math.round(l.e[1])],
-        [Math.round(l.toe[0]), Math.round(l.toe[1])],
-        l.pitch,
-        far,
-      );
+    // 2. Wooden backpack frame (behind crates & robe)
+    {
+      cap(...TP(-12, 8), ...TP(-23, 62), 2.2, 2.0, 0.52, { grp: 'packframe' });
+      cap(...TP(-17, 6), ...TP(-29, 59), 2.0, 1.8, 0.42, { grp: 'packframe' });
+      cap(...TP(-9, 54), ...TP(-31, 49), 1.9, 1.8, 0.62, { grp: 'packframe' });
+      cap(...TP(-9, 32), ...TP(-27, 28), 1.8, 1.7, 0.56, { grp: 'packframe' });
+      cap(...TP(-9, 12), ...TP(-25, 9), 1.9, 1.8, 0.52, { grp: 'packframe' });
+      // Tail dangling timbers & rope ties
+      line(...TP(-23, 6), ...TP(-24, -4), 0.72, 1.3);
+      line(...TP(-26, 9), ...TP(-29, -2), 0.56, 1.1);
+      circ(...TP(-26, 50), 2.1, 0.88, { flat: 1 });
+      circ(...TP(-26, 50), 0.8, 0.05, { flat: 1, noid: 1 });
     }
 
-    // Carried crates
+    // 3. Carried crates on wooden pack frame
     {
       const n = load;
       const layout = layoutCrates(sizes);
@@ -1269,121 +1529,195 @@ export class Hero2D {
           drawCrateSprite(
             q[0],
             q[1],
-            pa + (((i * 37) % 7) - 3) * 0.012,
+            pa + 0.14 + (((i * 37) % 7) - 3) * 0.012,
             o.sz,
-            Math.max(0.4, 0.95 - col * 0.14 - 0.3 * (1 - (qs[i] ?? 1))),
+            Math.max(0.4, 0.84 - col * 0.14 - 0.26 * (1 - (qs[i] ?? 1))),
             qs[i] ?? 1,
           );
         }
       }
       if (n > 0) {
         const top = Math.min(
-          100,
+          98,
           layout.reduce((m, o) => Math.max(m, o.v + 9 * o.sz), 0),
         );
-        line(...TP(-6, 44), ...TP(-37, top), 0.95, 1.6);
-        line(...TP(-5, 24), ...TP(-37, 22), 0.95, 1.6);
+        // Crossed rope lashings across stacked crates
+        line(...TP(-9, 44), ...TP(-34, top), 0.95, 1.5);
+        line(...TP(-9, 25), ...TP(-35, Math.min(top, 54)), 0.95, 1.5);
+        line(...TP(-12, Math.min(top, 64)), ...TP(-33, 14), 0.95, 1.3);
+        line(...TP(-8, 18), ...TP(-34, 15), 0.95, 1.5);
       }
     }
 
-    // Backpack, bedroll & mug
-    {
-      const pkPos = TP(-17, 28);
-      poly(roundedRect(...TP(-27, 20), 9, 15, 3.5, pa), 0.55);
-      poly(roundedRect(pkPos[0], pkPos[1], 27, 37, 8, pa), 0.38);
-      line(...TP(-9, 12), ...TP(-9, 42), 0.95, 2.2);
-      line(...TP(-25, 12), ...TP(-25, 42), 0.95, 2.2);
-      poly(roundedRect(...TP(-17, 43), 29, 11, 4, pa), 0.74);
-      line(...TP(-30, 39), ...TP(-4, 39), 0.05, 1.2);
-      for (const u of [-9, -25]) {
-        const q = TP(u, 36);
-        poly(roundedRect(q[0], q[1], 4.5, 4.5, 0.8, pa), 0.95);
-        circ(q[0], q[1], 0.9, 0.05, { flat: 1, noid: 1 });
-      }
-      poly(roundedRect(...TP(-17, 17), 17, 12, 3, pa), 0.74);
-      line(...TP(-23, 19), ...TP(-11, 19), 0.05);
-      circ(...TP(-17, 20.5), 1.3, 0.05, { flat: 1, noid: 1 });
-
-      const rc = TP(-16, 53);
-      circ(rc[0], rc[1], 9.5, 0.95, { flat: 1 });
-      let px = rc[0];
-      let py = rc[1];
-      for (let a = 0; a < 13; a += 0.35) {
-        const r = 1 + a * 0.55;
-        const nx = rc[0] + Math.cos(a + lean) * r;
-        const ny = rc[1] + Math.sin(a + lean) * r;
-        line(px, py, nx, ny, 0.05);
-        px = nx;
-        py = ny;
-      }
-      for (const s of [-1, 1]) {
-        line(...TP(-16 + s * 6, 44), ...TP(-16 + s * 6, 62), 0.05, 1.6);
-      }
-      const cu = TP(-29, 6);
-      cap(cu[0], cu[1], cu[0], cu[1] - 6, 3.6, 3.2, 0.74);
-      line(cu[0] - 3, cu[1] + 1, cu[0] + 3, cu[1] + 1, 0.05);
-    }
-
-    // Lantern pole
+    // 4. Tall curved wooden lantern pole (arches over hood)
     {
       let prev = p0;
-      for (let i = 1; i <= 14; i++) {
-        const q = bezier(p0, p1, p2, poleE, i / 14);
-        cap(prev[0], prev[1], q[0], q[1], 2, 2, 0.95, { grp: 'pole', flat: 1 });
+      for (let i = 1; i <= 15; i++) {
+        const q = bezier(p0, p1, p2, poleTip, i / 15);
+        const r = lerp(2.2, 1.35, i / 15);
+        cap(prev[0], prev[1], q[0], q[1], r, r * 0.95, 0.72, { grp: 'pole' });
         prev = q;
       }
-      for (let i = 0; i < 3; i++) {
-        const q = bezier(p0, p1, p2, poleE, 0.08 + i * 0.04);
-        circ(q[0], q[1], 2.6, 0.05, { flat: 1, noid: 1 });
+      // Lashing cord wraps at backpack frame & hook ring
+      for (const f of [0.1, 0.14, 0.34, 0.37, 0.91]) {
+        const q = bezier(p0, p1, p2, poleTip, f);
+        circ(q[0], q[1], 2.2, 0.92, { flat: 1, noid: 1 });
+        circ(q[0], q[1], 1.1, 0.06, { flat: 1, noid: 1 });
       }
-      for (const f of [0.45, 0.7]) {
-        const q = bezier(p0, p1, p2, poleE, f);
-        circ(q[0], q[1], 1, 0.05, { flat: 1, noid: 1 });
-      }
-      circ(poleE[0], poleE[1], 2.8, 0.95, { flat: 1 });
-      line(poleE[0] - 2, poleE[1] - 2, pv[0], pv[1], 0.05, 1.2);
+      circ(poleE[0], poleE[1], 2.4, 0.95, { flat: 1 });
+      circ(poleE[0], poleE[1], 0.9, 0.05, { flat: 1, noid: 1 });
+      line(poleE[0], poleE[1] - 1, pv[0], pv[1], 0.05, 1.2);
     }
 
-    // Front cloak & belt
-    const hemB = hm(-19, -31, this.sp.hemB.x, this.sp.hemB.y);
-    const hemF = hm(16, -32, this.sp.hem.x, this.sp.hem.y);
-    const hemP: [number, number][] = [0.16, 0.3, 0.44, 0.58, 0.72, 0.86].map((f, i) => [
-      lerp(hemB[0], hemF[0], f),
-      lerp(hemB[1], hemF[1], f) - 4 * Math.sin(Math.PI * f) + (i % 2 ? 3.5 : 0),
+    // Geometri belahan jubah bawah agar interaksi celana & lutut terlihat alami
+    const hemB = hm(-21, -36, this.sp.hemB.x, this.sp.hemB.y);
+    const hemF = hm(17, -33, this.sp.hem.x, this.sp.hem.y);
+    const slitGap = clamp(3 + this.sp.hemM.x * 0.65, 2.5, 13) * (1 - fw * 0.75);
+    const slitLift = clamp(this.sp.hemM.y, 0, 18) * (1 - fw * 0.75);
+    const slitApex = hm(3 + this.sp.hemM.x * 0.12, -14 + slitLift * 0.9);
+    const slitL = hm(
+      -1 - slitGap * 0.4,
+      -35 + slitLift * 0.3,
+      this.sp.hemB.x * 0.4,
+      this.sp.hemB.y * 0.6,
+    );
+    const slitR = hm(
+      7 + slitGap * 0.45,
+      -34 + slitLift * 0.45,
+      this.sp.hem.x * 0.75,
+      this.sp.hem.y * 0.8,
+    );
+    const dentB = [0, -6, -2, -7, -1];
+    const hemBackP: [number, number][] = [0.22, 0.48, 0.74].map((f, i) => [
+      lerp(hemB[0], slitL[0], f),
+      lerp(hemB[1], slitL[1], f) + dentB[i + 1] * (1 - fw * 0.7) - 2 * Math.sin(Math.PI * f),
     ]);
-    poly(
-      [
-        T(-12, 41),
-        T(-14, 26),
-        T(-11, 9),
-        hemB,
-        ...hemP,
-        hemF,
-        T(12, 9),
-        T(13, 26),
-        T(9, 41),
-        T(2, 44),
-      ],
-      0.95,
-      { grp: 'robe' },
-    );
-    poly(
-      [T(-12, 41), T(-14, 26), T(-11, 9), hemB, hemP[0], hemP[1], T(-5, 12), T(-7, 26), T(-6, 40)],
-      0.72,
-      { grp: 'robe' },
-    );
-    line(...T(-4, 9), ...hemP[1], 0.05);
-    line(...T(3, 9), ...hemP[3], 0.05);
-    line(...T(8, 10), ...hemP[5], 0.05);
-    line(...T(6, 38), ...T(8, 24), 0.05);
-    line(...T(1, 42), ...T(3, 13), 0.05);
-    poly([T(-12, 10), T(13, 10), T(13, 5), T(-12, 5)], 0.05);
-    poly(roundedRect(...T(8, 7.5), 6, 6.5, 1, -lean), 0.95);
-    poly(roundedRect(...T(8, 7.5), 3, 3.5, 0.5, -lean), 0.05, { noid: 1 });
-    poly(roundedRect(...T(-3, 0), 8, 9, 2, -lean), 0.55);
-    line(...T(-7, 2.5), ...T(1, 2.5), 0.05);
-    circ(...T(-3, 2.5), 1, 0.95, { flat: 1, noid: 1 });
-    line(...T(3, 40), ...T(-12, 14), 0.05, 2);
+    const dentF = [0, -5, -2, -5, 0];
+    const hemFrontP: [number, number][] = [0.25, 0.52, 0.78].map((f, i) => [
+      lerp(slitR[0], hemF[0], f),
+      lerp(slitR[1], hemF[1], f) + dentF[i + 1] * (1 - fw * 0.7) - 1.5 * Math.sin(Math.PI * f),
+    ]);
+
+    // Lapisan dalam jubah gelap di belakang kedua kaki
+    poly([TP(-12, 9), hemB, slitL, slitApex, slitR, hemF, TP(13, 8)], 0.22, { grp: 'robeBack' });
+
+    // 5a. Kaki jauh (celana + puttees + boot)
+    {
+      const l = legs[1];
+      drawLeg(
+        [hip[0] - 2, hip[1] + 1],
+        [Math.round(l.k[0]), Math.round(l.k[1])],
+        [Math.round(l.e[0]), Math.round(l.e[1])],
+        [Math.round(l.toe[0]), Math.round(l.toe[1])],
+        l.pitch,
+        true,
+        this.toeVelX[1],
+      );
+    }
+
+    // 5b. Sayap depan belahan jubah (di antara kaki jauh dan kaki dekat agar lutut dekat tampak melangkah keluar)
+    {
+      poly([TP(6, 9), slitApex, slitR, ...hemFrontP, hemF, TP(13, 8)], 0.64, { grp: 'robeFront' });
+      poly(
+        [TP(7, 12), slitApex, slitR, hemFrontP[1], hemF, TP(13, 8), TP(12, 14)],
+        0.72,
+        { grp: 'robeFront' },
+      );
+      line(...slitApex, ...slitR, 0.05, 1.3);
+      line(...TP(8, 9), ...hemFrontP[1], 0.05, 1.2);
+    }
+
+    // 5c. Kaki dekat (celana longgar, lipatan lutut, manset, balutan betis & tali kulit menjuntai)
+    {
+      const l = legs[0];
+      drawLeg(
+        hip,
+        [Math.round(l.k[0]), Math.round(l.k[1])],
+        [Math.round(l.e[0]), Math.round(l.e[1])],
+        [Math.round(l.toe[0]), Math.round(l.toe[1])],
+        l.pitch,
+        false,
+        this.toeVelX[0],
+      );
+    }
+
+    // 6. Upper robe, parted back skirt, chest wrap, belt pouch, sash & shoulder straps
+    {
+      // Badan atas + sayap belakang belahan jubah
+      poly(
+        [
+          TP(-13, 41),
+          TP(-15, 25),
+          TP(-12, 9),
+          hemB,
+          ...hemBackP,
+          slitL,
+          slitApex,
+          TP(5, 9),
+          TP(13, 8),
+          TP(13, 25),
+          TP(9, 41),
+          TP(2, 44),
+        ],
+        0.58,
+        { grp: 'robe' },
+      );
+
+      // Darker left/back robe shade fold
+      poly(
+        [TP(-13, 41), TP(-15, 25), TP(-12, 9), hemB, hemBackP[0], hemBackP[1], TP(-3, 12), TP(-5, 27), TP(-5, 40)],
+        0.4,
+        { grp: 'robe' },
+      );
+      // Highlight upper chest fold
+      poly(
+        [TP(3, 39), TP(7, 25), TP(9, 10), TP(13, 8), TP(13, 25), TP(9, 41)],
+        0.72,
+        { grp: 'robe' },
+      );
+
+      // Deep vertical tattered robe creases following back skirt panel
+      line(...TP(-8, 8), ...hemBackP[0], 0.05, 1.3);
+      line(...TP(-4, 9), ...hemBackP[2], 0.05, 1.2);
+      line(...TP(1, 9), ...slitApex, 0.05, 1.4);
+      line(...slitApex, ...slitL, 0.05, 1.3);
+
+      // Diagonal upper chest fold
+      line(...TP(5, 40), ...TP(-9, 13), 0.05, 1.6);
+      line(...TP(1, 38), ...TP(-11, 20), 0.74, 1.1);
+
+      // Leather waist belt, buckle, hip pouch & dynamic hanging sash tails near thigh
+      poly([TP(-13, 12), TP(13, 11), TP(13, 6.5), TP(-13, 7)], 0.05);
+      line(...TP(-12, 9.5), ...TP(12, 9), 0.56, 1.1);
+      const bk = TP(7, 9);
+      poly(roundedRect(bk[0], bk[1], 5.5, 6, 0.9, pa), 0.92);
+      poly(roundedRect(bk[0], bk[1], 2.5, 3, 0.4, pa), 0.05, { noid: 1 });
+
+      // Kantong kulit di pinggang (bergeser ringan mengikuti gerakan paha/sash)
+      const pouchB = TP(-5, 6.5);
+      const pouchC: [number, number] = [
+        pouchB[0] + this.sp.sash.x * 0.25,
+        pouchB[1] + this.sp.sash.y * 0.2,
+      ];
+      poly(roundedRect(pouchC[0], pouchC[1], 6.4, 7.2, 1.3, pa + this.sp.sash.x * 0.02), 0.36);
+      line(pouchC[0] - 2.6, pouchC[1] + 0.8, pouchC[0] + 2.6, pouchC[1] + 0.8, 0.05, 1.2);
+      circ(pouchC[0] + 0.4, pouchC[1] - 0.6, 0.9, 0.9, { flat: 1, noid: 1 });
+
+      // Dua ujung selempang sabuk yang terdorong lutut dekat & inersia langkah
+      const sashTipA = hm(1 + this.sp.sash.x, -16 + this.sp.sash.y);
+      const sashTipB = hm(-2 + this.sp.sash.x * 0.85, -13 + this.sp.sash.y * 0.85);
+      poly([TP(0, 7), TP(4, 7), sashTipA, sashTipB], 0.42);
+      line(...TP(2, 7), ...sashTipA, 0.05, 1.2);
+      line(...TP(3.5, 7), ...(hm(2.5 + this.sp.sash.x * 0.9, -15 + this.sp.sash.y * 0.9)), 0.72, 1.0);
+
+      // Prominent backpack shoulder straps (near strap gripped by hand + far edge strap)
+      cap(...TP(-4, 41), ...TP(8.5, 27), 2.5, 2.4, 0.84, { grp: 'strapN' });
+      cap(...TP(8.5, 27), ...TP(3.5, 11.5), 2.4, 2.0, 0.84, { grp: 'strapN' });
+      line(...TP(-2.5, 40), ...TP(9.5, 27), 0.05, 1.1);
+      line(...TP(9.5, 27), ...TP(4.5, 12), 0.05, 1.1);
+      // Far shoulder strap peek
+      cap(...TP(7.5, 40), ...TP(12, 27), 2.0, 1.8, 0.74, { grp: 'strapF' });
+    }
 
     if (cpos && pk) {
       drawCrateSprite(
@@ -1391,153 +1725,236 @@ export class Hero2D {
         cpos[1],
         cang,
         pk.sz || 1,
-        0.95 - 0.3 * (1 - (pk.q ?? 1)),
+        0.92 - 0.3 * (1 - (pk.q ?? 1)),
         pk.q ?? 1,
       );
     }
 
-    // Arms (far then near)
-    const arms: [[number, number], [number, number], number, number, string][] = [
-      [sf, hF, 0.52, 0.74, 'armF'],
-      [sn, hN, 0.74, 0.95, 'armN'],
+    // 7. Arms with wide flaring tattered sleeves (far then near)
+    const armElbowDir: [number, number] = [-Math.cos(pa), -Math.sin(pa)];
+    const arms: [[number, number], [number, number], number, number, string, boolean][] = [
+      [sf, hF, 0.44, 0.66, 'armF', false],
+      [sn, hN, 0.6, 0.88, 'armN', true],
     ];
-    for (const [s0, h0, b, hb, g] of arms) {
-      const r = solveIK(s0[0], s0[1], h0[0], h0[1], 27, 26, 'down');
-      cap(s0[0], s0[1], r.k[0], r.k[1], 7, 6, b, { grp: g });
-      cap(r.k[0], r.k[1], h0[0], h0[1], 6.5, 5, b, { grp: g });
+    for (const [s0, h0, sleeveTone, handTone, g, isNear] of arms) {
+      const r = solveIK(s0[0], s0[1], h0[0], h0[1], 24, 23, armElbowDir);
       const ux = h0[0] - r.k[0];
       const uy = h0[1] - r.k[1];
       const ud = Math.hypot(ux, uy) || 1;
-      const mx = h0[0] - (ux / ud) * 5;
-      const my = h0[1] - (uy / ud) * 5;
-      const nx = -uy / ud;
-      const ny = ux / ud;
-      line(mx - nx * 5.5, my - ny * 5.5, mx + nx * 5.5, my + ny * 5.5, 0.05, 1.4);
-      line(r.k[0] - 3, r.k[1] + 4, r.k[0] + 3, r.k[1] - 4, 0.05);
-      circ(h0[0], h0[1], 4, hb, { flat: 1 });
+      const fx = ux / ud;
+      const fy = uy / ud;
+      const nx = -fy;
+      const ny = fx;
+
+      // Upper sleeve
+      cap(s0[0], s0[1], r.k[0], r.k[1], 7.4, 6.8, sleeveTone, { grp: g });
+
+      // Flaring tattered bell sleeve from elbow to jagged cuff
+      const cuffBase: [number, number] = [h0[0] - fx * 3.5, h0[1] - fy * 3.5];
+      const cuffW = isNear ? 7.8 : 7.0;
+      const elbW = 6.2;
+      poly(
+        [
+          [r.k[0] - nx * elbW, r.k[1] - ny * elbW],
+          [r.k[0] + nx * elbW, r.k[1] + ny * elbW],
+          [cuffBase[0] + nx * cuffW + fx * 2, cuffBase[1] + ny * cuffW + fy * 2],
+          [cuffBase[0] + nx * (cuffW * 0.45) - fx * 1.5, cuffBase[1] + ny * (cuffW * 0.45) - fy * 1.5],
+          [cuffBase[0] + fx * 3.2, cuffBase[1] + fy * 3.2],
+          [cuffBase[0] - nx * (cuffW * 0.45) - fx * 1.5, cuffBase[1] - ny * (cuffW * 0.45) - fy * 1.5],
+          [cuffBase[0] - nx * cuffW + fx * 2.5, cuffBase[1] - ny * cuffW + fy * 2.5],
+        ],
+        sleeveTone,
+        { grp: g },
+      );
+
+      // Sleeve fold lines & dark cuff opening
       line(
-        h0[0] + (ux / ud) * 1.5 - nx * 2,
-        h0[1] + (uy / ud) * 1.5 - ny * 2,
-        h0[0] + (ux / ud) * 3 + nx * 1,
-        h0[1] + (uy / ud) * 3 + ny * 1,
+        r.k[0] - nx * 2,
+        r.k[1] - ny * 2,
+        cuffBase[0] - nx * 2.5,
+        cuffBase[1] - ny * 2.5,
+        0.05,
+        1.2,
+      );
+      line(
+        cuffBase[0] - nx * (cuffW - 1),
+        cuffBase[1] - ny * (cuffW - 1),
+        cuffBase[0] + nx * (cuffW - 1),
+        cuffBase[1] + ny * (cuffW - 1),
+        0.05,
+        1.6,
+      );
+
+      // Gloved / curled hand emerging from sleeve cuff
+      circ(h0[0], h0[1], 3.8, handTone, { flat: 1 });
+      line(
+        h0[0] + fx * 1.2 - nx * 1.8,
+        h0[1] + fy * 1.2 - ny * 1.8,
+        h0[0] + fx * 2.4 + nx * 1.4,
+        h0[1] + fy * 2.4 + ny * 1.4,
         0.05,
       );
-    }
-
-    // Shoulder mantle
-    ell(sh[0] + 2, sh[1] + 3, 14, 7, 0.95, { rot: -lean * 0.6 });
-    line(sh[0] - 8, sh[1] + 2, sh[0] + 4, sh[1] - 3, 0.05);
-    line(sh[0] - 3, sh[1] + 5, sh[0] + 8, sh[1] + 1, 0.05);
-
-    // Hood & eyes
-    {
-      const tp: [number, number] = [
-        Math.round(hc[0] + this.sp.tip.x),
-        Math.round(hc[1] + this.sp.tip.y),
-      ];
-      poly(
-        [
-          HP(-14, -13),
-          HP(-16, 2),
-          HP(-12, 13),
-          tp,
-          HP(3, 18),
-          HP(11, 11),
-          HP(14, 0),
-          HP(13, -9),
-          HP(7, -15),
-          HP(-3, -16),
-        ],
-        0.95,
-        { grp: 'hood' },
-      );
-      poly(
-        [
-          HP(-14, -13),
-          HP(-16, 2),
-          HP(-12, 13),
-          tp,
-          HP(-2, 17),
-          HP(-6, 8),
-          HP(-8, -4),
-          HP(-6, -14),
-        ],
-        0.72,
-        { grp: 'hood' },
-      );
-      line(...HP(-9, 12), tp[0], tp[1] - 1, 0.05);
-      line(...HP(-14, -2), ...HP(-8, 10), 0.05);
-      line(...HP(-11, -10), ...HP(-6, 5), 0.05);
-      line(...HP(-3, -15), ...HP(5, -13), 0.05);
-      poly(
-        [HP(1, -12), HP(-1, -3), HP(0.5, 7), HP(5, 13), HP(11, 12), HP(15, 4), HP(15, -8), HP(11, -13)],
-        0,
-      );
-
-      const eyeAnchor = HP(8.5, 2.5);
-      const e = xfp(eyeAnchor[0] * HERO_SCALE, eyeAnchor[1] * HERO_SCALE);
-      const ex = Math.round(e[0]);
-      const ey = Math.round(e[1]);
-      const look = this.act ? Math.round(env * 1) : 0;
-
-      if (fw > 0.3 || dz > 0.25 || c.pain) {
-        for (const o of [-5, 3]) {
-          for (const [dx, dy] of [
-            [0, 0],
-            [2, 0],
-            [1, 1],
-            [0, 2],
-            [2, 2],
-          ]) {
-            wr(ex + o + dx - 1, ey + dy - 1, 1);
-          }
-        }
-      } else if (this.blinkT <= 0) {
-        for (const o of [-5, 3]) {
-          for (let dy = -1; dy <= 1; dy++) {
-            wr(ex + o, ey + look + dy, 1);
-            wr(ex + o + 1, ey + look + dy, 1);
-          }
-        }
-      } else {
-        for (const o of [-5, 3]) {
-          wr(ex + o, ey, 1);
-          wr(ex + o + 1, ey, 1);
-        }
+      if (isNear && load <= 6 && wob <= 0.25 && !F && !E && !pk && this.act !== 'lantern') {
+        // Finger knuckle crease gripping shoulder strap
+        const [kx, ky] = rot(1.5, 0, pa);
+        const [ox, oy] = rot(0, 1.0, pa);
+        line(h0[0] - kx + ox, h0[1] - ky + oy, h0[0] + kx + ox, h0[1] + ky + oy, 0.05, 1.1);
+        line(h0[0] - kx - ox, h0[1] - ky - oy, h0[0] + kx - ox, h0[1] + ky - oy, 0.05, 1.1);
       }
     }
 
-    // Hanging lantern
+    // 8. Jagged layered shoulder mantle & draped neck cowl
+    {
+      poly(
+        [
+          TP(-15, 43 + breath),
+          TP(-17, 34 + breath),
+          TP(-13, 30 + breath),
+          TP(-10, 35 + breath),
+          TP(-6, 29 + breath),
+          TP(-1, 34 + breath),
+          TP(4, 28 + breath),
+          TP(8, 34 + breath),
+          TP(13, 30 + breath),
+          TP(15, 36 + breath),
+          TP(10, 44 + breath),
+          TP(0, 46 + breath),
+        ],
+        0.58,
+        { grp: 'mantle' },
+      );
+      line(...TP(-11, 42 + breath), ...TP(-6, 31 + breath), 0.05);
+      line(...TP(-3, 43 + breath), ...TP(4, 30 + breath), 0.05);
+      line(...TP(4, 42 + breath), ...TP(12, 32 + breath), 0.05);
+
+      // Draped cowl/scarf rings around the neck
+      ell(...TP(1, 44.5 + breath), 11, 5.2, 0.56, { rot: pa, grp: 'cowl' });
+      ell(...TP(2.5, 47.5 + breath), 10, 4.4, 0.68, { rot: pa, grp: 'cowl' });
+      line(...TP(-7, 45 + breath), ...TP(11, 46 + breath), 0.05, 1.4);
+      line(...TP(-5, 48 + breath), ...TP(10, 48.5 + breath), 0.05, 1.2);
+    }
+
+    // 9. Pointed draped hood, pitch-black face & glowing white eyes (mengikuti phi penuh)
+    {
+      const tp = HP(this.sp.tip.x, this.sp.tip.y);
+      poly(
+        [
+          HP(-13, -11),
+          HP(-15.5, 1),
+          HP(-12, 11),
+          tp,
+          HP(-4, 17),
+          HP(6, 15.5),
+          HP(16.5, 6),
+          HP(13.5, -2),
+          HP(9.5, -11.5),
+          HP(-1, -13.5),
+        ],
+        0.64,
+        { grp: 'hood' },
+      );
+      // Shaded back/tail of hood
+      poly(
+        [
+          HP(-13, -11),
+          HP(-15.5, 1),
+          HP(-12, 11),
+          tp,
+          HP(-4, 17),
+          HP(-5, 7),
+          HP(-8, -5),
+          HP(-5, -12.5),
+        ],
+        0.44,
+        { grp: 'hood' },
+      );
+      // Bright crest highlight along top crown & overhanging brow peak
+      poly(
+        [HP(-7, 15.5), HP(-4, 17.5), HP(6, 15.5), HP(16.5, 6), HP(12.5, 6), HP(4.5, 13), HP(-4, 14)],
+        0.86,
+        { grp: 'hood' },
+      );
+      line(...HP(-8, 12), tp[0], tp[1], 0.05, 1.3);
+      line(...HP(-13, -1), ...HP(-6, 11), 0.05, 1.2);
+      line(...HP(-10, -9), ...HP(-4, 6), 0.05, 1.2);
+      line(...HP(-2, -12), ...HP(7, -11), 0.05, 1.2);
+
+      // Pitch-black face cavity
+      poly(
+        [HP(0, -10.5), HP(-1.5, -2), HP(0, 6.5), HP(6, 11), HP(13.5, 5.5), HP(13, -4.5), HP(9, -10.5)],
+        0,
+      );
+
+      // Glowing white eyes inside the shadow (selalu tertransformasi via HP & phi)
+      const look = this.act ? env * 1.1 : 0;
+      const eL = HP(5.2, 0.8 + look);
+      const eR = HP(10.6, 0.2 + look);
+
+      if (fw > 0.3 || dz > 0.25 || c.pain) {
+        for (const ec of [eL, eR]) {
+          const [ax, ay] = rot(-1.6, -1.5, phi);
+          const [bx, by] = rot(1.6, 1.5, phi);
+          const [cx, cy] = rot(-1.6, 1.5, phi);
+          const [dx, dy] = rot(1.6, -1.5, phi);
+          line(ec[0] + ax, ec[1] + ay, ec[0] + bx, ec[1] + by, 1, 1.2);
+          line(ec[0] + cx, ec[1] + cy, ec[0] + dx, ec[1] + dy, 1, 1.2);
+        }
+      } else if (this.blinkT <= 0) {
+        ell(eL[0], eL[1], 1.75, 1.15, 1, { flat: 1, noid: 1, rot: phi - 0.12 });
+        ell(eR[0], eR[1], 1.65, 1.1, 1, { flat: 1, noid: 1, rot: phi + 0.12 });
+      } else {
+        const [ox, oy] = rot(1.5, 0, phi);
+        line(eL[0] - ox, eL[1] - oy, eL[0] + ox, eL[1] + oy, 1, 1.0);
+        line(eR[0] - ox, eR[1] - oy, eR[0] + ox, eR[1] + oy, 1, 1.0);
+      }
+    }
+
+    // 10. Ornate hanging lantern
     {
       const a = ln.th;
       const p = (u: number, v: number): [number, number] => [
         lc[0] + Math.cos(a) * u - Math.sin(a) * v,
         lc[1] + Math.sin(a) * u + Math.cos(a) * v,
       ];
-      line(pv[0], pv[1], ...p(0, 9), 0.05);
-      circ(lc[0], lc[1], 8, 1, { flat: 1 });
-      for (const q of [-4.5, 0, 4.5]) line(...p(q, -7), ...p(q * 0.7, 7), 0.05);
-      line(...p(-8, 0), ...p(8, 0), 0.05);
-      poly([p(-6.5, 7), p(6.5, 7), p(3, 11), p(-3, 11)], 0.05);
-      poly(roundedRect(...p(0, -8.5), 10, 3, 1, a), 0.05);
-      const g = p(0, 12.5);
-      circ(g[0], g[1], 2.2, 0.05, { flat: 1 });
-      circ(g[0], g[1], 1, 0.95, { flat: 1, noid: 1 });
+      // Chain link & top suspension ring
+      line(pv[0], pv[1], ...p(0, 10), 0.92, 1.2);
+      circ(...p(0, 11.2), 1.8, 0.95, { flat: 1, noid: 1 });
+      circ(...p(0, 11.2), 0.7, 0.05, { flat: 1, noid: 1 });
+
+      // Lantern top dome cap
+      poly([p(-5.5, 6.8), p(5.5, 6.8), p(3, 10), p(-3, 10)], 0.05);
+      line(...p(-4.5, 7.8), ...p(4.5, 7.8), 0.88, 1.1);
+
+      // Glowing inner glass cage
+      ell(lc[0], lc[1], 6.4, 7.2, 0.95, { flat: 1, rot: a });
+      // Teardrop flame highlight core
+      ell(lc[0], lc[1] - 0.5, 2.3, 3.6, 1, { flat: 1, noid: 1, rot: a });
+      // Curved cage ribs & horizontal band
+      for (const q of [-4.2, 0, 4.2]) {
+        line(...p(q * 0.75, -6.5), ...p(q, 0), 0.05, 1.0);
+        line(...p(q, 0), ...p(q * 0.75, 6.5), 0.05, 1.0);
+      }
+      line(...p(-6.5, 0), ...p(6.5, 0), 0.05, 1.1);
+      // Base collar & bottom finial
+      poly(roundedRect(...p(0, -7.8), 9.2, 2.6, 0.8, a), 0.05);
+      line(...p(-3.5, -7.8), ...p(3.5, -7.8), 0.86, 1.0);
+      poly([p(-2.4, -9), p(2.4, -9), p(0, -11.5)], 0.05);
     }
 
-    // Dizzy stars
+    // 11. Dizzy stars (mengikuti pusat mahkota kepala HP)
     if (dz > 0.05) {
       for (let i = 0; i < 3; i++) {
         const a = t * 6 + i * 2.094;
-        const x = hc[0] + Math.cos(a) * 16;
-        const y = hc[1] + 21 + Math.sin(a) * 4;
+        const [sx, sy] = HP(Math.cos(a) * 16, 21 + Math.sin(a) * 4);
         if (Math.sin(a) > -0.2 || i === 0) {
-          circ(x, y, 1.7, 1, { flat: 1 });
-          line(x - 3, y, x + 3, y, 1, 1);
-          line(x, y - 3, x, y + 3, 1, 1);
+          circ(sx, sy, 1.7, 1, { flat: 1 });
+          line(sx - 3, sy, sx + 3, sy, 1, 1);
+          line(sx, sy - 3, sx, sy + 3, 1, 1);
         }
       }
     }
+
+    const lcPost = xfp(lc[0] * HERO_SCALE, lc[1] * HERO_SCALE);
 
     ink();
     xf = null;
@@ -1560,6 +1977,24 @@ export class Hero2D {
             buf[i * 4 + 3] = 255;
           }
         }
+      }
+    }
+
+    // Subtle 1-bit stippled lantern rays (hanya mengisi piksel transparan di sekitar lentera)
+    for (let rIdx = 0; rIdx < 10; rIdx++) {
+      const ang = -Math.PI * 0.88 + (rIdx / 9) * (Math.PI * 0.76);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      for (let d = 12; d <= 24; d += 3) {
+        if (((rIdx + d) & 1) === 0) continue;
+        const rx = Math.round(HERO_AX + lcPost[0] + ca * d);
+        const ry = Math.round(HERO_AY - (lcPost[1] + sa * d));
+        if (rx < 0 || ry < 0 || rx >= HERO_W || ry >= HERO_H) continue;
+        const j = (HERO_H - 1 - ry) * HERO_W + rx;
+        if (buf[j * 4 + 3] !== 0) continue;
+        const p = j * 4;
+        buf[p] = buf[p + 1] = buf[p + 2] = 255;
+        buf[p + 3] = 255;
       }
     }
 

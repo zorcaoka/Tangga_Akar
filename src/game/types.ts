@@ -248,6 +248,9 @@ export interface HeroPoseInput {
   prog: number;
   hit: number;
   stepId: number;
+  facing?: 1 | -1;
+  contIn?: boolean;
+  contOut?: boolean;
   sizes: number[];
   quals: number[];
   weight: number;

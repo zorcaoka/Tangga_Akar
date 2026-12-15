@@ -6,8 +6,61 @@ interface FingerJoints {
   base: THREE.Group;
   mid: THREE.Group;
   tip: THREE.Group;
+  knuckle: THREE.Mesh;
+  ridge: THREE.Mesh;
+  baseX: number;
+  baseY: number;
   restZ: number;
   idx: number;
+}
+
+export interface CyclopsHoldPose {
+  handScale: number;
+  thick: number;
+  palmFacing: THREE.Vector3;
+  palmDir?: THREE.Vector3;
+  handSide?: 1 | -1;
+}
+
+function createSculptedPalmGeometry(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.62, 0.43, 0.86, 12, 4);
+  g.translate(0, 0.43, 0);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    const t = clamp(y / 0.86, 0, 1);
+    const nx = x / 0.62;
+
+    // Flatten palm front-to-back, slightly thicker at wrist heel
+    z *= lerp(0.56, 0.43, t);
+
+    // Cup the inner palm (+Z concave) and round the dorsal back (-Z convex)
+    const center = Math.max(0, 1 - nx * nx * 1.35);
+    const midArch = Math.sin(t * Math.PI);
+    z -= center * midArch * (z >= 0 ? 0.085 : 0.065);
+
+    // Subtle knuckle arch across top of palm (higher in center, sloping toward edges)
+    if (t > 0.72) {
+      const arch = (1 - Math.min(1, nx * nx) * 0.85) * 0.055;
+      y += arch * ((t - 0.72) / 0.28);
+    }
+
+    // Soften top & bottom rim bevels so the palm doesn't read as a flat cylinder
+    const rim = Math.min(t, 1 - t);
+    if (rim < 0.08) {
+      x *= 0.94;
+      z *= 0.88;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  const nonIndexed = g.toNonIndexed();
+  g.dispose();
+  nonIndexed.computeVertexNormals();
+  return nonIndexed;
 }
 
 export class CyclopsArm {
@@ -23,9 +76,12 @@ export class CyclopsArm {
   private readonly foreTube: THREE.Mesh;
   private readonly foreRidges: THREE.Mesh[] = [];
   private readonly wrist: THREE.Group;
+  private readonly thenar: THREE.Mesh;
+  private readonly hypothenar: THREE.Mesh;
   private readonly fingers: FingerJoints[] = [];
   private readonly thumbMeta: THREE.Group;
   private readonly thumbTip: THREE.Group;
+  private activeSide: 1 | -1 = 1;
 
   private readonly cSpan = new THREE.Vector3();
   private readonly cDir = new THREE.Vector3();
@@ -84,7 +140,7 @@ export class CyclopsArm {
 
     // Forearm (tube scaled independently of dorsal ridges)
     this.forePivot = new THREE.Group();
-    const foreGeo = track(new THREE.CylinderGeometry(0.4, 0.56, 1, 8));
+    const foreGeo = track(new THREE.CylinderGeometry(0.38, 0.56, 1, 8));
     foreGeo.translate(0, 0.5, 0);
     this.foreTube = cast(new THREE.Mesh(foreGeo, materials.claw));
     this.forePivot.add(this.foreTube);
@@ -99,37 +155,51 @@ export class CyclopsArm {
     }
     this.root.add(this.forePivot);
 
-    // Sculpted wrist & tapered palm (+Y = fingers, +Z = inner palm)
+    // Sculpted wrist & cupped palm (+Y = fingers, +Z = inner palm)
     this.wrist = new THREE.Group();
     const wristBall = cast(
-      new THREE.Mesh(track(new THREE.SphereGeometry(0.46, 9, 7)), materials.claw),
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.42, 9, 7)), materials.claw),
     );
+    wristBall.scale.set(1.12, 0.78, 0.72);
     this.wrist.add(wristBall);
 
-    const palmGeo = track(new THREE.CylinderGeometry(0.62, 0.46, 0.86, 8));
-    palmGeo.scale(1.05, 1, 0.52);
-    palmGeo.translate(0, 0.43, 0);
+    const palmGeo = track(createSculptedPalmGeometry());
     this.wrist.add(cast(new THREE.Mesh(palmGeo, materials.claw)));
 
-    // Fleshy heel pad and knuckle ridge
-    const thenar = cast(
-      new THREE.Mesh(track(new THREE.SphereGeometry(0.28, 7, 6)), materials.claw),
+    // Fleshy thumb (thenar) & outer heel (hypothenar) pads
+    this.thenar = cast(
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.28, 8, 6)), materials.claw),
     );
-    thenar.scale.set(0.95, 1.25, 0.82);
-    thenar.position.set(-0.34, 0.24, 0.14);
-    this.wrist.add(thenar);
+    this.thenar.scale.set(0.95, 1.32, 0.85);
+    this.thenar.position.set(-0.34, 0.28, 0.14);
+    this.wrist.add(this.thenar);
 
-    const knuckleGeo = track(new THREE.SphereGeometry(0.14, 7, 6));
-    const fingerScales = [0.88, 1.08, 1.0, 0.8];
+    this.hypothenar = cast(
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.22, 7, 6)), materials.claw),
+    );
+    this.hypothenar.scale.set(0.85, 1.42, 0.82);
+    this.hypothenar.position.set(0.38, 0.34, 0.10);
+    this.wrist.add(this.hypothenar);
+
+    const knuckleGeo = track(new THREE.SphereGeometry(0.145, 7, 6));
+    const ridgeGeo = track(new THREE.CylinderGeometry(0.075, 0.055, 0.52, 5));
+    ridgeGeo.translate(0, 0.26, 0);
+    const fingerScales = [0.92, 1.08, 1.0, 0.82];
 
     for (let i = 0; i < 4; i++) {
       const sc = fingerScales[i];
       const baseX = (i - 1.5) * 0.29;
-      const baseY = 0.82 - Math.abs(i - 1.2) * 0.035;
-      const restZ = (1.5 - i) * 0.1;
+      const baseY = 0.84 - Math.abs(i - 1.25) * 0.04;
+      const restZ = (1.5 - i) * 0.085;
+
+      const ridge = cast(new THREE.Mesh(ridgeGeo, materials.claw));
+      ridge.position.set(baseX * 0.76, 0.22, -0.17);
+      ridge.rotation.z = -baseX * 0.22;
+      ridge.rotation.x = 0.08;
+      this.wrist.add(ridge);
 
       const knuckle = cast(new THREE.Mesh(knuckleGeo, materials.claw));
-      knuckle.position.set(baseX, baseY, 0.05);
+      knuckle.position.set(baseX, baseY, 0.04);
       this.wrist.add(knuckle);
 
       const fPivot = new THREE.Group();
@@ -137,12 +207,12 @@ export class CyclopsArm {
       fPivot.rotation.z = restZ;
 
       const len1 = 0.54 * sc;
-      const seg1Geo = track(new THREE.CylinderGeometry(0.088, 0.115, len1, 6));
+      const seg1Geo = track(new THREE.CylinderGeometry(0.094, 0.118, len1, 6));
       seg1Geo.translate(0, len1 * 0.5, 0);
       fPivot.add(cast(new THREE.Mesh(seg1Geo, materials.claw)));
 
       const joint1 = cast(
-        new THREE.Mesh(track(new THREE.SphereGeometry(0.095, 6, 5)), materials.claw),
+        new THREE.Mesh(track(new THREE.SphereGeometry(0.098, 6, 5)), materials.claw),
       );
       joint1.position.y = len1;
       fPivot.add(joint1);
@@ -151,12 +221,12 @@ export class CyclopsArm {
       midPivot.position.y = len1;
 
       const len2 = 0.44 * sc;
-      const seg2Geo = track(new THREE.CylinderGeometry(0.068, 0.088, len2, 6));
+      const seg2Geo = track(new THREE.CylinderGeometry(0.072, 0.094, len2, 6));
       seg2Geo.translate(0, len2 * 0.5, 0);
       midPivot.add(cast(new THREE.Mesh(seg2Geo, materials.claw)));
 
       const joint2 = cast(
-        new THREE.Mesh(track(new THREE.SphereGeometry(0.074, 6, 5)), materials.claw),
+        new THREE.Mesh(track(new THREE.SphereGeometry(0.076, 6, 5)), materials.claw),
       );
       joint2.position.y = len2;
       midPivot.add(joint2);
@@ -164,49 +234,59 @@ export class CyclopsArm {
       const tipPivot = new THREE.Group();
       tipPivot.position.y = len2;
 
-      const len3 = 0.24 * sc;
-      const seg3Geo = track(new THREE.CylinderGeometry(0.048, 0.068, len3, 6));
+      const len3 = 0.25 * sc;
+      const seg3Geo = track(new THREE.CylinderGeometry(0.052, 0.072, len3, 6));
       seg3Geo.translate(0, len3 * 0.5, 0);
       tipPivot.add(cast(new THREE.Mesh(seg3Geo, materials.claw)));
 
-      const clawLen = 0.46 * sc;
-      const clawGeo = track(new THREE.ConeGeometry(0.072, clawLen, 5));
+      const clawLen = 0.38 * sc;
+      const clawGeo = track(new THREE.ConeGeometry(0.056, clawLen, 5));
       clawGeo.translate(0, clawLen * 0.5, 0);
       const clawMesh = cast(new THREE.Mesh(clawGeo, materials.clawNail));
-      clawMesh.position.set(0, len3 * 0.85, 0.02);
-      clawMesh.rotation.x = 0.34;
+      clawMesh.position.set(0, len3 * 0.9, 0.015);
+      clawMesh.rotation.x = 0.28;
       tipPivot.add(clawMesh);
 
       midPivot.add(tipPivot);
       fPivot.add(midPivot);
       this.wrist.add(fPivot);
-      this.fingers.push({ base: fPivot, mid: midPivot, tip: tipPivot, restZ, idx: i });
+      this.fingers.push({
+        base: fPivot,
+        mid: midPivot,
+        tip: tipPivot,
+        knuckle,
+        ridge,
+        baseX,
+        baseY,
+        restZ,
+        idx: i,
+      });
     }
 
-    // Opposable 2-joint thumb on the inner-left side
+    // Opposable 2-joint thumb
     this.thumbMeta = new THREE.Group();
-    this.thumbMeta.position.set(-0.46, 0.3, 0.16);
-    const tSeg1Geo = track(new THREE.CylinderGeometry(0.095, 0.125, 0.46, 6));
-    tSeg1Geo.translate(0, 0.23, 0);
+    this.thumbMeta.position.set(-0.48, 0.28, 0.14);
+    const tSeg1Geo = track(new THREE.CylinderGeometry(0.098, 0.125, 0.44, 6));
+    tSeg1Geo.translate(0, 0.22, 0);
     this.thumbMeta.add(cast(new THREE.Mesh(tSeg1Geo, materials.claw)));
 
     const tJoint = cast(
-      new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 6, 5)), materials.claw),
+      new THREE.Mesh(track(new THREE.SphereGeometry(0.102, 6, 5)), materials.claw),
     );
-    tJoint.position.y = 0.46;
+    tJoint.position.y = 0.44;
     this.thumbMeta.add(tJoint);
 
     this.thumbTip = new THREE.Group();
-    this.thumbTip.position.y = 0.46;
-    const tSeg2Geo = track(new THREE.CylinderGeometry(0.068, 0.092, 0.28, 6));
-    tSeg2Geo.translate(0, 0.14, 0);
+    this.thumbTip.position.y = 0.44;
+    const tSeg2Geo = track(new THREE.CylinderGeometry(0.068, 0.094, 0.30, 6));
+    tSeg2Geo.translate(0, 0.15, 0);
     this.thumbTip.add(cast(new THREE.Mesh(tSeg2Geo, materials.claw)));
 
-    const tClawGeo = track(new THREE.ConeGeometry(0.085, 0.46, 5));
-    tClawGeo.translate(0, 0.23, 0);
+    const tClawGeo = track(new THREE.ConeGeometry(0.066, 0.36, 5));
+    tClawGeo.translate(0, 0.18, 0);
     const tClaw = cast(new THREE.Mesh(tClawGeo, materials.clawNail));
-    tClaw.position.set(0, 0.24, 0.03);
-    tClaw.rotation.x = 0.36;
+    tClaw.position.set(0, 0.27, 0.02);
+    tClaw.rotation.x = 0.3;
     this.thumbTip.add(tClaw);
 
     this.thumbMeta.add(this.thumbTip);
@@ -214,6 +294,20 @@ export class CyclopsArm {
 
     this.root.add(this.wrist);
     this.scene.add(this.root);
+  }
+
+  private applyHandSide(side: 1 | -1): void {
+    if (this.activeSide === side) return;
+    this.activeSide = side;
+    this.thenar.position.x = -0.34 * side;
+    this.hypothenar.position.x = 0.38 * side;
+    this.thumbMeta.position.x = -0.48 * side;
+    for (const fg of this.fingers) {
+      fg.knuckle.position.x = fg.baseX * side;
+      fg.base.position.x = fg.baseX * side;
+      fg.ridge.position.x = fg.baseX * 0.76 * side;
+      fg.ridge.rotation.z = -fg.baseX * 0.22 * side;
+    }
   }
 
   private trunkClearance(y: number, margin: number): number {
@@ -261,12 +355,14 @@ export class CyclopsArm {
     curl: number,
     roll: number,
     elapsed: number,
-    hold?: { handScale: number; thick: number; palmFacing: THREE.Vector3 },
+    hold?: CyclopsHoldPose,
   ): void {
     // Mode menggenggam (penyelamatan): tangan dibesarkan dan lengan ditebalkan agar cukup besar untuk
     // membungkus pemain; telapak menghadap arah kamera sehingga jari melengkung melewati depan badan.
     const hs = hold ? hold.handScale : 1;
     const th = hold ? hold.thick : 1;
+    const side: 1 | -1 = hold?.handSide ?? 1;
+    this.applyHandSide(side);
     this.wrist.scale.setScalar(hs);
     this.cWrist.copy(wristPos);
     this.cSpan.subVectors(this.cWrist, winPos);
@@ -296,8 +392,8 @@ export class CyclopsArm {
     const outX = this.cSide.x * bendSign;
     const outZ = this.cSide.z * bendSign;
 
-    // Enforce tree trunk boundary on wrist position
-    this.pushOutOfTrunk(this.cWrist, 0.48, outX, outZ);
+    // Enforce tree trunk boundary on wrist position (smaller margin in hold mode so palm stays behind sprite)
+    this.pushOutOfTrunk(this.cWrist, hold ? 0.25 : 0.48, outX, outZ);
 
     const d = Math.max(1.2, winPos.distanceTo(this.cWrist));
     const arch = Math.min(3.4, d * 0.34) * (1.15 - 0.42 * curl);
@@ -358,38 +454,46 @@ export class CyclopsArm {
       this.foreRidges[i].position.y = fLen * (0.25 + i * 0.26);
     }
 
-    // Build orthonormal hand basis: +Y reaches toward target, +Z palm faces target/downward
-    this.cToTarget.subVectors(targetPos, this.cWrist);
-    const toTargetLen = this.cToTarget.length();
-    if (toTargetLen > 0.15) {
-      this.cToTarget.multiplyScalar(1 / toTargetLen);
-      this.cY.copy(this.cToTarget).multiplyScalar(0.62).addScaledVector(this.cFSpan, 0.38).normalize();
+    // Build orthonormal hand basis: +Y reaches along palm/fingers, +Z palm faces target/camera
+    if (hold?.palmDir) {
+      this.cY.copy(hold.palmDir).normalize();
     } else {
-      this.cY.copy(this.cFSpan);
-    }
+      this.cToTarget.subVectors(targetPos, this.cWrist);
+      const toTargetLen = this.cToTarget.length();
+      if (toTargetLen > 0.15) {
+        this.cToTarget.multiplyScalar(1 / toTargetLen);
+        this.cY.copy(this.cToTarget).multiplyScalar(0.62).addScaledVector(this.cFSpan, 0.38).normalize();
+      } else {
+        this.cY.copy(this.cFSpan);
+      }
 
-    // Prevent extended claws from poking inside the tree trunk
-    this.cTipCheck.copy(this.cWrist).addScaledVector(this.cY, 1.45);
-    const tipR = Math.hypot(this.cTipCheck.x, this.cTipCheck.z);
-    const tipMinR = this.trunkClearance(this.cTipCheck.y, 0.34);
-    if (tipR < tipMinR) {
-      const nLen = Math.hypot(this.cWrist.x, this.cWrist.z);
-      if (nLen > 1e-4) {
-        this.cOut.set(this.cWrist.x / nLen, 0, this.cWrist.z / nLen);
-        const inward = this.cY.dot(this.cOut);
-        if (inward < 0.08) {
-          this.cY.addScaledVector(this.cOut, 0.08 - inward).normalize();
+      // Prevent extended claws from poking inside the tree trunk (cosmetic reach mode)
+      this.cTipCheck.copy(this.cWrist).addScaledVector(this.cY, 1.45);
+      const tipR = Math.hypot(this.cTipCheck.x, this.cTipCheck.z);
+      const tipMinR = this.trunkClearance(this.cTipCheck.y, 0.34);
+      if (tipR < tipMinR) {
+        const nLen = Math.hypot(this.cWrist.x, this.cWrist.z);
+        if (nLen > 1e-4) {
+          this.cOut.set(this.cWrist.x / nLen, 0, this.cWrist.z / nLen);
+          const inward = this.cY.dot(this.cOut);
+          if (inward < 0.08) {
+            this.cY.addScaledVector(this.cOut, 0.08 - inward).normalize();
+          }
         }
       }
     }
 
     if (hold) {
       this.cPalmAim.copy(hold.palmFacing);
-    } else if (toTargetLen > 0.15) {
-      this.cPalmAim.copy(this.cToTarget).multiplyScalar(0.75);
-      this.cPalmAim.y -= 0.72;
     } else {
-      this.cPalmAim.set(0, -1, 0);
+      this.cToTarget.subVectors(targetPos, this.cWrist);
+      const toTargetLen = this.cToTarget.length();
+      if (toTargetLen > 0.15) {
+        this.cPalmAim.copy(this.cToTarget).multiplyScalar(0.75 / toTargetLen);
+        this.cPalmAim.y -= 0.72;
+      } else {
+        this.cPalmAim.set(0, -1, 0);
+      }
     }
 
     // Orthogonalize palm aim against reach vector (+Y)
@@ -411,20 +515,20 @@ export class CyclopsArm {
 
     // Articulated 3-phalanx finger curl and splay
     for (const fg of this.fingers) {
-      const wave = Math.sin(elapsed * 15 + fg.idx * 1.1) * 0.1 * (1 - curl);
-      const localCurl = clamp(curl * 1.18 - fg.idx * 0.05, 0, 1);
-      fg.base.rotation.z = fg.restZ * (1 + spread * 1.6);
-      fg.base.rotation.x = lerp(-0.52, 1.05, localCurl) + wave;
-      fg.mid.rotation.x = lerp(-0.34, 1.16, localCurl) + wave * 0.8;
-      fg.tip.rotation.x = lerp(-0.22, 1.02, localCurl);
+      const wave = Math.sin(elapsed * 15 + fg.idx * 1.1) * 0.08 * (1 - curl);
+      const localCurl = clamp(curl * 1.12 - fg.idx * 0.04, 0, 1);
+      fg.base.rotation.z = fg.restZ * side * (1 + spread * 1.55);
+      fg.base.rotation.x = lerp(-0.36, 1.04, localCurl) + wave;
+      fg.mid.rotation.x = lerp(-0.22, 1.24, localCurl) + wave * 0.8;
+      fg.tip.rotation.x = lerp(-0.15, 1.08, localCurl);
     }
 
-    // Opposable thumb closes inward across the palm to grip
+    // Opposable thumb closes around the upper-front edge of the grip pocket
     this.thumbMeta.rotation.order = 'YXZ';
-    this.thumbMeta.rotation.y = lerp(-0.35, 0.72, curl);
-    this.thumbMeta.rotation.x = lerp(-0.24, 0.82, curl);
-    this.thumbMeta.rotation.z = lerp(0.86, 0.36, curl);
-    this.thumbTip.rotation.x = lerp(-0.18, 1.08, curl);
+    this.thumbMeta.rotation.y = lerp(-0.32, 0.56, curl) * side;
+    this.thumbMeta.rotation.x = lerp(-0.22, 0.76, curl);
+    this.thumbMeta.rotation.z = lerp(0.92, 0.34, curl) * side;
+    this.thumbTip.rotation.x = lerp(-0.15, 0.94, curl);
   }
 
   public dispose(): void {

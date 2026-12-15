@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-Portable Humanoid Stair-Climbing Rig & IK Engine (Three.js)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0f19;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.25);
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      border: 2px solid #0f172a;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .panel-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 999px;
+    }
+  </style>
+  <!-- ES Module Import Map for Three.js -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Viewport Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Title & Live Skeletal Telemetry -->
+  <div class="fixed top-4 left-4 z-10 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-2rem)]">
+    <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-3 shadow-2xl pointer-events-auto">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse shadow-[0_0_8px_#38bdf8]"></span>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">
+          AI-Portable Humanoid Rig & IK Engine
+        </h1>
+      </div>
+      <p class="text-xs text-slate-400 mt-0.5">
+        Mixamo-Schema <code class="text-sky-300 font-mono-code">THREE.Bone</code> &bull; Auto-Calibrated 2-Bone IK
+      </p>
+
+      <!-- Live Telemetry Readout -->
+      <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 text-xs">
+        <div class="bg-slate-950/65 rounded-xl px-2.5 py-1.5 border border-slate-800/60">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Anak Tangga</div>
+          <div id="stat-steps" class="font-mono-code font-semibold text-sky-400 text-sm">0</div>
+        </div>
+        <div class="bg-slate-950/65 rounded-xl px-2.5 py-1.5 border border-slate-800/60">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Fase Kaki</div>
+          <div id="stat-phase" class="font-mono-code font-semibold text-emerald-400 text-sm truncate">Kanan Ayun</div>
+        </div>
+        <div class="bg-slate-950/65 rounded-xl px-2.5 py-1.5 border border-slate-800/60">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Panjang Kaki</div>
+          <div id="stat-leg-len" class="font-mono-code font-semibold text-amber-300 text-sm">0.87m</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Collapsible Control Panel -->
+  <div class="fixed bottom-4 right-4 left-4 sm:left-auto z-10 sm:w-84 max-w-sm">
+    <div class="bg-slate-900/85 backdrop-blur-xl border border-slate-700/60 rounded-2xl shadow-2xl overflow-hidden">
+      <!-- Panel Header -->
+      <div class="flex items-center justify-between px-4 py-2.5 bg-slate-800/50 border-b border-slate-700/50">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+          </svg>
+          Kontrol Retargeting & Rig
+        </span>
+        <button id="btn-toggle-panel" class="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded-lg hover:bg-slate-700/50 transition cursor-pointer">
+          Sembunyikan
+        </button>
+      </div>
+
+      <!-- Panel Body -->
+      <div id="panel-body" class="p-4 space-y-3 max-h-[62vh] overflow-y-auto panel-scroll">
+        <!-- Play/Pause & Reset Camera Row -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-play-pause" class="flex items-center justify-center gap-1.5 bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-semibold text-xs py-2.5 px-3 rounded-xl shadow-lg shadow-sky-500/20 transition cursor-pointer">
+            <span id="icon-play-pause">⏸</span>
+            <span id="label-play-pause">Jeda</span>
+          </button>
+          <button id="btn-reset-cam" class="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-medium text-xs py-2.5 px-3 rounded-xl border border-slate-700 transition cursor-pointer">
+            <span>↺</span>
+            <span>Reset Kamera</span>
+          </button>
+        </div>
+
+        <!-- Character Skin Switcher (Proof of Retargeting Portability) -->
+        <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-xs font-medium text-slate-300">Model Karakter (Live Retarget)</span>
+            <span class="text-[10px] font-mono-code text-sky-400">Same Rig</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800">
+            <button id="btn-skin-stickman" class="text-xs font-semibold py-1.5 px-2 rounded-md bg-sky-500 text-slate-950 shadow transition cursor-pointer">
+              Stickman Rig
+            </button>
+            <button id="btn-skin-mannequin" class="text-xs font-medium py-1.5 px-2 rounded-md text-slate-300 hover:text-white transition cursor-pointer">
+              Mannequin 3D
+            </button>
+          </div>
+        </div>
+
+        <!-- Speed Slider -->
+        <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+          <div class="flex justify-between items-center mb-1.5">
+            <label for="slider-speed" class="text-xs font-medium text-slate-300">Kecepatan Langkah</label>
+            <span id="val-speed" class="text-xs font-mono-code font-semibold text-sky-400">1.0x</span>
+          </div>
+          <input id="slider-speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <!-- Toggles -->
+        <div class="space-y-1.5">
+          <!-- Toggle Bone Rig -->
+          <label class="flex items-center justify-between bg-slate-950/55 hover:bg-slate-950/85 px-3 py-2 rounded-xl border border-slate-800/80 cursor-pointer transition">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
+              <span class="text-xs font-medium text-slate-200">Tampilkan Rig Bone</span>
+            </div>
+            <input id="chk-rig" type="checkbox" checked class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+
+          <!-- Toggle Character Mesh -->
+          <label class="flex items-center justify-between bg-slate-950/55 hover:bg-slate-950/85 px-3 py-2 rounded-xl border border-slate-800/80 cursor-pointer transition">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]"></span>
+              <span class="text-xs font-medium text-slate-200">Tampilkan Mesh Karakter</span>
+            </div>
+            <input id="chk-mesh" type="checkbox" checked class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+
+          <!-- Toggle IK Debug Targets & Pole Vectors -->
+          <label class="flex items-center justify-between bg-slate-950/55 hover:bg-slate-950/85 px-3 py-2 rounded-xl border border-slate-800/80 cursor-pointer transition">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_#fb7185]"></span>
+              <span class="text-xs font-medium text-slate-200">Debug IK Target & Pole</span>
+            </div>
+            <input id="chk-ik-debug" type="checkbox" class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-rose-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+
+          <!-- Toggle Camera Follow -->
+          <label class="flex items-center justify-between bg-slate-950/55 hover:bg-slate-950/85 px-3 py-2 rounded-xl border border-slate-800/80 cursor-pointer transition">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+              <span id="label-cam-mode" class="text-xs font-medium text-slate-200">Kamera Ikuti</span>
+            </div>
+            <input id="chk-follow" type="checkbox" checked class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-amber-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+        </div>
+
+        <p class="text-[11px] text-slate-400 text-center pt-0.5">
+          Seret untuk putar &bull; Cubit/Scroll untuk zoom &bull; Klik kanan geser
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Modular Application Script -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /* =========================================================================
+     * === AI_RETARGETING_SPECIFICATION ===
+     * =========================================================================
+     * PURPOSE:
+     *   This file implements a 4-Layer Decoupled Procedural Humanoid Stair-Climbing
+     *   Engine in Three.js. It is specifically architected so an AI assistant or
+     *   developer can extract `StairClimbProceduralAnimator` and apply it directly
+     *   to ANY custom 3D humanoid rig (Mixamo GLTF/GLB, VRM, ReadyPlayerMe, or
+     *   procedural skeletons) with zero mesh dependencies.
+     *
+     * 1. COORDINATE & AXIS CONVENTIONS:
+     *   - World Space: Right-handed Y-up (+Y = Up, +Z = Forward stair ascent, +X = Character Left).
+     *   - Default Procedural Bind Pose: T/A-pose facing +Z, where all limb bones
+     *     (`LeftUpLeg`, `LeftLeg`, `LeftArm`, `LeftForeArm`, etc.) extend along local `-Y`.
+     *   - External GLTF/Mixamo Bind Pose Support: `attachExternalGLTFCharacter()`
+     *     automatically captures each bone's initial rest quaternion (`bindLocalQuat`)
+     *     and local bone axis (`restAxis`), applying delta rotations so non-standard
+     *     rest poses do not twist or invert.
+     *
+     * 2. STANDARDIZED HUMANOID BONE SCHEMA (MIXAMO-COMPATIBLE):
+     *   Canonical keys resolved via `resolveBoneMap(rootObject)`:
+     *   - Core Torso : `Hips`, `Spine`, `Spine1`, `Spine2`, `Neck`, `Head`
+     *   - Left Arm   : `LeftShoulder`, `LeftArm`, `LeftForeArm`, `LeftHand`
+     *   - Right Arm  : `RightShoulder`, `RightArm`, `RightForeArm`, `RightHand`
+     *   - Left Leg   : `LeftUpLeg`, `LeftLeg`, `LeftFoot`, `LeftToeBase`
+     *   - Right Leg  : `RightUpLeg`, `RightLeg`, `RightFoot`, `RightToeBase`
+     *   * Fuzzy Matcher automatically strips prefixes (`mixamorig:`, `mixamorig`,
+     *     `Armature_`, `Character1_`, `J_Bip_`) and matches common aliases (`Pelvis`,
+     *     `Chest`, `UpperLeg`, `Calf`, `Shin`, `Thigh`, etc.).
+     *
+     * 3. 4-LAYER DECOUPLED ARCHITECTURE:
+     *   - Layer 1: `StairEnvironment`
+     *       Manages endless recycling 3D stairs and provides pure mathematical foot-plant
+     *       coordinates via `getStepTarget(stepIndex, lateralOffsetX)`.
+     *   - Layer 2: `HumanoidRigBuilder`
+     *       Constructs a clean 22-bone `THREE.Skeleton` + `THREE.SkeletonHelper` and
+     *       returns `{ root, skeleton, boneMap, helper }`.
+     *   - Layer 3: `StairClimbProceduralAnimator` (PURE SKELETAL ENGINE - EXTRACT THIS!)
+     *       Accepts ANY `boneMap` + `stairProvider`. Automatically measures `thighLength`,
+     *       `shinLength`, `hipWidth`, and `ankleHeight` from the skeleton's own world
+     *       bone distances (`calibrateFromSkeleton()`). Drives:
+     *         a) Zero-slip swing/stance foot trajectories with parabolic step clearance
+     *         b) Heel-strike & toe-off ankle pitch articulation
+     *         c) Analytical 2-Bone Law-of-Cosines IK solver (`solveTwoBoneIK()`) with pole vectors
+     *         d) Pelvic vertical bob, lateral weight shift, and counter-rotating spine/arms
+     *   - Layer 4: `CharacterSkinAdapter` & `attachExternalGLTFCharacter()`
+     *       Attaches swappable visual skins (`stickman` or `mannequin`) to `boneMap`
+     *       without touching Layer 3, and provides a ready-to-use GLTF/GLB retargeter.
+     *
+     * 4. QUICK-START GUIDE FOR AI RETARGETING TO AN EXTERNAL GLB/GLTF MODEL:
+     *   ```js
+     *   // Step A: Load external GLTF character
+     *   const gltf = await gltfLoader.loadAsync('character.glb');
+     *   scene.add(gltf.scene);
+     *
+     *   // Step B: Resolve its bones & bind to the procedural animator
+     *   const { boneMap, restPoseData } = attachExternalGLTFCharacter(gltf.scene, {
+     *     ankleHeight: 0.08 // Distance from ankle joint to bottom of character's shoe sole
+     *   });
+     *   const animator = new StairClimbProceduralAnimator(boneMap, stairEnv, { restPoseData });
+     *
+     *   // Step C: Inside your render loop:
+     *   gaitProgress += dt * 1.55 * speed;
+     *   stairEnv.update(gaitProgress);
+     *   animator.update(gaitProgress);
+     *   ```
+     * ========================================================================= */
+
+    // =========================================================================
+    // SHARED UTILITY: HUMANOID BONE RESOLVER & REST-POSE CAPTURE
+    // =========================================================================
+
+    /**
+     * Canonical humanoid bone definitions and fuzzy matching aliases.
+     * Supports Mixamo (`mixamorigHips`, `mixamorig:Hips`), VRM, Blender Rigify,
+     * Unity Humanoid, and custom rigs.
+     */
+    const HUMANOID_BONE_ALIASES = {
+      Hips:          ['hips', 'pelvis', 'root_hips', 'hip', 'c_hips'],
+      Spine:         ['spine', 'spine0', 'spine_01', 'abdomen', 'waist'],
+      Spine1:        ['spine1', 'spine_02', 'chest_lower', 'torso'],
+      Spine2:        ['spine2', 'spine_03', 'chest', 'upperchest', 'ribcage'],
+      Neck:          ['neck', 'neck_01'],
+      Head:          ['head', 'head_01'],
+
+      LeftShoulder:  ['leftshoulder', 'shoulder_l', 'clavicle_l', 'l_clavicle', 'l_shoulder'],
+      LeftArm:       ['leftarm', 'leftupperarm', 'upperarm_l', 'arm_l', 'l_upperarm', 'l_arm'],
+      LeftForeArm:   ['leftforearm', 'leftlowerarm', 'lowerarm_l', 'forearm_l', 'elbow_l', 'l_forearm'],
+      LeftHand:      ['lefthand', 'hand_l', 'wrist_l', 'l_hand'],
+
+      RightShoulder: ['rightshoulder', 'shoulder_r', 'clavicle_r', 'r_clavicle', 'r_shoulder'],
+      RightArm:      ['rightarm', 'rightupperarm', 'upperarm_r', 'arm_r', 'r_upperarm', 'r_arm'],
+      RightForeArm:  ['rightforearm', 'rightlowerarm', 'lowerarm_r', 'forearm_r', 'elbow_r', 'r_forearm'],
+      RightHand:     ['righthand', 'hand_r', 'wrist_r', 'r_hand'],
+
+      LeftUpLeg:     ['leftupleg', 'leftthigh', 'thigh_l', 'upperleg_l', 'hip_l', 'l_thigh', 'l_upleg'],
+      LeftLeg:       ['leftleg', 'leftshin', 'leftcalf', 'calf_l', 'shin_l', 'lowerleg_l', 'knee_l', 'l_calf', 'l_leg'],
+      LeftFoot:      ['leftfoot', 'foot_l', 'ankle_l', 'l_foot'],
+      LeftToeBase:   ['lefttoebase', 'lefttoe', 'toe_l', 'ball_l', 'l_toe'],
+
+      RightUpLeg:    ['rightupleg', 'rightthigh', 'thigh_r', 'upperleg_r', 'hip_r', 'r_thigh', 'r_upleg'],
+      RightLeg:      ['rightleg', 'rightshin', 'rightcalf', 'calf_r', 'shin_r', 'lowerleg_r', 'knee_r', 'r_calf', 'r_leg'],
+      RightFoot:     ['rightfoot', 'foot_r', 'ankle_r', 'r_foot'],
+      RightToeBase:  ['righttoebase', 'righttoe', 'toe_r', 'ball_r', 'r_toe']
+    };
+
+    /**
+     * Traverses any Three.js Object3D / SkinnedMesh hierarchy and maps discovered
+     * `THREE.Bone` instances into a standardized `boneMap` dictionary.
+     *
+     * @param {THREE.Object3D} rootObject - Root scene or character armature.
+     * @returns {Record<string, THREE.Bone>} Standardized humanoid bone dictionary.
+     */
+    function resolveBoneMap(rootObject) {
+      const discoveredBones = [];
+      rootObject.traverse((node) => {
+        if (node.isBone) {
+          discoveredBones.push(node);
+        }
+      });
+
+      const normalizeName = (raw) =>
+        raw
+          .toLowerCase()
+          .replace(/^mixamorig:?/i, '')
+          .replace(/^(armature|character1|bip01|j_bip_c_|j_bip_)[_:]?/i, '')
+          .replace(/[^a-z0-9_]/g, '');
+
+      const boneMap = {};
+
+      for (const [canonicalKey, aliases] of Object.entries(HUMANOID_BONE_ALIASES)) {
+        // 1. Exact canonical match first
+        let match = discoveredBones.find((b) => b.name === canonicalKey);
+
+        // 2. Normalized alias match
+        if (!match) {
+          match = discoveredBones.find((b) => {
+            const norm = normalizeName(b.name);
+            return aliases.includes(norm) || norm === canonicalKey.toLowerCase();
+          });
+        }
+
+        if (match) {
+          boneMap[canonicalKey] = match;
+        }
+      }
+
+      return boneMap;
+    }
+
+    /**
+     * Captures rest-pose local quaternions and local bone-to-child directions for
+     * every mapped bone. Essential when retargeting onto external GLTF/Mixamo rigs
+     * whose local bone axes may point along `+Y`, `+X`, or `+Z` instead of `-Y`.
+     *
+     * @param {Record<string, THREE.Bone>} boneMap - Standardized bone map.
+     * @returns {Record<string, { bindLocalQuat: THREE.Quaternion, bindWorldQuat: THREE.Quaternion, restBoneDirLocal: THREE.Vector3 }>}
+     */
+    function captureRestPoseData(boneMap) {
+      const restPoseData = {};
+      const childPairs = {
+        LeftUpLeg: 'LeftLeg',
+        LeftLeg: 'LeftFoot',
+        RightUpLeg: 'RightLeg',
+        RightLeg: 'RightFoot',
+        LeftArm: 'LeftForeArm',
+        LeftForeArm: 'LeftHand',
+        RightArm: 'RightForeArm',
+        RightForeArm: 'RightHand'
+      };
+
+      // Update world matrices before sampling rest pose
+      if (boneMap.Hips) {
+        boneMap.Hips.updateWorldMatrix(true, true);
+      }
+
+      for (const [key, bone] of Object.entries(boneMap)) {
+        const bindLocalQuat = bone.quaternion.clone();
+        const bindWorldQuat = new THREE.Quaternion();
+        bone.getWorldQuaternion(bindWorldQuat);
+
+        // Determine local vector pointing toward child bone (defaults to (0, -1, 0))
+        let restBoneDirLocal = new THREE.Vector3(0, -1, 0);
+        const childKey = childPairs[key];
+        if (childKey && boneMap[childKey] && boneMap[childKey].position.lengthSq() > 1e-6) {
+          restBoneDirLocal = boneMap[childKey].position.clone().normalize();
+        }
+
+        restPoseData[key] = {
+          bindLocalQuat,
+          bindWorldQuat,
+          restBoneDirLocal
+        };
+      }
+
+      return restPoseData;
+    }
+
+    // =========================================================================
+    // LAYER 1: STAIR ENVIRONMENT (INFINITE RECYCLING GEOMETRY & TARGET MATH)
+    // =========================================================================
+
+    /**
+     * Manages the endless architectural staircase and exposes pure mathematical
+     * coordinates for any step index `k`.
+     */
+    class StairEnvironment {
+      /**
+       * @param {THREE.Scene} scene - Target Three.js scene.
+       * @param {Object} [config] - Stair dimensions in meters.
+       */
+      constructor(scene, config = {}) {
+        this.stepRise = config.stepRise ?? 0.22;     // Height per riser (m)
+        this.stepRun = config.stepRun ?? 0.34;       // Depth per tread (m)
+        this.stepWidth = config.stepWidth ?? 1.85;   // Stair width (m)
+        this.totalSteps = config.totalSteps ?? 34;   // Pooled step count
+        this.startIndex = config.startIndex ?? -10;  // Steps behind character
+
+        this.stairGroup = new THREE.Group();
+        this.stairGroup.name = 'StaircaseEnvironment';
+        scene.add(this.stairGroup);
+
+        this.railAssembly = new THREE.Group();
+        this.railAssembly.name = 'StaircaseHandrails';
+        scene.add(this.railAssembly);
+
+        this.stepPool = [];
+        this._buildGeometry();
+      }
+
+      /**
+       * Pure mathematical query: returns the exact world position on the top
+       * tread center of step `stepIndex`.
+       *
+       * @param {number} stepIndex - Integer or fractional stair index.
+       * @param {number} [lateralOffsetX=0] - Lateral X offset from stair centerline.
+       * @returns {THREE.Vector3} World coordinates on the tread surface.
+       */
+      getStepTarget(stepIndex, lateralOffsetX = 0) {
+        return new THREE.Vector3(
+          lateralOffsetX,
+          stepIndex * this.stepRise,
+          stepIndex * this.stepRun
+        );
+      }
+
+      /** Builds pooled step treads, risers, glowing edge nosings, and handrails. */
+      _buildGeometry() {
+        const treadMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.45,
+          metalness: 0.2
+        });
+        const riserMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.7,
+          metalness: 0.1
+        });
+        const nosingMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.55,
+          roughness: 0.25
+        });
+        const stringerMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.4,
+          metalness: 0.5
+        });
+        const handrailMat = new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          roughness: 0.25,
+          metalness: 0.8
+        });
+
+        const treadGeo = new THREE.BoxGeometry(this.stepWidth, 0.045, this.stepRun + 0.015);
+        const riserGeo = new THREE.BoxGeometry(this.stepWidth - 0.04, this.stepRise, 0.03);
+        const nosingGeo = new THREE.BoxGeometry(this.stepWidth - 0.02, 0.012, 0.018);
+        const postGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.92, 10);
+
+        for (let i = 0; i < this.totalSteps; i++) {
+          const stepUnit = new THREE.Group();
+
+          const tread = new THREE.Mesh(treadGeo, treadMat);
+          tread.position.set(0, -0.0225, 0);
+          tread.receiveShadow = true;
+          tread.castShadow = true;
+          stepUnit.add(tread);
+
+          const riser = new THREE.Mesh(riserGeo, riserMat);
+          riser.position.set(0, -this.stepRise * 0.5, -this.stepRun * 0.5 + 0.015);
+          riser.receiveShadow = true;
+          riser.castShadow = true;
+          stepUnit.add(riser);
+
+          const nosing = new THREE.Mesh(nosingGeo, nosingMat);
+          nosing.position.set(0, -0.004, -this.stepRun * 0.5);
+          stepUnit.add(nosing);
+
+          const leftPost = new THREE.Mesh(postGeo, stringerMat);
+          leftPost.position.set(-this.stepWidth * 0.5 + 0.06, 0.45, 0);
+          leftPost.castShadow = true;
+          leftPost.name = 'leftPost';
+          stepUnit.add(leftPost);
+
+          const rightPost = new THREE.Mesh(postGeo, stringerMat);
+          rightPost.position.set(this.stepWidth * 0.5 - 0.06, 0.45, 0);
+          rightPost.castShadow = true;
+          rightPost.name = 'rightPost';
+          stepUnit.add(rightPost);
+
+          this.stairGroup.add(stepUnit);
+          this.stepPool.push(stepUnit);
+        }
+
+        // Continuous sloped stringers and handrails
+        const slopeAngle = Math.atan2(this.stepRise, this.stepRun);
+        const slopeLength = this.totalSteps * Math.hypot(this.stepRise, this.stepRun);
+        const stringerGeo = new THREE.BoxGeometry(0.06, 0.24, slopeLength);
+        const handrailGeo = new THREE.CylinderGeometry(0.026, 0.026, slopeLength, 14);
+        handrailGeo.rotateX(Math.PI / 2);
+
+        [-1, 1].forEach((side) => {
+          const xPos = side * (this.stepWidth * 0.5 - 0.06);
+
+          const stringer = new THREE.Mesh(stringerGeo, stringerMat);
+          stringer.position.set(xPos, -0.14, 0);
+          stringer.rotation.x = -slopeAngle;
+          stringer.castShadow = true;
+          stringer.receiveShadow = true;
+          this.railAssembly.add(stringer);
+
+          const handrail = new THREE.Mesh(handrailGeo, handrailMat);
+          handrail.position.set(xPos, 0.90, 0);
+          handrail.rotation.x = -slopeAngle;
+          handrail.castShadow = true;
+          this.railAssembly.add(handrail);
+        });
+      }
+
+      /**
+       * Seamlessly recycles step meshes ahead of the climbing character.
+       * @param {number} currentStepFloat - Current continuous step progress.
+       */
+      update(currentStepFloat) {
+        const baseStep = Math.floor(currentStepFloat) + this.startIndex;
+
+        for (let i = 0; i < this.totalSteps; i++) {
+          const stepIdx = baseStep + i;
+          const unit = this.stepPool[i];
+          unit.position.set(
+            0,
+            stepIdx * this.stepRise,
+            stepIdx * this.stepRun
+          );
+
+          const showPost = Math.abs(stepIdx) % 3 === 0;
+          unit.getObjectByName('leftPost').visible = showPost;
+          unit.getObjectByName('rightPost').visible = showPost;
+        }
+
+        const centerStep = currentStepFloat + 4;
+        this.railAssembly.position.set(
+          0,
+          centerStep * this.stepRise,
+          centerStep * this.stepRun
+        );
+      }
+    }
+
+    // =========================================================================
+    // LAYER 2: HUMANOID RIG BUILDER (MIXAMO-SCHEMA THREE.BONE HIERARCHY)
+    // =========================================================================
+
+    /**
+     * Builds a standardized 22-bone human skeleton (`THREE.Bone` + `THREE.Skeleton`)
+     * using Mixamo-compatible canonical bone names and clean local `-Y` limb axes.
+     */
+    class HumanoidRigBuilder {
+      /**
+       * @param {THREE.Scene} scene - Target Three.js scene.
+       * @param {Object} [proportions] - Anatomical bone segment lengths (meters).
+       */
+      constructor(scene, proportions = {}) {
+        this.proportions = {
+          hipWidth: proportions.hipWidth ?? 0.14,
+          thighLength: proportions.thighLength ?? 0.44,
+          shinLength: proportions.shinLength ?? 0.43,
+          footLength: proportions.footLength ?? 0.16,
+          ankleHeight: proportions.ankleHeight ?? 0.065,
+          spineLength: proportions.spineLength ?? 0.17,
+          spine1Length: proportions.spine1Length ?? 0.17,
+          spine2Length: proportions.spine2Length ?? 0.18,
+          neckLength: proportions.neckLength ?? 0.11,
+          headRadius: proportions.headRadius ?? 0.135,
+          shoulderWidth: proportions.shoulderWidth ?? 0.21,
+          upperArmLength: proportions.upperArmLength ?? 0.30,
+          foreArmLength: proportions.foreArmLength ?? 0.28
+        };
+
+        this.root = new THREE.Group();
+        this.root.name = 'HumanoidCharacterRoot';
+        scene.add(this.root);
+
+        this.boneMap = {};
+        this.allBones = [];
+        this.jointMarkers = [];
+
+        this._buildBones();
+
+        this.skeleton = new THREE.Skeleton(this.allBones);
+        this.skeletonHelper = new THREE.SkeletonHelper(this.boneMap.Hips);
+        this.skeletonHelper.material.linewidth = 2;
+        scene.add(this.skeletonHelper);
+      }
+
+      /** Creates a named `THREE.Bone` and registers it in `boneMap`. */
+      _addBone(name, parent, offset = [0, 0, 0]) {
+        const bone = new THREE.Bone();
+        bone.name = name;
+        bone.position.set(offset[0], offset[1], offset[2]);
+        parent.add(bone);
+
+        this.boneMap[name] = bone;
+        this.allBones.push(bone);
+
+        // Glowing joint gizmo for visual rig inspection
+        const marker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.022, 12, 12),
+          new THREE.MeshBasicMaterial({
+            color: 0x34d399,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.92
+          })
+        );
+        marker.renderOrder = 999;
+        bone.add(marker);
+        this.jointMarkers.push(marker);
+
+        return bone;
+      }
+
+      /** Constructs the 22-bone humanoid hierarchy. */
+      _buildBones() {
+        const p = this.proportions;
+
+        // Pelvis Root
+        const hips = this._addBone('Hips', this.root, [0, 0.93, 0]);
+
+        // Spine & Head Chain
+        const spine = this._addBone('Spine', hips, [0, p.spineLength, 0]);
+        const spine1 = this._addBone('Spine1', spine, [0, p.spine1Length, 0]);
+        const spine2 = this._addBone('Spine2', spine1, [0, p.spine2Length, 0]);
+        const neck = this._addBone('Neck', spine2, [0, p.neckLength, 0]);
+        this._addBone('Head', neck, [0, p.headRadius * 1.15, 0]);
+
+        // Left Arm Chain
+        const lShoulder = this._addBone('LeftShoulder', spine2, [p.shoulderWidth * 0.45, -0.02, 0]);
+        const lArm = this._addBone('LeftArm', lShoulder, [p.shoulderWidth * 0.55, 0, 0]);
+        const lForeArm = this._addBone('LeftForeArm', lArm, [0, -p.upperArmLength, 0]);
+        this._addBone('LeftHand', lForeArm, [0, -p.foreArmLength, 0]);
+
+        // Right Arm Chain
+        const rShoulder = this._addBone('RightShoulder', spine2, [-p.shoulderWidth * 0.45, -0.02, 0]);
+        const rArm = this._addBone('RightArm', rShoulder, [-p.shoulderWidth * 0.55, 0, 0]);
+        const rForeArm = this._addBone('RightForeArm', rArm, [0, -p.upperArmLength, 0]);
+        this._addBone('RightHand', rForeArm, [0, -p.foreArmLength, 0]);
+
+        // Left Leg Chain
+        const lUpLeg = this._addBone('LeftUpLeg', hips, [p.hipWidth, -0.02, 0]);
+        const lLeg = this._addBone('LeftLeg', lUpLeg, [0, -p.thighLength, 0]);
+        const lFoot = this._addBone('LeftFoot', lLeg, [0, -p.shinLength, 0]);
+        this._addBone('LeftToeBase', lFoot, [0, -0.03, p.footLength]);
+
+        // Right Leg Chain
+        const rUpLeg = this._addBone('RightUpLeg', hips, [-p.hipWidth, -0.02, 0]);
+        const rLeg = this._addBone('RightLeg', rUpLeg, [0, -p.thighLength, 0]);
+        const rFoot = this._addBone('RightFoot', rLeg, [0, -p.shinLength, 0]);
+        this._addBone('RightToeBase', rFoot, [0, -0.03, p.footLength]);
+      }
+
+      /** Toggles visibility of the skeleton lines and joint gizmos. */
+      setRigVisible(visible) {
+        this.skeletonHelper.visible = visible;
+        this.jointMarkers.forEach((m) => (m.visible = visible));
+      }
+    }
+
+    // =========================================================================
+    // LAYER 3: PROCEDURAL STAIR-CLIMBING ANIMATOR (PURE SKELETAL ENGINE)
+    // =========================================================================
+
+    /**
+     * Pure skeletal procedural animation engine with ZERO mesh dependencies.
+     * Can drive any humanoid `boneMap` (internal stickman or external GLTF/Mixamo rig).
+     *
+     * @ai-note To extract this engine into another project, copy:
+     *   1) `resolveBoneMap()` and `captureRestPoseData()`
+     *   2) `StairClimbProceduralAnimator` class
+     *   3) Any object implementing `getStepTarget(stepIndex, lateralOffsetX)` + `stepRise`
+     */
+    class StairClimbProceduralAnimator {
+      /**
+       * @param {Record<string, THREE.Bone>} boneMap - Resolved humanoid bone dictionary.
+       * @param {StairEnvironment} stairProvider - Stair coordinate provider.
+       * @param {Object} [options] - Optional retargeting parameters.
+       * @param {Record<string, Object>} [options.restPoseData] - Rest pose data from `captureRestPoseData()`.
+       * @param {number} [options.ankleHeight=0.065] - Vertical offset from stair tread to ankle joint (m).
+       * @param {THREE.Scene} [options.debugScene] - Optional scene to render IK target & pole vector gizmos.
+       */
+      constructor(boneMap, stairProvider, options = {}) {
+        this.bones = boneMap;
+        this.stairs = stairProvider;
+        this.restPose = options.restPoseData || captureRestPoseData(boneMap);
+        this.ankleHeight = options.ankleHeight ?? 0.065;
+
+        // Auto-measured anatomical metrics populated by `calibrateFromSkeleton()`
+        this.metrics = {
+          hipWidth: 0.14,
+          leftThighLength: 0.44,
+          leftShinLength: 0.43,
+          rightThighLength: 0.44,
+          rightShinLength: 0.43,
+          standingHipOffset: 0.875
+        };
+
+        // Pre-allocated scratch vectors & quaternions (zero GC allocations per frame)
+        this._vRootPos = new THREE.Vector3();
+        this._vToTarget = new THREE.Vector3();
+        this._vToPole = new THREE.Vector3();
+        this._vBendNormal = new THREE.Vector3();
+        this._vUpperDir = new THREE.Vector3();
+        this._vLowerDir = new THREE.Vector3();
+        this._qParentWorld = new THREE.Quaternion();
+        this._qDesiredWorld = new THREE.Quaternion();
+        this._qAlign = new THREE.Quaternion();
+        this._euler = new THREE.Euler();
+
+        this.calibrateFromSkeleton();
+
+        // Optional IK visual debug markers (Targets = Rose spheres, Poles = Amber spheres)
+        this.debugGroup = null;
+        if (options.debugScene) {
+          this._initDebugMarkers(options.debugScene);
+        }
+      }
+
+      /**
+       * Automatically measures bone lengths and hip width directly from the target
+       * skeleton's world positions. Guarantees that taller/shorter characters never
+       * hyper-extend their knees or clip into stair treads.
+       */
+      calibrateFromSkeleton() {
+        const b = this.bones;
+        if (!b.Hips || !b.LeftUpLeg || !b.LeftLeg || !b.LeftFoot) return;
+
+        b.Hips.updateWorldMatrix(true, true);
+
+        const pHips = new THREE.Vector3();
+        const pLUp = new THREE.Vector3();
+        const pLLeg = new THREE.Vector3();
+        const pLFoot = new THREE.Vector3();
+        const pRUp = new THREE.Vector3();
+        const pRLeg = new THREE.Vector3();
+        const pRFoot = new THREE.Vector3();
+
+        b.Hips.getWorldPosition(pHips);
+        b.LeftUpLeg.getWorldPosition(pLUp);
+        b.LeftLeg.getWorldPosition(pLLeg);
+        b.LeftFoot.getWorldPosition(pLFoot);
+
+        b.RightUpLeg.getWorldPosition(pRUp);
+        b.RightLeg.getWorldPosition(pRLeg);
+        b.RightFoot.getWorldPosition(pRFoot);
+
+        this.metrics.hipWidth = Math.max(0.08, Math.abs(pLUp.x - pHips.x));
+        this.metrics.leftThighLength = pLUp.distanceTo(pLLeg);
+        this.metrics.leftShinLength = pLLeg.distanceTo(pLFoot);
+        this.metrics.rightThighLength = pRUp.distanceTo(pRLeg);
+        this.metrics.rightShinLength = pRLeg.distanceTo(pRFoot);
+
+        // Compute optimal cruising pelvis height above the stair slope so legs have
+        // a natural slight bend at peak stance without over-stretching
+        const avgLegLength =
+          0.5 *
+          (this.metrics.leftThighLength +
+            this.metrics.leftShinLength +
+            this.metrics.rightThighLength +
+            this.metrics.rightShinLength);
+
+        this.metrics.standingHipOffset = avgLegLength * 0.94 + this.ankleHeight;
+      }
+
+      /** Creates optional 3D gizmos showing live IK ankle targets and knee/elbow poles. */
+      _initDebugMarkers(scene) {
+        this.debugGroup = new THREE.Group();
+        this.debugGroup.visible = false;
+        scene.add(this.debugGroup);
+
+        const targetGeo = new THREE.SphereGeometry(0.036, 14, 14);
+        const poleGeo = new THREE.SphereGeometry(0.028, 12, 12);
+        const targetMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, depthTest: false });
+        const poleMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthTest: false });
+
+        this.debugMarkers = {
+          leftAnkleTarget: new THREE.Mesh(targetGeo, targetMat),
+          rightAnkleTarget: new THREE.Mesh(targetGeo, targetMat),
+          leftKneePole: new THREE.Mesh(poleGeo, poleMat),
+          rightKneePole: new THREE.Mesh(poleGeo, poleMat)
+        };
+
+        Object.values(this.debugMarkers).forEach((m) => {
+          m.renderOrder = 1000;
+          this.debugGroup.add(m);
+        });
+      }
+
+      /** Toggles visibility of IK Target & Pole debug gizmos. */
+      setDebugVisible(visible) {
+        if (this.debugGroup) {
+          this.debugGroup.visible = visible;
+        }
+      }
+
+      /** Hermite smoothstep interpolation helper. */
+      _smoothstep(edge0, edge1, x) {
+        const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+      }
+
+      /**
+       * Analytical 2-Bone Inverse Kinematics (IK) Solver using the Law of Cosines.
+       * Works with BOTH local `-Y` procedural rigs and arbitrary external GLTF/Mixamo
+       * rest-pose bone orientations via `restBoneDirLocal` & `bindWorldQuat`.
+       *
+       * @param {THREE.Bone} rootBone - Upper limb bone (e.g., `LeftUpLeg` or `LeftArm`).
+       * @param {THREE.Bone} midBone - Lower limb bone (e.g., `LeftLeg` or `LeftForeArm`).
+       * @param {THREE.Bone} endBone - Effector bone (e.g., `LeftFoot` or `LeftHand`).
+       * @param {string} rootKey - Canonical key of `rootBone` in `this.restPose`.
+       * @param {string} midKey - Canonical key of `midBone` in `this.restPose`.
+       * @param {THREE.Vector3} targetWorldPos - Desired world position of `endBone`.
+       * @param {THREE.Vector3} poleWorldPos - World pole target controlling knee/elbow bend plane.
+       */
+      solveTwoBoneIK(rootBone, midBone, endBone, rootKey, midKey, targetWorldPos, poleWorldPos) {
+        rootBone.parent.updateWorldMatrix(true, false);
+        rootBone.updateMatrixWorld(true);
+
+        rootBone.getWorldPosition(this._vRootPos);
+
+        const lenA = midBone.position.length();
+        const lenB = endBone.position.length();
+
+        this._vToTarget.subVectors(targetWorldPos, this._vRootPos);
+        let dist = this._vToTarget.length();
+
+        // Clamp reach to [|lenA - lenB| + eps, (lenA + lenB) * 0.996] to avoid NaN
+        const maxReach = (lenA + lenB) * 0.996;
+        const minReach = Math.abs(lenA - lenB) + 0.01;
+        dist = THREE.MathUtils.clamp(dist, minReach, maxReach);
+
+        const targetDir = this._vToTarget.clone().normalize();
+
+        // Law of Cosines for interior angle at root joint
+        const cosAngleA = THREE.MathUtils.clamp(
+          (lenA * lenA + dist * dist - lenB * lenB) / (2 * lenA * dist),
+          -1.0,
+          1.0
+        );
+        const angleA = Math.acos(cosAngleA);
+
+        // Compute bend plane normal perpendicular to target direction and pole vector
+        this._vToPole.subVectors(poleWorldPos, this._vRootPos);
+        this._vBendNormal.crossVectors(targetDir, this._vToPole);
+        if (this._vBendNormal.lengthSq() < 1e-6) {
+          this._vBendNormal.set(1, 0, 0);
+        } else {
+          this._vBendNormal.normalize();
+        }
+
+        // Upper bone world direction rotated toward pole vector
+        this._vUpperDir.copy(targetDir).applyAxisAngle(this._vBendNormal, angleA).normalize();
+
+        // Mid joint world position & lower bone world direction
+        const midWorldPos = this._vRootPos.clone().addScaledVector(this._vUpperDir, lenA);
+        const clampedTarget = this._vRootPos.clone().addScaledVector(targetDir, dist);
+        this._vLowerDir.subVectors(clampedTarget, midWorldPos).normalize();
+
+        // Retarget rootBone rotation preserving rest-pose local axis
+        const rootRest = this.restPose[rootKey];
+        rootBone.parent.getWorldQuaternion(this._qParentWorld);
+        this._qDesiredWorld.setFromUnitVectors(rootRest.restBoneDirLocal, this._vUpperDir);
+        rootBone.quaternion.copy(this._qParentWorld).invert().multiply(this._qDesiredWorld);
+        rootBone.updateMatrixWorld(true);
+
+        // Retarget midBone rotation preserving rest-pose local axis
+        const midRest = this.restPose[midKey];
+        rootBone.getWorldQuaternion(this._qParentWorld);
+        this._qDesiredWorld.setFromUnitVectors(midRest.restBoneDirLocal, this._vLowerDir);
+        midBone.quaternion.copy(this._qParentWorld).invert().multiply(this._qDesiredWorld);
+        midBone.updateMatrixWorld(true);
+      }
+
+      /**
+       * Computes world ankle target position and foot pitch angle for either foot
+       * across a 2-step cyclic gait (`gaitProgress` advances 1.0 per step climbed).
+       *
+       * @param {number} gaitProgress - Continuous stair step counter.
+       * @param {boolean} isRightFoot - `true` for Right leg, `false` for Left leg.
+       * @returns {{ position: THREE.Vector3, pitch: number, isSwinging: boolean }}
+       */
+      computeFootTrajectory(gaitProgress, isRightFoot) {
+        const shifted = isRightFoot ? gaitProgress : gaitProgress - 1.0;
+        const cycleIndex = Math.floor(shifted * 0.5);
+        const cyclePhase = shifted - cycleIndex * 2.0; // [0, 2)
+
+        const xOffset = isRightFoot ? -this.metrics.hipWidth : this.metrics.hipWidth;
+        const startStep = cycleIndex * 2 + (isRightFoot ? -1 : 0);
+        const endStep = startStep + 2;
+
+        const startPos = this.stairs.getStepTarget(startStep, xOffset);
+        startPos.y += this.ankleHeight;
+
+        const endPos = this.stairs.getStepTarget(endStep, xOffset);
+        endPos.y += this.ankleHeight;
+
+        const pos = new THREE.Vector3();
+        let footPitch = 0;
+
+        if (cyclePhase < 1.0) {
+          // === SWING PHASE [0, 1): Lifts cleanly over intermediate step nosing ===
+          const u = cyclePhase;
+          const zEase = this._smoothstep(0.05, 0.95, u);
+          pos.z = THREE.MathUtils.lerp(startPos.z, endPos.z, zEase);
+          pos.x = xOffset;
+
+          const yEase = this._smoothstep(0.0, 0.92, u);
+          const clearanceArc = Math.sin(u * Math.PI) * (this.stairs.stepRise * 0.84);
+          pos.y = THREE.MathUtils.lerp(startPos.y, endPos.y, yEase) + clearanceArc;
+
+          // Toe-off plantarflexion -> mid-swing dorsiflexion -> flat heel-strike
+          if (u < 0.25) {
+            footPitch = Math.sin((u / 0.25) * Math.PI) * 0.35;
+          } else {
+            footPitch = -Math.sin(((u - 0.25) / 0.75) * Math.PI) * 0.22;
+          }
+        } else {
+          // === STANCE PHASE [1, 2): Zero-slip firm contact on stair tread ===
+          const stanceU = cyclePhase - 1.0;
+          pos.copy(endPos);
+
+          // Pre-swing heel lift at end of stance (stanceU > 0.78)
+          if (stanceU > 0.78) {
+            const preLift = (stanceU - 0.78) / 0.22;
+            const liftEase = preLift * preLift;
+            pos.y += liftEase * 0.032;
+            pos.z += liftEase * 0.025;
+            footPitch = liftEase * 0.26;
+          }
+        }
+
+        return {
+          position: pos,
+          pitch: footPitch,
+          isSwinging: cyclePhase < 1.0
+        };
+      }
+
+      /**
+       * Helper to apply an Euler delta rotation on top of a bone's captured rest pose.
+       * Ensures compatibility with both procedural rigs and external GLTF bind poses.
+       */
+      _applySpineDeltaEuler(boneKey, rx, ry, rz) {
+        const bone = this.bones[boneKey];
+        const rest = this.restPose[boneKey];
+        if (!bone || !rest) return;
+
+        this._euler.set(rx, ry, rz, 'YXZ');
+        this._qAlign.setFromEuler(this._euler);
+        bone.quaternion.copy(rest.bindLocalQuat).multiply(this._qAlign);
+      }
+
+      /**
+       * Advances the entire humanoid skeleton pose for the given `gaitProgress`.
+       *
+       * @param {number} gaitProgress - Continuous stair step progress (1.0 = 1 step).
+       * @returns {{ stepCount: number, isRightSwinging: boolean, hipWorldPos: THREE.Vector3 }}
+       */
+      update(gaitProgress) {
+        const b = this.bones;
+        const rightFoot = this.computeFootTrajectory(gaitProgress, true);
+        const leftFoot = this.computeFootTrajectory(gaitProgress, false);
+
+        const gaitAngle = gaitProgress * Math.PI;
+
+        // 1. Pelvis (Hips) trajectory along stair incline
+        const basePos = this.stairs.getStepTarget(gaitProgress, 0);
+        const verticalBob = -Math.abs(Math.sin(gaitAngle)) * 0.032;
+        const lateralShift = -Math.sin(gaitAngle) * 0.042;
+
+        b.Hips.position.set(
+          lateralShift,
+          basePos.y + this.metrics.standingHipOffset,
+          basePos.z - 0.03
+        );
+        b.Hips.position.y += verticalBob;
+
+        this._applySpineDeltaEuler(
+          'Hips',
+          0.09,
+          Math.sin(gaitAngle) * 0.09,
+          -Math.sin(gaitAngle) * 0.045
+        );
+
+        // 2. Distributed Spine, Neck & Head counter-rotation + forward balance lean
+        const forwardLean = 0.14;
+        const twist = -Math.sin(gaitAngle) * 0.19;
+        const sway = Math.sin(gaitAngle) * 0.05;
+
+        this._applySpineDeltaEuler('Spine', forwardLean * 0.35, twist * 0.35, sway * 0.35);
+        this._applySpineDeltaEuler('Spine1', forwardLean * 0.35, twist * 0.35, sway * 0.35);
+        this._applySpineDeltaEuler('Spine2', forwardLean * 0.30, twist * 0.30, sway * 0.30);
+
+        // Stabilize Neck & Head so gaze remains level up the staircase
+        this._applySpineDeltaEuler('Neck', -forwardLean * 0.45, Math.sin(gaitAngle) * 0.08, 0);
+        this._applySpineDeltaEuler('Head', -forwardLean * 0.45 + 0.04, Math.sin(gaitAngle) * 0.06, 0);
+
+        b.Hips.updateWorldMatrix(true, true);
+
+        // 3. Solve Left & Right Leg 2-Bone IK with forward knee pole vectors
+        const leftKneePole = new THREE.Vector3(
+          b.Hips.position.x + this.metrics.hipWidth + 0.03,
+          b.Hips.position.y - 0.25,
+          b.Hips.position.z + 0.65
+        );
+        const rightKneePole = new THREE.Vector3(
+          b.Hips.position.x - this.metrics.hipWidth - 0.03,
+          b.Hips.position.y - 0.25,
+          b.Hips.position.z + 0.65
+        );
+
+        this.solveTwoBoneIK(
+          b.LeftUpLeg, b.LeftLeg, b.LeftFoot,
+          'LeftUpLeg', 'LeftLeg',
+          leftFoot.position, leftKneePole
+        );
+        this.solveTwoBoneIK(
+          b.RightUpLeg, b.RightLeg, b.RightFoot,
+          'RightUpLeg', 'RightLeg',
+          rightFoot.position, rightKneePole
+        );
+
+        // 4. Orient Ankle/Foot bones parallel to stair tread + swing pitch
+        this._orientFootBone(b.LeftLeg, b.LeftFoot, 'LeftFoot', leftFoot.pitch);
+        this._orientFootBone(b.RightLeg, b.RightFoot, 'RightFoot', rightFoot.pitch);
+
+        // 5. Solve Left & Right Arm 2-Bone IK (natural counter-swinging arms)
+        if (b.LeftArm && b.LeftForeArm && b.LeftHand && b.RightArm && b.RightForeArm && b.RightHand) {
+          b.Hips.updateWorldMatrix(true, true);
+
+          const pLShoulder = new THREE.Vector3();
+          const pRShoulder = new THREE.Vector3();
+          b.LeftArm.getWorldPosition(pLShoulder);
+          b.RightArm.getWorldPosition(pRShoulder);
+
+          const leftSwing = Math.sin(gaitAngle);
+          const rightSwing = -Math.sin(gaitAngle);
+
+          const leftHandTarget = new THREE.Vector3(
+            pLShoulder.x + 0.05,
+            pLShoulder.y - 0.43 + Math.max(0, leftSwing) * 0.11,
+            pLShoulder.z + 0.14 + leftSwing * 0.24
+          );
+          const rightHandTarget = new THREE.Vector3(
+            pRShoulder.x - 0.05,
+            pRShoulder.y - 0.43 + Math.max(0, rightSwing) * 0.11,
+            pRShoulder.z + 0.14 + rightSwing * 0.24
+          );
+
+          const leftElbowPole = new THREE.Vector3(
+            pLShoulder.x + 0.14,
+            pLShoulder.y - 0.25,
+            pLShoulder.z - 0.55
+          );
+          const rightElbowPole = new THREE.Vector3(
+            pRShoulder.x - 0.14,
+            pRShoulder.y - 0.25,
+            pRShoulder.z - 0.55
+          );
+
+          this.solveTwoBoneIK(
+            b.LeftArm, b.LeftForeArm, b.LeftHand,
+            'LeftArm', 'LeftForeArm',
+            leftHandTarget, leftElbowPole
+          );
+          this.solveTwoBoneIK(
+            b.RightArm, b.RightForeArm, b.RightHand,
+            'RightArm', 'RightForeArm',
+            rightHandTarget, rightElbowPole
+          );
+        }
+
+        // Update optional IK debug markers
+        if (this.debugGroup && this.debugGroup.visible) {
+          this.debugMarkers.leftAnkleTarget.position.copy(leftFoot.position);
+          this.debugMarkers.rightAnkleTarget.position.copy(rightFoot.position);
+          this.debugMarkers.leftKneePole.position.copy(leftKneePole);
+          this.debugMarkers.rightKneePole.position.copy(rightKneePole);
+        }
+
+        b.Hips.updateWorldMatrix(true, true);
+
+        return {
+          stepCount: Math.floor(gaitProgress),
+          isRightSwinging: rightFoot.isSwinging,
+          hipWorldPos: b.Hips.position.clone()
+        };
+      }
+
+      /** Aligns foot bone flat to the horizontal stair tread plus swing pitch. */
+      _orientFootBone(shinBone, footBone, footKey, pitchRadians) {
+        const rest = this.restPose[footKey];
+        shinBone.getWorldQuaternion(this._qParentWorld);
+        this._euler.set(pitchRadians, 0, 0, 'YXZ');
+        this._qDesiredWorld.setFromEuler(this._euler).multiply(rest.bindWorldQuat);
+        footBone.quaternion.copy(this._qParentWorld).invert().multiply(this._qDesiredWorld);
+      }
+    }
+
+    // =========================================================================
+    // LAYER 4: CHARACTER SKIN ADAPTER & EXTERNAL GLTF RETARGETING BRIDGE
+    // =========================================================================
+
+    /**
+     * Ready-to-use bridge function for AI assistants or developers retargeting this
+     * stair-climbing animation onto an external loaded GLTF/GLB/VRM model.
+     *
+     * @param {THREE.Object3D} gltfScene - Loaded `gltf.scene` containing `THREE.Bone`s.
+     * @param {Object} [options] - Optional calibration overrides.
+     * @param {number} [options.ankleHeight=0.07] - Height from ankle joint to shoe sole.
+     * @returns {{ boneMap: Record<string, THREE.Bone>, restPoseData: Object, ankleHeight: number }}
+     */
+    function attachExternalGLTFCharacter(gltfScene, options = {}) {
+      const boneMap = resolveBoneMap(gltfScene);
+      const restPoseData = captureRestPoseData(boneMap);
+      return {
+        boneMap,
+        restPoseData,
+        ankleHeight: options.ankleHeight ?? 0.07
+      };
+    }
+
+    /**
+     * Builds and manages swappable 3D visual character skins (`stickman` and
+     * `mannequin`) attached to the exact same `boneMap` without modifying Layer 3.
+     */
+    class CharacterSkinAdapter {
+      /**
+       * @param {Record<string, THREE.Bone>} boneMap - Target skeleton bone map.
+       */
+      constructor(boneMap) {
+        this.bones = boneMap;
+        this.skins = {
+          stickman: [],
+          mannequin: []
+        };
+        this.activeSkin = 'stickman';
+        this.meshVisible = true;
+
+        this._buildStickmanSkin();
+        this._buildMannequinSkin();
+        this.setActiveSkin('stickman');
+      }
+
+      /** Attaches a mesh to a bone and registers it under `skinName`. */
+      _attach(skinName, bone, mesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        bone.add(mesh);
+        this.skins[skinName].push(mesh);
+        return mesh;
+      }
+
+      /** Creates a smooth capsule segment aligned between `parentBone` and `childBone`. */
+      _addLimbCylinder(skinName, parentBone, childBone, rTop, rBottom, mat) {
+        const offset = childBone.position;
+        const len = offset.length();
+        if (len < 0.001) return;
+
+        const geo = new THREE.CylinderGeometry(rTop, rBottom, len, 16);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(offset).multiplyScalar(0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), offset.clone().normalize());
+        this._attach(skinName, parentBone, mesh);
+      }
+
+      /** Skin 1: Sleek glowing Stickman Rig. */
+      _buildStickmanSkin() {
+        const b = this.bones;
+        const limbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.35 });
+        const jointMat = new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.35,
+          roughness: 0.2,
+          metalness: 0.6
+        });
+        const visorMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.85,
+          roughness: 0.1
+        });
+
+        // Pelvis & Shoulder crossbars
+        const hipSpan = Math.abs(b.LeftUpLeg.position.x) * 2;
+        const pelvisGeo = new THREE.CapsuleGeometry(0.042, hipSpan * 0.92, 8, 16);
+        pelvisGeo.rotateZ(Math.PI / 2);
+        this._attach('stickman', b.Hips, new THREE.Mesh(pelvisGeo, jointMat));
+
+        const shoulderSpan = (b.LeftShoulder.position.x + b.LeftArm.position.x) * 2;
+        const shoulderGeo = new THREE.CapsuleGeometry(0.038, shoulderSpan * 0.95, 8, 16);
+        shoulderGeo.rotateZ(Math.PI / 2);
+        const sBar = new THREE.Mesh(shoulderGeo, jointMat);
+        sBar.position.set(0, -0.02, 0);
+        this._attach('stickman', b.Spine2, sBar);
+
+        // Spine segments
+        this._addLimbCylinder('stickman', b.Hips, b.Spine, 0.055, 0.048, limbMat);
+        this._addLimbCylinder('stickman', b.Spine, b.Spine1, 0.062, 0.055, limbMat);
+        this._addLimbCylinder('stickman', b.Spine1, b.Spine2, 0.068, 0.062, limbMat);
+        this._addLimbCylinder('stickman', b.Spine2, b.Neck, 0.032, 0.042, limbMat);
+
+        // Head & Visor
+        this._attach('stickman', b.Head, new THREE.Mesh(new THREE.SphereGeometry(0.135, 24, 24), limbMat));
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.045, 0.06), visorMat);
+        visor.position.set(0, 0.015, 0.115);
+        this._attach('stickman', b.Head, visor);
+
+        // Arms
+        [
+          [b.LeftArm, b.LeftForeArm, b.LeftHand],
+          [b.RightArm, b.RightForeArm, b.RightHand]
+        ].forEach(([arm, fore, hand]) => {
+          this._attach('stickman', arm, new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 16), jointMat));
+          this._addLimbCylinder('stickman', arm, fore, 0.032, 0.027, limbMat);
+          this._attach('stickman', fore, new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 16), jointMat));
+          this._addLimbCylinder('stickman', fore, hand, 0.027, 0.022, limbMat);
+          this._attach('stickman', hand, new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 16), jointMat));
+        });
+
+        // Legs & Shoes
+        [
+          [b.LeftUpLeg, b.LeftLeg, b.LeftFoot],
+          [b.RightUpLeg, b.RightLeg, b.RightFoot]
+        ].forEach(([upLeg, leg, foot]) => {
+          this._attach('stickman', upLeg, new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 16), jointMat));
+          this._addLimbCylinder('stickman', upLeg, leg, 0.042, 0.034, limbMat);
+          this._attach('stickman', leg, new THREE.Mesh(new THREE.SphereGeometry(0.040, 16, 16), jointMat));
+          this._addLimbCylinder('stickman', leg, foot, 0.034, 0.028, limbMat);
+          this._attach('stickman', foot, new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 16), jointMat));
+
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.05, 0.22), jointMat);
+          shoe.position.set(0, -0.038, 0.072);
+          this._attach('stickman', foot, shoe);
+        });
+      }
+
+      /** Skin 2: Stylized Articulated 3D Mannequin (proves skin-independent retargeting). */
+      _buildMannequinSkin() {
+        const b = this.bones;
+        const armorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.25 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.6 });
+        const coreGlowMat = new THREE.MeshStandardMaterial({
+          color: 0xf59e0b,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.65,
+          roughness: 0.2
+        });
+
+        // Sculpted Pelvis & Ribcage Armor
+        const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.125, 0.16, 18), accentMat);
+        pelvis.scale.set(1.15, 1, 0.78);
+        this._attach('mannequin', b.Hips, pelvis);
+
+        const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.135, 0.22, 18), armorMat);
+        abdomen.scale.set(1.1, 1, 0.75);
+        abdomen.position.set(0, 0.08, 0);
+        this._attach('mannequin', b.Spine, abdomen);
+
+        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.22), armorMat);
+        chest.position.set(0, 0.06, 0.01);
+        this._attach('mannequin', b.Spine2, chest);
+
+        const chestCore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 16), coreGlowMat);
+        chestCore.rotation.x = Math.PI / 2;
+        chestCore.position.set(0, 0.07, 0.115);
+        this._attach('mannequin', b.Spine2, chestCore);
+
+        // Helmet Head
+        const helmet = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.06, 12, 20), armorMat);
+        this._attach('mannequin', b.Head, helmet);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.07), coreGlowMat);
+        visor.position.set(0, 0.015, 0.09);
+        this._attach('mannequin', b.Head, visor);
+
+        // Armored Limbs
+        [
+          [b.LeftArm, b.LeftForeArm, b.LeftHand],
+          [b.RightArm, b.RightForeArm, b.RightHand]
+        ].forEach(([arm, fore, hand]) => {
+          this._attach('mannequin', arm, new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 16), armorMat));
+          this._addLimbCylinder('mannequin', arm, fore, 0.052, 0.044, accentMat);
+          this._attach('mannequin', fore, new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 16), coreGlowMat));
+          this._addLimbCylinder('mannequin', fore, hand, 0.046, 0.036, armorMat);
+          this._attach('mannequin', hand, new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.07), accentMat));
+        });
+
+        [
+          [b.LeftUpLeg, b.LeftLeg, b.LeftFoot],
+          [b.RightUpLeg, b.RightLeg, b.RightFoot]
+        ].forEach(([upLeg, leg, foot]) => {
+          this._attach('mannequin', upLeg, new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), accentMat));
+          this._addLimbCylinder('mannequin', upLeg, leg, 0.072, 0.055, armorMat);
+          this._attach('mannequin', leg, new THREE.Mesh(new THREE.SphereGeometry(0.054, 16, 16), coreGlowMat));
+          this._addLimbCylinder('mannequin', leg, foot, 0.056, 0.042, accentMat);
+
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.065, 0.25), armorMat);
+          boot.position.set(0, -0.032, 0.075);
+          this._attach('mannequin', foot, boot);
+        });
+      }
+
+      /** Switches between `'stickman'` and `'mannequin'` skins. */
+      setActiveSkin(skinName) {
+        this.activeSkin = skinName;
+        this._syncVisibility();
+      }
+
+      /** Toggles character mesh visibility while keeping bone rig intact. */
+      setMeshVisible(visible) {
+        this.meshVisible = visible;
+        this._syncVisibility();
+      }
+
+      _syncVisibility() {
+        for (const [name, meshes] of Object.entries(this.skins)) {
+          const isVisible = this.meshVisible && name === this.activeSkin;
+          meshes.forEach((m) => (m.visible = isVisible));
+        }
+      }
+    }
+
+    // =========================================================================
+    // MAIN SCENE INITIALIZATION & INTERACTIVE APPLICATION BOOTSTRAP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0f19);
+    scene.fog = new THREE.FogExp2(0x0b0f19, 0.055);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(2.8, 1.8, 2.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.1;
+    controls.maxDistance = 12.0;
+
+    // Studio Lighting
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 22;
+    const shadowExtent = 5.5;
+    keyLight.shadow.camera.left = -shadowExtent;
+    keyLight.shadow.camera.right = shadowExtent;
+    keyLight.shadow.camera.top = shadowExtent;
+    keyLight.shadow.camera.bottom = -shadowExtent;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+    scene.add(keyLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+    rimLight.position.set(-4, 5, -4);
+    scene.add(rimLight);
+
+    const gridHelper = new THREE.GridHelper(30, 30, 0x1e293b, 0x111827);
+    gridHelper.position.y = -2.2;
+    scene.add(gridHelper);
+
+    // Instantiate the 4 Decoupled Layers
+    const stairEnv = new StairEnvironment(scene);
+    const rigBuilder = new HumanoidRigBuilder(scene);
+    const animator = new StairClimbProceduralAnimator(rigBuilder.boneMap, stairEnv, {
+      ankleHeight: rigBuilder.proportions.ankleHeight,
+      debugScene: scene
+    });
+    const skinAdapter = new CharacterSkinAdapter(rigBuilder.boneMap);
+
+    // Display calibrated leg length in HUD
+    const totalLegLen = animator.metrics.leftThighLength + animator.metrics.leftShinLength;
+    document.getElementById('stat-leg-len').textContent = `${totalLegLen.toFixed(2)}m`;
+
+    // Application Runtime State
+    const appState = {
+      isPlaying: true,
+      speed: 1.0,
+      followCamera: true,
+      gaitProgress: 0.0,
+      lastCameraTarget: new THREE.Vector3()
+    };
+
+    // =========================================================================
+    // UI EVENT BINDINGS
+    // =========================================================================
+    const btnPlayPause = document.getElementById('btn-play-pause');
+    const iconPlayPause = document.getElementById('icon-play-pause');
+    const labelPlayPause = document.getElementById('label-play-pause');
+    const btnResetCam = document.getElementById('btn-reset-cam');
+    const btnSkinStickman = document.getElementById('btn-skin-stickman');
+    const btnSkinMannequin = document.getElementById('btn-skin-mannequin');
+    const sliderSpeed = document.getElementById('slider-speed');
+    const valSpeed = document.getElementById('val-speed');
+    const chkRig = document.getElementById('chk-rig');
+    const chkMesh = document.getElementById('chk-mesh');
+    const chkIkDebug = document.getElementById('chk-ik-debug');
+    const chkFollow = document.getElementById('chk-follow');
+    const labelCamMode = document.getElementById('label-cam-mode');
+    const btnTogglePanel = document.getElementById('btn-toggle-panel');
+    const panelBody = document.getElementById('panel-body');
+
+    btnPlayPause.addEventListener('click', () => {
+      appState.isPlaying = !appState.isPlaying;
+      iconPlayPause.textContent = appState.isPlaying ? '⏸' : '▶';
+      labelPlayPause.textContent = appState.isPlaying ? 'Jeda' : 'Lanjut';
+    });
+
+    function selectSkinUI(skinName) {
+      skinAdapter.setActiveSkin(skinName);
+      if (skinName === 'stickman') {
+        btnSkinStickman.className = 'text-xs font-semibold py-1.5 px-2 rounded-md bg-sky-500 text-slate-950 shadow transition cursor-pointer';
+        btnSkinMannequin.className = 'text-xs font-medium py-1.5 px-2 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+      } else {
+        btnSkinMannequin.className = 'text-xs font-semibold py-1.5 px-2 rounded-md bg-amber-400 text-slate-950 shadow transition cursor-pointer';
+        btnSkinStickman.className = 'text-xs font-medium py-1.5 px-2 rounded-md text-slate-300 hover:text-white transition cursor-pointer';
+      }
+    }
+
+    btnSkinStickman.addEventListener('click', () => selectSkinUI('stickman'));
+    btnSkinMannequin.addEventListener('click', () => selectSkinUI('mannequin'));
+
+    sliderSpeed.addEventListener('input', (e) => {
+      appState.speed = parseFloat(e.target.value);
+      valSpeed.textContent = `${appState.speed.toFixed(1)}x`;
+    });
+
+    chkRig.addEventListener('change', (e) => rigBuilder.setRigVisible(e.target.checked));
+    chkMesh.addEventListener('change', (e) => skinAdapter.setMeshVisible(e.target.checked));
+    chkIkDebug.addEventListener('change', (e) => animator.setDebugVisible(e.target.checked));
+
+    chkFollow.addEventListener('change', (e) => {
+      appState.followCamera = e.target.checked;
+      labelCamMode.textContent = appState.followCamera ? 'Kamera Ikuti' : 'Kamera Bebas';
+    });
+
+    btnResetCam.addEventListener('click', () => {
+      appState.followCamera = true;
+      chkFollow.checked = true;
+      labelCamMode.textContent = 'Kamera Ikuti';
+
+      const hipsPos = rigBuilder.boneMap.Hips.position.clone();
+      controls.target.copy(hipsPos);
+      camera.position.set(hipsPos.x + 2.5, hipsPos.y + 0.75, hipsPos.z + 2.2);
+      appState.lastCameraTarget.copy(hipsPos);
+      controls.update();
+    });
+
+    let panelCollapsed = false;
+    btnTogglePanel.addEventListener('click', () => {
+      panelCollapsed = !panelCollapsed;
+      panelBody.style.display = panelCollapsed ? 'none' : 'block';
+      btnTogglePanel.textContent = panelCollapsed ? 'Tampilkan' : 'Sembunyikan';
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const statStepsEl = document.getElementById('stat-steps');
+    const statPhaseEl = document.getElementById('stat-phase');
+
+    // Initial frame update
+    stairEnv.update(appState.gaitProgress);
+    const initPose = animator.update(appState.gaitProgress);
+    appState.lastCameraTarget.copy(initPose.hipWorldPos);
+    controls.target.copy(initPose.hipWorldPos);
+    camera.position.set(
+      initPose.hipWorldPos.x + 2.5,
+      initPose.hipWorldPos.y + 0.75,
+      initPose.hipWorldPos.z + 2.2
+    );
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (appState.isPlaying) {
+        appState.gaitProgress += dt * 1.55 * appState.speed;
+      }
+
+      // 1. Update infinite staircase
+      stairEnv.update(appState.gaitProgress);
+
+      // 2. Solve skeletal pose & 2-Bone IK
+      const poseInfo = animator.update(appState.gaitProgress);
+
+      // 3. Update telemetry HUD
+      statStepsEl.textContent = poseInfo.stepCount;
+      if (poseInfo.isRightSwinging) {
+        statPhaseEl.textContent = 'Kanan Naik';
+        statPhaseEl.className = 'font-mono-code font-semibold text-sky-400 text-sm truncate';
+      } else {
+        statPhaseEl.textContent = 'Kiri Naik';
+        statPhaseEl.className = 'font-mono-code font-semibold text-emerald-400 text-sm truncate';
+      }
+
+      // 4. Keep lighting & reference grid tracking the character
+      const hipPos = poseInfo.hipWorldPos;
+      keyLight.position.set(hipPos.x + 3.5, hipPos.y + 5.5, hipPos.z + 2.5);
+      keyLight.target.position.copy(hipPos);
+      keyLight.target.updateMatrixWorld();
+
+      gridHelper.position.set(
+        0,
+        Math.floor(appState.gaitProgress / 10) * 10 * stairEnv.stepRise - 2.0,
+        Math.floor(appState.gaitProgress / 10) * 10 * stairEnv.stepRun
+      );
+
+      // 5. Smooth camera follow
+      if (appState.followCamera) {
+        const deltaMove = new THREE.Vector3().subVectors(hipPos, appState.lastCameraTarget);
+        camera.position.add(deltaMove);
+        controls.target.add(deltaMove);
+      }
+      appState.lastCameraTarget.copy(hipPos);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>

@@ -1,15 +1,18 @@
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
+  ALL_CATALOG_ITEMS,
   BASE_LOAD,
   CRATE_BASE_SIZE,
   CRATE_TIERS,
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
-  CONSUMABLE_BY_ID,
-  ALL_CATALOG_ITEMS,
   CONSUMABLES,
+  CONSUMABLE_BY_ID,
   CRAFT_MATERIALS,
+  DEV_ARTIFACT_GRANT_COUNT,
+  DEV_EDGE_SEARCH_MAX,
+  DEV_RESCUE_MIN_OFFSET,
   GLOVES_OMEGA_CUT,
   LANTERN_DRAIN_MULT,
   MAT_MAX,
@@ -163,6 +166,7 @@ export class GameSimulation {
   public stepDur = 0.42;
   public moveDir: 1 | -1 = 1;
   public stepId = 0;
+  public stepContIn = false;
   public hit = 0;
   public facing: 1 | -1 = 1;
 
@@ -751,6 +755,26 @@ export class GameSimulation {
     return 0.42 * this.slowFactor();
   }
 
+  public isStepContinuingOut(): boolean {
+    if (
+      this.flow !== 'playing' ||
+      this.fallS ||
+      this.climb ||
+      this.danger ||
+      this.edge ||
+      this.skill ||
+      this.pendingSlip ||
+      this.picking ||
+      this.putting
+    ) {
+      return false;
+    }
+    const nextDir = this.queuedDir !== 0 ? this.queuedDir : this.holdDir;
+    if (nextDir !== this.moveDir) return false;
+    const nextIdx = this.idx + nextDir;
+    return nextIdx >= 0 && !this.isPit(nextIdx);
+  }
+
   public stationHere(): boolean {
     return this.idx > 0 && this.idx % STATION_INTERVAL === 0;
   }
@@ -866,6 +890,7 @@ export class GameSimulation {
     this.stepDur = 0.42;
     this.moveDir = 1;
     this.stepId = 0;
+    this.stepContIn = false;
     this.hit = 0;
     this.cargo = [];
     this.bal.b = 0;
@@ -1156,6 +1181,7 @@ export class GameSimulation {
       this.prog = 1;
       this.moveDir = 1;
       this.stepId++;
+      this.stepContIn = false;
       this.world.ensureChunks(r.to);
       this.bal.b = 0;
       this.bal.v = 0;
@@ -1246,6 +1272,7 @@ export class GameSimulation {
     this.prog = 0;
     this.moveDir = 1;
     this.stepId++;
+    this.stepContIn = false;
     this.stepDur = HANG_CLIMB_DURATION;
     this.queuedDir = 0;
     this.world.ensureChunks(to);
@@ -1508,7 +1535,7 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  private beginStep(d: 1 | -1, dur: number): void {
+  private beginStep(d: 1 | -1, dur: number, contIn = false): void {
     if (this.loadTip) {
       this.loadTip = false;
       this.hudDirty = true;
@@ -1518,6 +1545,7 @@ export class GameSimulation {
     this.prog = 0;
     this.moveDir = d;
     this.stepId++;
+    this.stepContIn = contIn;
     this.stepDur = dur;
     this.world.ensureChunks(this.idx);
     this.audio.playStep();
@@ -1534,7 +1562,7 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  public step(d: 1 | -1, fresh = true): void {
+  public step(d: 1 | -1, fresh = true, cont = false): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
     if (this.rescue) return;
     if (this.skill) return; // terpeleset: hanya tombol aksi (skill check) yang bekerja
@@ -1567,7 +1595,7 @@ export class GameSimulation {
       this.kickBalance(0.06, 0.12);
     }
 
-    this.beginStep(d, (d > 0 ? 0.42 : 0.36) * this.slowFactor());
+    this.beginStep(d, (d > 0 ? 0.42 : 0.36) * this.slowFactor(), cont);
     if (d > 0) this.noteAdvance();
   }
   public doTake(): void {
@@ -1746,187 +1774,6 @@ export class GameSimulation {
     this.flow = 'station';
     this.autoPaused = false;
     this.recap = recap;
-    this.hudDirty = true;
-  }
-
-  // ---- Panel dev: memicu adegan, menu, dan sumber daya tanpa harus memainkannya ----
-  public dev(action: string, n = 0): void {
-    const playing = this.flow === 'playing' || this.flow === 'paused';
-    const clearScenes = (): void => {
-      this.skill = null;
-      this.edge = null;
-      this.danger = null;
-      this.climb = null;
-      this.rescue = null;
-      this.fallS = null;
-      this.wind = null;
-      this.stableT = 0;
-      this.pendingSlip = false;
-      this.clearInputs();
-    };
-    const needRun = (): boolean => {
-      if (this.flow === 'title') this.start();
-      if (this.flow === 'paused') this.resume();
-      if (this.flow !== 'playing') {
-        this.addLog('Panel dev: kembali ke permainan dulu.');
-        return false;
-      }
-      return true;
-    };
-    switch (action) {
-      case 'tp': {
-        if (!needRun()) break;
-        clearScenes();
-        this.idx = Math.max(0, Math.floor(n));
-        this.from = this.idx;
-        this.prog = 1;
-        this.world.ensureChunks(this.idx);
-        break;
-      }
-      case 'station':
-        if (needRun()) {
-          clearScenes();
-          this.openStation(null);
-        }
-        break;
-      case 'home':
-        if (this.flow === 'title' || this.flow === 'paused') needRun();
-        if (this.flow === 'playing' || this.flow === 'station') {
-          clearScenes();
-          this.flow = 'home';
-          this.oil = 100;
-          this.recap = null;
-        }
-        break;
-      case 'gameover':
-        if (this.flow === 'title') this.start();
-        clearScenes();
-        this.triggerGameOver();
-        break;
-      case 'fall':
-        if (needRun()) {
-          clearScenes();
-          this.runFalls = Math.min(this.runFalls, 2);
-          this.triggerFall();
-        }
-        break;
-      case 'pitfall':
-        if (needRun()) {
-          clearScenes();
-          this.triggerFall(true);
-        }
-        break;
-      case 'rescue':
-        if (needRun()) {
-          clearScenes();
-          this.activateCheckpoint(Math.max(STATION_INTERVAL, Math.floor(this.idx / STATION_INTERVAL) * STATION_INTERVAL));
-          if (this.idx - this.checkpointIdx < 2) {
-            this.idx = this.checkpointIdx + 2;
-            this.from = this.idx;
-            this.prog = 1;
-            this.world.ensureChunks(this.idx);
-          }
-          this.startRescue();
-        }
-        break;
-      case 'checkpoint':
-        this.checkpointIdx = 0;
-        this.activateCheckpoint(Math.max(STATION_INTERVAL, Math.floor(this.idx / STATION_INTERVAL) * STATION_INTERVAL));
-        break;
-      case 'skillMoss':
-      case 'skillWind':
-        if (needRun()) {
-          clearScenes();
-          this.windCd = 0;
-          this.triggerHazard(action === 'skillMoss' ? 'moss' : 'wind');
-        }
-        break;
-      case 'skillJump':
-        if (needRun()) {
-          clearScenes();
-          this.startJumpCheck();
-        }
-        break;
-      case 'edge':
-        if (needRun()) {
-          clearScenes();
-          // Tepi runtuh hanya berarti di depan lubang: cari batu rapuh terdekat, runtuhkan,
-          // lalu pindah ke anak tangga tepat sebelumnya.
-          let pit = -1;
-          for (let k = this.idx + 2; k < this.idx + 400 && pit < 0; k++) {
-            this.world.ensureChunks(k);
-            if (this.getFragile(k)) pit = k;
-          }
-          const fs = pit > 0 ? this.getFragile(pit) : null;
-          if (!fs) {
-            this.addLog('Panel dev: tidak ada batu rapuh di depan.');
-            break;
-          }
-          this.collapseStone(pit, fs);
-          this.idx = pit - 1;
-          this.from = this.idx;
-          this.prog = 1;
-          this.world.ensureChunks(this.idx);
-          this.startEdge();
-        }
-        break;
-      case 'danger':
-        if (needRun()) {
-          clearScenes();
-          this.startDanger();
-        }
-        break;
-      case 'clear':
-        clearScenes();
-        this.hit = 0;
-        break;
-      case 'coins':
-        this.pts += Math.max(0, n);
-        this.save();
-        break;
-      case 'allMats': {
-        const mats = { ...this.mats };
-        for (const m of CRAFT_MATERIALS) mats[m.name] = MAT_MAX;
-        this.mats = mats;
-        this.save();
-        break;
-      }
-      case 'allArtifacts':
-        for (const it of ALL_CATALOG_ITEMS) {
-          this.addToInventory({ t: 1, q: 1, r: it.rarity, n: it.name, sp: null }, 1, Math.max(1, n));
-        }
-        this.save();
-        break;
-      case 'allItems': {
-        const items = { ...this.items };
-        for (const c of CONSUMABLES) items[c.id] = c.max;
-        this.items = items;
-        this.save();
-        break;
-      }
-      case 'allSkills':
-        this.upgrades = { bal: MAX_UPGRADE_LEVEL, str: MAX_UPGRADE_LEVEL, grip: MAX_UPGRADE_LEVEL };
-        this.save();
-        break;
-      case 'resetSkills':
-        this.upgrades = { bal: 0, str: 0, grip: 0 };
-        this.save();
-        break;
-      case 'oil':
-        this.oil = Math.max(0, Math.min(100, n));
-        break;
-      case 'cargo': {
-        const list: CargoItem[] = [];
-        for (let i = 0; i < Math.max(0, Math.min(MAX_LOAD, n)); i++) {
-          list.push({ t: Math.min(2, i % 3), q: 1, r: 1, n: ALL_CATALOG_ITEMS[i % ALL_CATALOG_ITEMS.length].name, sp: null });
-        }
-        this.cargo = list;
-        break;
-      }
-      default:
-        break;
-    }
-    void playing;
     this.hudDirty = true;
   }
 
@@ -2363,6 +2210,7 @@ export class GameSimulation {
           this.from = this.idx;
           this.idx--;
           this.prog = 0;
+          this.stepContIn = false;
           this.stepDur = f.dir < 0 ? 0.42 : 0.3;
           this.world.ensureChunks(this.idx);
           this.audio.playScrape();
@@ -2447,9 +2295,17 @@ export class GameSimulation {
       return;
     }
 
+    const wasStepping = this.prog < 1;
+    let stepOverTime = 0;
     if (this.prog < 1) {
-      this.prog = Math.min(1, this.prog + dt / this.stepDur);
-      if (this.prog >= 1) this.hudDirty = true;
+      const nextProg = this.prog + dt / this.stepDur;
+      if (nextProg >= 1) {
+        stepOverTime = (nextProg - 1) * this.stepDur;
+        this.prog = 1;
+        this.hudDirty = true;
+      } else {
+        this.prog = nextProg;
+      }
     }
 
     if (this.climb && this.prog >= 1) {
@@ -2484,6 +2340,7 @@ export class GameSimulation {
         this.prog = 0;
         this.moveDir = -1;
         this.stepId++;
+        this.stepContIn = false;
         this.stepDur = 0.34;
         this.audio.playScrape();
         this.stompFragile(to);
@@ -2528,12 +2385,24 @@ export class GameSimulation {
     }
 
     if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS && !this.danger && !this.climb) {
-      if (this.queuedDir !== 0) {
-        const d = this.queuedDir;
-        this.queuedDir = 0;
-        this.step(d, false);
-      } else if (this.holdDir !== 0) {
-        this.step(this.holdDir, false);
+      const nextDir = this.queuedDir !== 0 ? this.queuedDir : this.holdDir;
+      if (nextDir !== 0) {
+        if (this.queuedDir !== 0) this.queuedDir = 0;
+        const cont = wasStepping && nextDir === this.moveDir;
+        this.step(nextDir, false, cont);
+        if (
+          cont &&
+          stepOverTime > 0 &&
+          this.prog === 0 &&
+          !this.skill &&
+          !this.edge &&
+          !this.danger &&
+          !this.fallS &&
+          !this.climb &&
+          this.flow === 'playing'
+        ) {
+          this.prog = Math.min(1, stepOverTime / this.stepDur);
+        }
       }
     }
 
@@ -2777,6 +2646,300 @@ export class GameSimulation {
       pointsEvent: null,
       achievementEvents: [],
     };
+  }
+
+  private stopDevScenes(): void {
+    this.skill = null;
+    this.edge = null;
+    this.danger = null;
+    this.climb = null;
+    this.rescue = null;
+    this.fallS = null;
+    this.wind = null;
+    this.windCd = 0;
+    this.picking = null;
+    this.putting = null;
+    this.stableT = 0;
+    this.pendingSlip = false;
+    this.slipTilt = 0;
+    this.dizzy = 0;
+    this.skillBanner = null;
+    this.prog = 1;
+    this.stepContIn = false;
+    this.clearInputs();
+  }
+
+  private ensurePlayingForDev(): void {
+    if (this.flow === 'title') {
+      this.start();
+    } else if (this.flow === 'paused') {
+      this.resume();
+    } else if (this.flow === 'station') {
+      this.closeStation();
+    } else if (this.flow === 'home') {
+      this.leaveHome();
+      this.closeStation();
+    } else if (this.flow === 'gameover') {
+      this.restartRun();
+    }
+  }
+
+  public dev(action: string, n = 0): void {
+    switch (action) {
+      case 'tp': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const target = Math.max(0, Math.floor(n));
+        this.idx = target;
+        this.from = target;
+        this.prog = 1;
+        this.moveDir = 1;
+        this.stepId++;
+        this.world.ensureChunks(target);
+        break;
+      }
+      case 'station': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        if (this.cargo.length > 0) {
+          const deliveredItems = [...this.cargo];
+          const rc = this.makeRecap(deliveredItems);
+          this.recordDeliveredCrates(deliveredItems);
+          this.delivered += deliveredItems.length;
+          this.cargo = [];
+          this.bal.b = 0;
+          this.bal.v = 0;
+          this.checkAchievements();
+          this.save();
+          this.openStation(rc);
+        } else {
+          this.openStation(this.makeRecap([]));
+        }
+        break;
+      }
+      case 'home': {
+        this.stopDevScenes();
+        if (this.flow === 'gameover') this.restartRun();
+        this.flow = 'home';
+        this.autoPaused = false;
+        this.oil = 100;
+        this.dizzy = 0;
+        this.recap = null;
+        break;
+      }
+      case 'gameover': {
+        this.stopDevScenes();
+        this.triggerGameOver();
+        break;
+      }
+      case 'pause': {
+        this.pause(false);
+        break;
+      }
+      case 'resume': {
+        this.resume();
+        break;
+      }
+      case 'fall': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.triggerFall(false);
+        break;
+      }
+      case 'fallPit': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.triggerFall(true);
+        break;
+      }
+      case 'edge': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const searchFrom = Math.max(this.idx + 1, 21);
+        let pitK = -1;
+        for (let k = searchFrom; k <= searchFrom + DEV_EDGE_SEARCH_MAX; k++) {
+          const fs = this.getFragile(k);
+          if (fs) {
+            if (!fs.collapsed) this.collapseStone(k, fs);
+            pitK = k;
+            break;
+          }
+        }
+        if (pitK > 0) {
+          this.idx = pitK - 1;
+          this.from = pitK - 1;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+          this.world.ensureChunks(pitK - 1);
+          this.startEdge();
+        }
+        break;
+      }
+      case 'danger': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.startDanger();
+        break;
+      }
+      case 'skillMoss': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.windCd = 0;
+        this.wind = null;
+        this.triggerHazard('moss');
+        break;
+      }
+      case 'skillWind': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.windCd = 0;
+        this.wind = null;
+        this.triggerHazard('wind');
+        break;
+      }
+      case 'skillJump': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        this.startJumpCheck();
+        break;
+      }
+      case 'checkpoint': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const cp = this.stationHere()
+          ? this.idx
+          : Math.max(
+              STATION_INTERVAL,
+              Math.ceil(Math.max(1, this.idx) / STATION_INTERVAL) * STATION_INTERVAL,
+            );
+        if (!this.stationHere()) {
+          this.idx = cp;
+          this.from = cp;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+          this.world.ensureChunks(cp);
+        }
+        if (this.checkpointIdx >= cp) {
+          this.checkpointIdx = Math.max(0, cp - 1);
+        }
+        this.activateCheckpoint(cp);
+        break;
+      }
+      case 'rescue': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const cp = Math.floor(Math.max(0, this.idx) / STATION_INTERVAL) * STATION_INTERVAL;
+        if (this.idx < cp + DEV_RESCUE_MIN_OFFSET) {
+          this.idx = cp + DEV_RESCUE_MIN_OFFSET;
+          this.from = this.idx;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+        }
+        this.world.ensureChunks(cp);
+        this.world.ensureChunks(this.idx);
+        if (cp > this.checkpointIdx) {
+          this.activateCheckpoint(cp);
+        } else if (cp < this.checkpointIdx) {
+          this.checkpointIdx = cp;
+          if (cp > 0) this.world.setCheckpoint(cp);
+        }
+        this.startRescue();
+        break;
+      }
+      case 'stop': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        break;
+      }
+      case 'coins100': {
+        this.pts += 100;
+        this.save();
+        break;
+      }
+      case 'coins1000': {
+        this.pts += 1000;
+        this.save();
+        break;
+      }
+      case 'matsFull': {
+        const nextMats: Record<string, number> = { ...this.mats };
+        for (const spec of CRAFT_MATERIALS) {
+          nextMats[spec.name] = MAT_MAX;
+        }
+        this.mats = nextMats;
+        this.save();
+        break;
+      }
+      case 'artifacts3': {
+        for (const item of ALL_CATALOG_ITEMS) {
+          this.addToInventory(
+            { t: 1, q: 1, r: item.rarity, n: item.name, sp: null },
+            1,
+            DEV_ARTIFACT_GRANT_COUNT,
+          );
+        }
+        this.save();
+        break;
+      }
+      case 'itemsFull': {
+        const nextItems: Record<string, number> = { ...this.items };
+        for (const spec of CONSUMABLES) {
+          nextItems[spec.id] = spec.max;
+        }
+        this.items = nextItems;
+        this.save();
+        break;
+      }
+      case 'skillMax': {
+        this.upgrades = {
+          bal: MAX_UPGRADE_LEVEL,
+          str: MAX_UPGRADE_LEVEL,
+          grip: MAX_UPGRADE_LEVEL,
+        };
+        this.save();
+        break;
+      }
+      case 'skillReset': {
+        this.upgrades = { bal: 0, str: 0, grip: 0 };
+        this.save();
+        break;
+      }
+      case 'oil': {
+        this.oil = clamp(n, 0, 100);
+        if (this.oil > 0) this.oilDepletedThisLeg = false;
+        this.save();
+        break;
+      }
+      case 'cargo': {
+        const count = clamp(Math.floor(n), 0, MAX_LOAD);
+        const nextCargo: CargoItem[] = [];
+        for (let i = 0; i < count; i++) {
+          const item = ALL_CATALOG_ITEMS[i % ALL_CATALOG_ITEMS.length];
+          const t = Math.max(0, 2 - Math.floor((i * 3) / Math.max(1, count)));
+          nextCargo.push({
+            t,
+            q: 1,
+            r: item.rarity,
+            n: item.name,
+            sp: null,
+          });
+        }
+        this.cargo = nextCargo;
+        if (count === 0) {
+          this.bal.b = 0;
+          this.bal.v = 0;
+          this.bal.fail = 0;
+        }
+        this.save();
+        break;
+      }
+      default:
+        break;
+    }
+    this.hudDirty = true;
   }
 }
 

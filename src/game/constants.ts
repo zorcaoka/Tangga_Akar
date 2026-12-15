@@ -406,12 +406,13 @@ export const RESCUE_CARRY_DUR = 1.0; // layar gelap, pemain dipindah ke checkpoi
 export const RESCUE_PLACE_DUR = 2.2; // tangan menurunkan pemain di pos checkpoint
 export const RESCUE_RELEASE_DUR = 1.4; // tangan melepas dan menarik diri, pemain mulai pusing
 export const RESCUE_STABLE_AFTER = 3.0; // detik kebal hazard setelah diselamatkan (animasi pusing)
-export const RESCUE_HERO_LIFT = 1.85; // tinggi titik genggam (pusat badan; sprite pemain setinggi ±4,2 unit) di atas pijakan
+export const RESCUE_FALLEN_LIFT = 0.62; // tinggi pusat badan pemain saat terkapar di tangga (reach & lift)
+export const RESCUE_HERO_LIFT = 1.60; // tinggi pusat badan pemain saat berdiri pusing di pos (place & release)
 export const RESCUE_LIFT_HEIGHT = 1.3; // tinggi tambahan saat pemain diangkat dari pijakan
 export const RESCUE_HAND_SCALE = 1.45; // tangan Cyclops diperbesar saat menggenggam agar muat membungkus pemain
 export const RESCUE_ARM_THICK = 1.2; // lengan ditebalkan seiring tangan yang diperbesar
-export const RESCUE_PALM_OFFSET = 1.5; // jarak pergelangan ke pusat telapak saat menggenggam
-export const RESCUE_PALM_BEHIND = 0.6; // telapak digeser menjauhi kamera: sprite pemain di depan telapak, jari melengkung di depan sprite
+export const RESCUE_PALM_OFFSET = 1.02; // jarak pergelangan ke pusat kantong genggaman (telapak + jari melengkung)
+export const RESCUE_PALM_BEHIND = 0.65; // telapak digeser menjauhi kamera: sprite pemain di depan telapak, jari melengkung di depan sprite
 export const RESCUE_SPRITE_DEPTH = 0.25; // sprite pemain digeser ke arah kamera dari titik genggam
 
 // Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
@@ -589,3 +590,14 @@ export const SKILL_COSTS: Record<UpgradeKey, readonly (readonly RecipeNeed[])[]>
     [{ name: 'Mahkota Raja Akar', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
   ],
 };
+
+// ---- Panel Dev (pengujian adegan, menu, dan sumber daya) ----
+export const DEV_STORAGE_PREFIX = 'tangga-akar';
+export const DEV_TELEPORT_PRESETS: readonly number[] = [1, 12, 33, 49, 50, 99, 100, 150, 300];
+export const DEV_OIL_PRESETS: readonly number[] = [100, 30, 0];
+export const DEV_CARGO_PRESETS: readonly number[] = [0, 5, 10, 16];
+export const DEV_ARTIFACT_GRANT_COUNT = 3;
+export const DEV_MIN_CYCLOPS_STEP = 10;
+export const DEV_RESCUE_MIN_OFFSET = 2;
+export const DEV_EDGE_SEARCH_MAX = 200;
+

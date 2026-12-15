@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useState, type SyntheticEvent } from 'react';
+import {
+  DEV_CARGO_PRESETS,
+  DEV_MIN_CYCLOPS_STEP,
+  DEV_OIL_PRESETS,
+  DEV_STORAGE_PREFIX,
+  DEV_TELEPORT_PRESETS,
+} from './game/constants';
 import type { GameEngine } from './game/engine';
 import type { GameFlowState } from './game/types';
 
-interface Props {
+export const DEV_DEFAULT_STEP = '1';
+
+export interface DevPanelProps {
   engine: GameEngine | null;
   flow: GameFlowState;
   onClose: () => void;
@@ -10,123 +19,260 @@ interface Props {
   onOpenCatalog: (tab: 'catalog' | 'achievements') => void;
 }
 
-// Panel pengujian: memicu adegan, animasi, menu, dan sumber daya tanpa harus memainkannya.
-// Buka dengan tombol ` (backtick) / F2, atau tombol DEV di menu jeda dan layar judul.
-export function DevPanel({ engine, flow, onClose, onOpenInventory, onOpenCatalog }: Props) {
-  const [tp, setTp] = useState(50);
-  const [armed, setArmed] = useState(false);
-  const d = (action: string, n = 0) => () => engine?.dev(action, n);
-  const B = ({ label, onClick, title }: { label: string; onClick: () => void; title?: string }) => (
-    <button type="button" className="dev-btn" title={title} onClick={onClick}>
-      {label}
-    </button>
-  );
+const FLOW_LABELS: Record<GameFlowState, string> = {
+  title: 'judul (title)',
+  playing: 'bermain (playing)',
+  paused: 'jeda (paused)',
+  station: 'pos (station)',
+  home: 'rumah (home)',
+  gameover: 'kalah (gameover)',
+};
+
+export function DevPanel({
+  engine,
+  flow,
+  onClose,
+  onOpenInventory,
+  onOpenCatalog,
+}: DevPanelProps) {
+  const [stepInput, setStepInput] = useState<string>(DEV_DEFAULT_STEP);
+  const [confirmClearSave, setConfirmClearSave] = useState(false);
+
+  const stopProp = (e: SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  const handleTeleport = (raw: string | number) => {
+    const parsed = Math.max(0, Math.floor(Number(raw) || 0));
+    setStepInput(String(parsed));
+    setConfirmClearSave(false);
+    engine?.dev('tp', parsed);
+  };
+
+  const handleClearSave = () => {
+    if (!confirmClearSave) {
+      setConfirmClearSave(true);
+      return;
+    }
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(DEV_STORAGE_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Abaikan error penyimpanan jika browser membatasi akses storage
+    }
+    window.location.reload();
+  };
+
   return (
-    <div id="devpanel" role="dialog" aria-label="Panel dev" onPointerDown={(e) => e.stopPropagation()}>
+    <aside
+      id="devPanel"
+      role="region"
+      aria-label="Panel Dev"
+      onPointerDown={stopProp}
+      onPointerUp={stopProp}
+      onPointerMove={stopProp}
+      onTouchStart={stopProp}
+      onClick={stopProp}
+    >
       <div className="dev-head">
-        <b>PANEL DEV</b>
-        <small>alur: {flow}</small>
-        <button type="button" className="dev-btn" onClick={onClose} aria-label="Tutup panel dev">
+        <div>
+          <h2>PANEL DEV</h2>
+          <span className="dev-flow">Alur: {FLOW_LABELS[flow]}</span>
+        </div>
+        <button
+          type="button"
+          className="dev-close"
+          onClick={onClose}
+          aria-label="Tutup panel dev"
+        >
           [ X ]
         </button>
       </div>
+
       <div className="dev-body">
-        <h4>TELEPORT (anak tangga)</h4>
-        <div className="dev-row">
-          <input
-            type="number"
-            min={0}
-            value={tp}
-            onChange={(e) => setTp(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-            aria-label="Anak tangga tujuan"
-          />
-          <B label="PERGI" onClick={d('tp', tp)} />
-        </div>
-        <div className="dev-row">
-          {[1, 12, 33, 49, 50, 99, 100, 150, 300].map((n) => (
-            <B key={n} label={String(n)} onClick={d('tp', n)} />
-          ))}
-        </div>
+        <section className="dev-sec" aria-label="Teleport">
+          <h3>TELEPORT</h3>
+          <div className="dev-tp-row">
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={stepInput}
+              aria-label="Anak tangga tujuan"
+              onChange={(e) => setStepInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleTeleport(stepInput);
+                }
+              }}
+            />
+            <button type="button" onClick={() => handleTeleport(stepInput)}>
+              PERGI
+            </button>
+          </div>
+          <div className="dev-grid dev-grid-presets">
+            {DEV_TELEPORT_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => handleTeleport(preset)}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </section>
 
-        <h4>MENU / ALUR</h4>
-        <div className="dev-row">
-          <B label="POS (rekap)" onClick={d('station')} />
-          <B label="RUMAH" onClick={d('home')} />
-          <B label="GAME OVER" onClick={d('gameover')} />
-          <B label="INVENTORY" onClick={onOpenInventory} />
-          <B label="KOLEKSI" onClick={() => onOpenCatalog('catalog')} />
-          <B label="REKOR" onClick={() => onOpenCatalog('achievements')} />
-          <B label="JEDA" onClick={() => engine?.pause()} />
-          <B label="LANJUT" onClick={() => engine?.resume()} />
-        </div>
+        <section className="dev-sec" aria-label="Menu dan Alur">
+          <h3>MENU / ALUR</h3>
+          <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('station')}>
+              POS (rekap)
+            </button>
+            <button type="button" onClick={() => engine?.dev('home')}>
+              RUMAH
+            </button>
+            <button type="button" onClick={() => engine?.dev('gameover')}>
+              GAME OVER
+            </button>
+            <button type="button" onClick={onOpenInventory}>
+              INVENTORY
+            </button>
+            <button type="button" onClick={() => onOpenCatalog('catalog')}>
+              KOLEKSI
+            </button>
+            <button type="button" onClick={() => onOpenCatalog('achievements')}>
+              REKOR
+            </button>
+            <button type="button" onClick={() => engine?.dev('pause')}>
+              JEDA
+            </button>
+            <button type="button" onClick={() => engine?.dev('resume')}>
+              LANJUT
+            </button>
+          </div>
+        </section>
 
-        <h4>ADEGAN / ANIMASI</h4>
-        <div className="dev-row">
-          <B label="Jatuh" onClick={d('fall')} />
-          <B label="Jatuh ke lubang" onClick={d('pitfall')} />
-          <B label="Tepi runtuh" onClick={d('edge')} title="Teeter lalu skill lompat" />
-          <B label="Tanda bahaya" onClick={d('danger')} />
-          <B label="Skill licin" onClick={d('skillMoss')} />
-          <B label="Skill angin" onClick={d('skillWind')} />
-          <B label="Skill lompat" onClick={d('skillJump')} />
-          <B label="Checkpoint" onClick={d('checkpoint')} />
-          <B label="Penyelamatan Cyclops" onClick={d('rescue')} />
-          <B label="Hentikan adegan" onClick={d('clear')} />
-        </div>
+        <section className="dev-sec" aria-label="Adegan dan Animasi">
+          <h3>ADEGAN / ANIMASI</h3>
+          <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('fall')}>
+              Jatuh
+            </button>
+            <button type="button" onClick={() => engine?.dev('fallPit')}>
+              Jatuh ke lubang
+            </button>
+            <button type="button" onClick={() => engine?.dev('edge')}>
+              Tepi runtuh
+            </button>
+            <button type="button" onClick={() => engine?.dev('danger')}>
+              Tanda bahaya
+            </button>
+            <button type="button" onClick={() => engine?.dev('skillMoss')}>
+              Skill licin
+            </button>
+            <button type="button" onClick={() => engine?.dev('skillWind')}>
+              Skill angin
+            </button>
+            <button type="button" onClick={() => engine?.dev('skillJump')}>
+              Skill lompat
+            </button>
+            <button type="button" onClick={() => engine?.dev('checkpoint')}>
+              Checkpoint
+            </button>
+            <button type="button" onClick={() => engine?.dev('rescue')}>
+              Penyelamatan Cyclops
+            </button>
+            <button type="button" className="dev-warn" onClick={() => engine?.dev('stop')}>
+              Hentikan adegan
+            </button>
+          </div>
+        </section>
 
-        <h4>CYCLOPS (butuh anak tangga ≥ 10)</h4>
-        <div className="dev-row">
-          <B label="Wajah di jendela" onClick={() => engine?.devCyclops('peek')} />
-          <B label="Julurkan tangan" onClick={() => engine?.devCyclops('arm')} title="Wajah harus sudah terlihat" />
-          <B label="Tatapan" onClick={() => engine?.devCyclops('gaze')} />
-        </div>
+        <section className="dev-sec" aria-label="Cyclops">
+          <h3>CYCLOPS (butuh tangga &ge; {DEV_MIN_CYCLOPS_STEP})</h3>
+          <div className="dev-grid">
+            <button type="button" onClick={() => engine?.devCyclops('peek')}>
+              Wajah di jendela
+            </button>
+            <button type="button" onClick={() => engine?.devCyclops('arm')}>
+              Julurkan tangan
+            </button>
+            <button type="button" onClick={() => engine?.devCyclops('gaze')}>
+              Tatapan
+            </button>
+          </div>
+        </section>
 
-        <h4>SUMBER DAYA</h4>
-        <div className="dev-row">
-          <B label="+100 koin" onClick={d('coins', 100)} />
-          <B label="+1000 koin" onClick={d('coins', 1000)} />
-          <B label="Semua bahan craft" onClick={d('allMats')} />
-          <B label="Semua artefak ×3" onClick={d('allArtifacts', 3)} />
-          <B label="Semua item pakai" onClick={d('allItems')} />
-        </div>
-        <div className="dev-row">
-          <B label="Skill MAX" onClick={d('allSkills')} />
-          <B label="Reset skill" onClick={d('resetSkills')} />
-          <B label="Minyak 100" onClick={d('oil', 100)} />
-          <B label="Minyak 30" onClick={d('oil', 30)} />
-          <B label="Minyak 0 (gelap)" onClick={d('oil', 0)} />
-        </div>
-        <div className="dev-row">
-          <B label="Peti 0" onClick={d('cargo', 0)} />
-          <B label="Peti 5" onClick={d('cargo', 5)} />
-          <B label="Peti 10" onClick={d('cargo', 10)} />
-          <B label="Peti 16" onClick={d('cargo', 16)} />
-        </div>
+        <section className="dev-sec" aria-label="Sumber Daya">
+          <h3>SUMBER DAYA</h3>
+          <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('coins100')}>
+              +100 koin
+            </button>
+            <button type="button" onClick={() => engine?.dev('coins1000')}>
+              +1000 koin
+            </button>
+            <button type="button" onClick={() => engine?.dev('matsFull')}>
+              Semua bahan craft (penuh)
+            </button>
+            <button type="button" onClick={() => engine?.dev('artifacts3')}>
+              Semua artefak x3
+            </button>
+            <button type="button" onClick={() => engine?.dev('itemsFull')}>
+              Semua item pakai-habis (penuh)
+            </button>
+            <button type="button" onClick={() => engine?.dev('skillMax')}>
+              Skill MAX
+            </button>
+            <button type="button" onClick={() => engine?.dev('skillReset')}>
+              Reset skill
+            </button>
+          </div>
+          <div className="dev-subrow">
+            {DEV_OIL_PRESETS.map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => engine?.dev('oil', pct)}
+              >
+                Minyak {pct}
+              </button>
+            ))}
+          </div>
+          <div className="dev-subrow">
+            {DEV_CARGO_PRESETS.map((cnt) => (
+              <button
+                key={cnt}
+                type="button"
+                onClick={() => engine?.dev('cargo', cnt)}
+              >
+                Peti {cnt}
+              </button>
+            ))}
+          </div>
+        </section>
 
-        <h4>DATA</h4>
-        <div className="dev-row">
+        <section className="dev-sec" aria-label="Data">
+          <h3>DATA</h3>
           <button
             type="button"
-            className={`dev-btn${armed ? ' warn' : ''}`}
-            onClick={() => {
-              if (!armed) {
-                setArmed(true);
-                return;
-              }
-              try {
-                Object.keys(localStorage)
-                  .filter((k) => k.startsWith('tangga-akar'))
-                  .forEach((k) => localStorage.removeItem(k));
-              } catch {
-                /* abaikan */
-              }
-              window.location.reload();
-            }}
+            className={confirmClearSave ? 'dev-danger' : ''}
+            onClick={handleClearSave}
           >
-            {armed ? 'YAKIN? HAPUS SAVE' : 'Hapus save'}
+            {confirmClearSave ? 'YAKIN? HAPUS SAVE' : 'Hapus save'}
           </button>
-        </div>
+        </section>
       </div>
-    </div>
+    </aside>
   );
 }
