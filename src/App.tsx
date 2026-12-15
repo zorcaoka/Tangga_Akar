@@ -377,12 +377,12 @@ export default function App() {
               sweet.style.visibility = 'hidden';
             }
           }
-          const dk = `${sk.results.join(',')}|${sk.flash ?? ''}`;
+          const dk = `${sk.attempts}|${sk.results.join(',')}|${sk.flash ?? ''}`;
           if (sc.dots !== dk) {
             sc.dots = dk;
-            for (let i = 0; i < sk.attempts; i++) {
+            for (let i = 0; i < 3; i++) {
               const c = skillDotsRef.current[i];
-              if (c) c.setAttribute('class', `sk-dot ${sk.results[i] ?? ''}`);
+              if (c) c.setAttribute('class', i >= sk.attempts ? 'sk-dot off' : `sk-dot ${sk.results[i] ?? ''}`);
             }
             el.classList.toggle('flash-hit', sk.flash === 'hit');
             el.classList.toggle('flash-miss', sk.flash === 'miss');

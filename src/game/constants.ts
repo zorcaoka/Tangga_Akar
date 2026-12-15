@@ -304,6 +304,9 @@ export const SKILL_STABILIZE = 2.0; // detik kebal hazard setelah lolos
 export const SKILL_SORTED = { base: 48, penalty: 1.2, min: 26, omegaMult: 1 } as const;
 export const SKILL_UNSORTED = { base: 28, penalty: 1.8, min: 14, omegaMult: 1.35 } as const;
 export const SKILL_OMEGA_BASE = 150; // derajat per detik
+export const SKILL_OMEGA_SCALE = 0.9; // jarum 10% lebih lambat dari tabel awal (permintaan playtest)
+export const SKILL_PASSES_TO_MISS = 2; // jarum harus menyapu 2 kali (bolak-balik) tanpa ditekan baru dihitung meleset
+export const EDGE_TEETER_DUR = 0.7; // detik animasi hampir jatuh di tepi lubang
 export const SKILL_OMEGA_PER_BOX = 3.5;
 // Upgrade lama dipakai ulang secara kecil (nama jelas, bisa disetel): Keseimbangan melebarkan sweet spot,
 // Refleks memperlambat jarum.
@@ -317,7 +320,11 @@ export const skillSweetWidth = (boxes: number, sorted: boolean, balLevel: number
 
 export const skillOmega = (boxes: number, sorted: boolean, gripLevel: number): number => {
   const p = sorted ? SKILL_SORTED : SKILL_UNSORTED;
-  return (SKILL_OMEGA_BASE * p.omegaMult + boxes * SKILL_OMEGA_PER_BOX) * (1 - SKILL_GRIP_SLOW_PER_LEVEL * gripLevel);
+  return (
+    (SKILL_OMEGA_BASE * p.omegaMult + boxes * SKILL_OMEGA_PER_BOX) *
+    SKILL_OMEGA_SCALE *
+    (1 - SKILL_GRIP_SLOW_PER_LEVEL * gripLevel)
+  );
 };
 
 // ---- Angin ----

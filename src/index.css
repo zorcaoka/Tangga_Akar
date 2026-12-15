@@ -1969,3 +1969,4 @@ body,
     animation: none;
   }
 }
+#skillMeter .sk-dot.off { display: none; }

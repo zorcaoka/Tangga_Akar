@@ -6,7 +6,9 @@ import {
   CRATE_TIERS,
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
+  EDGE_TEETER_DUR,
   SKILL_ARC,
+  SKILL_PASSES_TO_MISS,
   SKILL_ATTEMPTS,
   SKILL_GAP,
   SKILL_HITS_NEEDED,
@@ -112,7 +114,10 @@ export interface PendingPickupRaw {
 }
 
 interface SkillState {
-  source: 'moss' | 'wind';
+  source: 'moss' | 'wind' | 'jump';
+  total: number; // jumlah percobaan
+  need: number; // hit minimum untuk lolos
+  pass: number; // sapuan jarum yang sudah lewat tanpa ditekan pada percobaan ini
   attempt: number;
   phase: 'lead' | 'sweep' | 'gap';
   t: number;
@@ -152,6 +157,8 @@ export class GameSimulation {
   private windCd = 4;
   // Skill check keseimbangan (hanya dipicu Lantai Licin atau Angin).
   public skill: SkillState | null = null;
+  // Tepi lubang: teeter (animasi hampir jatuh, menahan pemain) lalu ready (boleh lompat lewat skill check 1x).
+  public edge: { phase: 'teeter' | 'ready'; t: number } | null = null;
   public slipTilt = 0; // kemiringan sprite saat terpeleset
   private stableT = 0; // kebal hazard setelah lolos skill check
   private skillBanner: { text: string; t: number } | null = null;
@@ -484,7 +491,7 @@ export class GameSimulation {
       sweetStart: sk.center - sk.width / 2,
       sweetEnd: sk.center + sk.width / 2,
       results: sk.results,
-      attempts: SKILL_ATTEMPTS,
+      attempts: sk.total,
       flash: sk.flash,
       sorted: sk.sorted,
     };
@@ -652,6 +659,7 @@ export class GameSimulation {
     this.wind = null;
     this.windCd = 4;
     this.skill = null;
+    this.edge = null;
     this.slipTilt = 0;
     this.stableT = 0;
     this.skillBanner = null;
@@ -849,6 +857,49 @@ export class GameSimulation {
     }
   }
 
+  private startEdge(): void {
+    this.edge = { phase: 'teeter', t: 0 };
+    this.moveDir = 1;
+    this.queuedDir = 0;
+    this.holdDir = 0;
+    this.inL = false;
+    this.inR = false;
+    this.audio.playNoise(0.12, 0.35, 'bandpass', 700, 1.4);
+    this.addLog('Tangga di depan sudah runtuh! Kamu nyaris terjatuh.');
+    this.hudDirty = true;
+  }
+
+  private startJumpCheck(): void {
+    this.edge = null;
+    this.startSkill('jump');
+    this.hudDirty = true;
+  }
+
+  private updateEdge(dt: number): void {
+    const e = this.edge;
+    if (!e) return;
+    if (this.fallS || this.skill || this.flow !== 'playing') {
+      this.edge = null;
+      return;
+    }
+    if (!this.isPit(this.idx + 1)) {
+      this.edge = null;
+      return;
+    }
+    e.t += dt;
+    if (e.phase === 'teeter') {
+      // Goyang ke depan seperti mau jatuh, makin reda; sprite tetap berdiri di tangga terakhir.
+      const k = 1 - e.t / EDGE_TEETER_DUR;
+      this.slipTilt = (0.35 + Math.sin(e.t * 16) * 0.35) * Math.max(0, k);
+      if (e.t >= EDGE_TEETER_DUR) {
+        e.phase = 'ready';
+        this.hudDirty = true;
+      }
+    } else {
+      this.slipTilt = 0.12;
+    }
+  }
+
   private startDanger(): void {
     // Jendela tepi makin singkat dengan beban (ledgeWindow). Gelap total memperpendek dengan rasio lama.
     const win = ledgeWindow(this.load) * (this.oil <= 0 ? DANGER_WINDOW_DARK / DANGER_WINDOW : 1);
@@ -930,7 +981,7 @@ export class GameSimulation {
       const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
       const est =
         SKILL_LEAD_IN +
-        SKILL_ATTEMPTS * (SKILL_ARC / sk.omega) +
+        SKILL_ATTEMPTS * SKILL_PASSES_TO_MISS * (SKILL_ARC / sk.omega) +
         (SKILL_ATTEMPTS - 1) * SKILL_GAP +
         0.4;
       const dur = WIND_DUR_MIN + Math.random() * (WIND_DUR_MAX - WIND_DUR_MIN);
@@ -953,11 +1004,14 @@ export class GameSimulation {
     return true;
   }
 
-  private startSkill(source: 'moss' | 'wind'): SkillState {
+  private startSkill(source: 'moss' | 'wind' | 'jump'): SkillState {
     const n = this.cargo.length;
     const sorted = this.isCargoSorted();
     const sk: SkillState = {
       source,
+      total: source === 'jump' ? 1 : SKILL_ATTEMPTS,
+      need: source === 'jump' ? 1 : SKILL_HITS_NEEDED,
+      pass: 0,
       attempt: 0,
       phase: 'lead',
       t: 0,
@@ -982,6 +1036,7 @@ export class GameSimulation {
   private beginSweep(sk: SkillState): void {
     sk.phase = 'sweep';
     sk.t = 0;
+    sk.pass = 0;
     sk.dir = sk.attempt % 2 === 0 ? 1 : -1;
     sk.angle = sk.dir > 0 ? 0 : SKILL_ARC;
     const margin = Math.min(25, SKILL_ARC / 2 - sk.width / 2);
@@ -1005,12 +1060,12 @@ export class GameSimulation {
     else this.audio.playScrape();
     const hits = sk.results.filter((r) => r === 'hit').length;
     const misses = sk.results.length - hits;
-    if (misses > SKILL_ATTEMPTS - SKILL_HITS_NEEDED) {
-      this.failSkill();
+    if (misses > sk.total - sk.need) {
+      this.failSkill(sk);
       return;
     }
-    if (sk.results.length >= SKILL_ATTEMPTS) {
-      this.winSkill(hits);
+    if (sk.results.length >= sk.total) {
+      this.winSkill(sk, hits);
       return;
     }
     sk.attempt++;
@@ -1019,19 +1074,30 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  private winSkill(hits: number): void {
+  private winSkill(sk: SkillState, hits: number): void {
     this.skill = null;
     this.slipTilt = 0;
+    if (sk.source === 'jump') {
+      this.skillBanner = { text: 'LOMPAT!', t: 1.0 };
+      this.addLog('Kamu melompati lubang!');
+      this.startClimb();
+      return;
+    }
     this.stableT = SKILL_STABILIZE;
-    const perfect = hits >= SKILL_ATTEMPTS;
+    const perfect = hits >= sk.total;
     this.skillBanner = { text: perfect ? 'PERFECT!' : 'SEIMBANG!', t: 1.6 };
     this.addLog(perfect ? 'PERFECT! Keseimbangan pulih sempurna.' : 'Keseimbangan pulih.');
     this.hudDirty = true;
   }
 
-  private failSkill(): void {
+  private failSkill(sk: SkillState): void {
     this.skill = null;
     this.slipTilt = 0;
+    if (sk.source === 'jump') {
+      this.addLog('Lompatan gagal!');
+      this.triggerFall(true);
+      return;
+    }
     this.addLog('Gagal menyeimbangkan diri!');
     this.triggerFall();
   }
@@ -1071,7 +1137,12 @@ export class GameSimulation {
       sk.angle += sk.dir * sk.omega * dt;
       if (sk.angle < 0 || sk.angle > SKILL_ARC) {
         sk.angle = clamp(sk.angle, 0, SKILL_ARC);
-        this.resolveSkill(sk, 'miss');
+        sk.pass++;
+        if (sk.pass >= SKILL_PASSES_TO_MISS) {
+          this.resolveSkill(sk, 'miss');
+        } else {
+          sk.dir = sk.dir > 0 ? -1 : 1; // sapuan kedua: jarum berbalik, belum dihitung meleset
+        }
       }
     }
   }
@@ -1131,6 +1202,14 @@ export class GameSimulation {
   public step(d: 1 | -1, fresh = true): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
     if (this.skill) return; // terpeleset: hanya tombol aksi (skill check) yang bekerja
+    if (this.edge) {
+      if (d > 0) {
+        // Masih mau lewat: setelah animasi hampir jatuh selesai, muncul skill check lompat (1x).
+        if (fresh && this.edge.phase === 'ready') this.startJumpCheck();
+        return;
+      }
+      this.edge = null; // mundur dari tepi
+    }
     if (this.danger) {
       // Hanya tekanan baru pada naik yang dihitung. Menahan tombol tidak.
       if (d > 0 && fresh) this.startClimb();
@@ -1142,7 +1221,7 @@ export class GameSimulation {
     }
     if (this.idx + d < 0) return;
     if (this.isPit(this.idx + d)) {
-      if (d > 0) this.startDanger();
+      if (d > 0) this.startEdge();
       else if (fresh) this.blockPitStep();
       return;
     }
@@ -1897,6 +1976,7 @@ export class GameSimulation {
     this.updateOil(dt);
     this.updateWind(dt);
     this.updateSkill(dt);
+    this.updateEdge(dt);
     this.updateFragile(dt);
 
     const prevWarn = !this.fallS && Math.abs(this.bal.b) > 0.3 && this.load > 0;
@@ -2022,12 +2102,21 @@ export class GameSimulation {
       if (this.skillBanner) {
         hazardBannerText = this.skillBanner.text;
       } else if (this.skill) {
-        const kind = this.skill.source === 'wind' ? 'ANGIN' : 'LANTAI LICIN';
+        const kind =
+          this.skill.source === 'wind' ? 'ANGIN' : this.skill.source === 'jump' ? 'LOMPAT' : 'LANTAI LICIN';
         hazardBannerText =
           this.skill.phase === 'lead'
-            ? `AWAS! ${kind}!`
+            ? this.skill.source === 'jump'
+              ? 'BERSIAP LOMPAT!'
+              : `AWAS! ${kind}!`
             : `${kind}! TEKAN SAAT JARUM DI ZONA PUTIH`;
         hazardBannerCrit = true;
+      } else if (this.edge) {
+        hazardBannerText =
+          this.edge.phase === 'teeter'
+            ? 'TANGGA RUNTUH! HAMPIR JATUH!'
+            : 'LUBANG DI DEPAN: TEKAN ▲ LAGI UNTUK LOMPAT (1x CEK) · ▼ MUNDUR';
+        hazardBannerCrit = this.edge.phase === 'teeter';
       } else if (this.wind) {
         const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
         hazardBannerText = `ANGIN KE ${windDirTxt}`;
