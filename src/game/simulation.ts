@@ -7,6 +7,12 @@ import {
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
   EDGE_TEETER_DUR,
+  RESCUE_CARRY_DUR,
+  RESCUE_LIFT_DUR,
+  RESCUE_PLACE_DUR,
+  RESCUE_REACH_DUR,
+  RESCUE_RELEASE_DUR,
+  RESCUE_STABLE_AFTER,
   SKILL_ARC,
   SKILL_PASSES_TO_MISS,
   SKILL_ATTEMPTS,
@@ -67,6 +73,7 @@ import type {
   AchievementId,
   InvStack,
   InvStackView,
+  RescueState,
   AudioSettings,
   BalanceState,
   CargoItem,
@@ -159,6 +166,9 @@ export class GameSimulation {
   public skill: SkillState | null = null;
   // Tepi lubang: teeter (animasi hampir jatuh, menahan pemain) lalu ready (boleh lompat lewat skill check 1x).
   public edge: { phase: 'teeter' | 'ready'; t: number } | null = null;
+  // Checkpoint: pos terakhir yang pernah dikunjungi. Jatuh ke-4 diselamatkan tangan Cyclops ke sini.
+  public checkpointIdx = 0;
+  public rescue: RescueState | null = null;
   public slipTilt = 0; // kemiringan sprite saat terpeleset
   private stableT = 0; // kebal hazard setelah lolos skill check
   private skillBanner: { text: string; t: number } | null = null;
@@ -660,6 +670,9 @@ export class GameSimulation {
     this.windCd = 4;
     this.skill = null;
     this.edge = null;
+    this.rescue = null;
+    this.checkpointIdx = 0;
+    this.world.clearCheckpoints();
     this.slipTilt = 0;
     this.stableT = 0;
     this.skillBanner = null;
@@ -857,6 +870,97 @@ export class GameSimulation {
     }
   }
 
+  // ---- Checkpoint dan penyelamatan Cyclops ----
+  private activateCheckpoint(k: number): void {
+    if (k <= this.checkpointIdx) return;
+    this.checkpointIdx = k;
+    this.world.setCheckpoint(k);
+    this.showStory(`CHECKPOINT POS ${k} TERSIMPAN`, 2.6);
+    this.addLog(`Checkpoint disimpan di POS ${k}. Tanda lentera menyala.`);
+    this.audio.playWoodTap(0.95);
+    this.hudDirty = true;
+  }
+
+  private startRescue(): void {
+    if (this.rescue) return;
+    this.loseInventorySome(); // no-op selama GUDANG_LOSS_CHANCE = 0
+    this.rescue = {
+      stage: 'reach',
+      t: 0,
+      dur: RESCUE_REACH_DUR,
+      from: this.idx,
+      to: this.checkpointIdx,
+    };
+    this.clearInputs();
+    this.queuedDir = 0;
+    this.holdDir = 0;
+    this.audio.playGrowl();
+    this.addLog('Tangan raksasa menjulur dari jendela untuk menyelamatkanmu...');
+    this.hudDirty = true;
+  }
+
+  public rescueFadeOn(): boolean {
+    const r = this.rescue;
+    if (!r) return false;
+    if (r.stage === 'carry') return true;
+    if (r.stage === 'lift') return r.t > r.dur * 0.65;
+    return false;
+  }
+
+  private rescueNext(stage: RescueState['stage'], dur: number): void {
+    const r = this.rescue;
+    if (!r) return;
+    r.stage = stage;
+    r.t = 0;
+    r.dur = dur;
+    this.hudDirty = true;
+  }
+
+  private updateRescue(dt: number): void {
+    const r = this.rescue;
+    if (!r) return;
+    r.t += dt;
+    if (r.t < r.dur) return;
+    if (r.stage === 'reach') {
+      this.rescueNext('lift', RESCUE_LIFT_DUR);
+    } else if (r.stage === 'lift') {
+      this.rescueNext('carry', RESCUE_CARRY_DUR);
+      // Pindahkan pemain ke checkpoint saat layar gelap.
+      this.fallS = null;
+      this.danger = null;
+      this.climb = null;
+      this.edge = null;
+      this.skill = null;
+      this.wind = null;
+      this.picking = null;
+      this.putting = null;
+      this.slipTilt = 0;
+      this.idx = r.to;
+      this.from = r.to;
+      this.prog = 1;
+      this.moveDir = 1;
+      this.stepId++;
+      this.world.ensureChunks(r.to);
+      this.bal.b = 0;
+      this.bal.v = 0;
+      this.bal.fail = 0;
+      this.runFalls = 0;
+      this.legFalls = 0;
+      this.dizzy = 1;
+      this.audio.playScrape();
+    } else if (r.stage === 'carry') {
+      this.rescueNext('place', RESCUE_PLACE_DUR);
+    } else if (r.stage === 'place') {
+      this.rescueNext('release', RESCUE_RELEASE_DUR);
+      this.audio.playThud();
+    } else {
+      this.rescue = null;
+      this.stableT = RESCUE_STABLE_AFTER;
+      this.addLog('Kamu pusing... jalan pelan-pelan. Tangga terakhir yang aman ada di sini.');
+      this.hudDirty = true;
+    }
+  }
+
   private startEdge(): void {
     this.edge = { phase: 'teeter', t: 0 };
     this.moveDir = 1;
@@ -972,7 +1076,7 @@ export class GameSimulation {
 
   // ---- Hazard dan skill check keseimbangan ----
   private triggerHazard(ht: 'moss' | 'wind'): void {
-    if (this.skill || this.stableT > 0 || this.fallS || this.danger || this.climb) return;
+    if (this.rescue || this.skill || this.stableT > 0 || this.fallS || this.danger || this.climb) return;
     let kind: 'moss' | 'wind' = ht;
     // Angin masih dalam jeda: tangga angin menjadi lantai licin.
     if (kind === 'wind' && (this.windCd > 0 || this.wind)) kind = 'moss';
@@ -1150,7 +1254,7 @@ export class GameSimulation {
   // ---- Inventory: sortir dan buang ----
   public sortCargo(): void {
     if (this.flow !== 'playing' && this.flow !== 'paused') return;
-    if (this.skill || this.fallS) return;
+    if (this.skill || this.fallS || this.rescue) return;
     // Terbesar di bawah (indeks 0), terkecil di atas. Urutan stabil untuk ukuran yang sama.
     this.cargo = this.cargo
       .map((o, i) => ({ o, i }))
@@ -1164,7 +1268,7 @@ export class GameSimulation {
   // index = posisi dari bawah (0) ke atas. Peti jatuh ke anak tangga di bawah dan bisa diambil lagi.
   public discardCargo(index: number): void {
     if (this.flow !== 'playing' && this.flow !== 'paused') return;
-    if (this.skill || this.fallS || this.picking || this.putting) return;
+    if (this.skill || this.fallS || this.rescue || this.picking || this.putting) return;
     if (index < 0 || index >= this.cargo.length) return;
     const [o] = this.cargo.splice(index, 1);
     if (o.sp === 'fragile') {
@@ -1194,6 +1298,7 @@ export class GameSimulation {
       this.maxStepSession = this.idx;
     }
     if (this.stationHere()) {
+      this.activateCheckpoint(this.idx);
       this.evalContractOnArrive();
     }
     this.hudDirty = true;
@@ -1201,6 +1306,7 @@ export class GameSimulation {
 
   public step(d: 1 | -1, fresh = true): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
+    if (this.rescue) return;
     if (this.skill) return; // terpeleset: hanya tombol aksi (skill check) yang bekerja
     if (this.edge) {
       if (d > 0) {
@@ -1243,7 +1349,8 @@ export class GameSimulation {
       this.fallS ||
       this.danger ||
       this.climb ||
-      this.skill
+      this.skill ||
+      this.rescue
     ) {
       return;
     }
@@ -1302,7 +1409,7 @@ export class GameSimulation {
   }
 
   public doAction(): void {
-    if (this.flow !== 'playing') return;
+    if (this.flow !== 'playing' || this.rescue) return;
     if (this.skill) {
       this.pressSkill();
       return;
@@ -1320,6 +1427,7 @@ export class GameSimulation {
   public openStationFromKey(): void {
     if (
       this.flow === 'playing' &&
+      !this.rescue &&
       this.stationHere() &&
       this.prog >= 1 &&
       !this.putting &&
@@ -1829,8 +1937,8 @@ export class GameSimulation {
       f.k = f.t2 / 0.7;
       if (f.t2 >= 0.7) {
         if (this.runFalls >= RUN_FALL_LIMIT) {
-          // Jatuh ke-4: game over dipicu setelah pemain sempat melihat dirinya terkapar.
-          this.triggerGameOver();
+          // Jatuh ke-4: tidak kalah. Tangan Cyclops mengangkat pemain ke checkpoint terakhir.
+          this.startRescue();
           return;
         }
         f.ph = 3;
@@ -1882,6 +1990,11 @@ export class GameSimulation {
     }
 
     this.hit = Math.max(0, this.hit - dt * 3);
+
+    if (this.rescue) {
+      this.updateRescue(dt);
+      return;
+    }
 
     if (this.prog < 1) {
       this.prog = Math.min(1, this.prog + dt / this.stepDur);
@@ -2099,7 +2212,16 @@ export class GameSimulation {
     let hazardBannerText: string | null = null;
     let hazardBannerCrit = false;
     if (this.flow === 'playing') {
-      if (this.skillBanner) {
+      if (this.rescue) {
+        const txt: Record<string, string> = {
+          reach: 'TANGAN RAKSASA MERAIHMU...',
+          lift: 'KAMU DIANGKAT KE ATAS...',
+          carry: '',
+          place: `DITURUNKAN DI CHECKPOINT${this.checkpointIdx > 0 ? ` POS ${this.checkpointIdx}` : ' AWAL'}`,
+          release: 'PUSING... TUNGGU SEBENTAR',
+        };
+        hazardBannerText = txt[this.rescue.stage] || null;
+      } else if (this.skillBanner) {
         hazardBannerText = this.skillBanner.text;
       } else if (this.skill) {
         const kind =
@@ -2158,6 +2280,9 @@ export class GameSimulation {
       weightKg: Math.round(this.totalWeight() * 3),
       balanceActive,
       skillActive: Boolean(this.skill),
+      rescueStage: this.rescue ? this.rescue.stage : null,
+      rescueFade: this.rescueFadeOn(),
+      checkpointIdx: this.checkpointIdx,
       cargoView: this.cargo.map((o) => ({ n: o.n, t: o.t, r: o.r, q: o.q, sp: o.sp })),
       cargoSorted: this.isCargoSorted(),
       balanceAbs: absBal,

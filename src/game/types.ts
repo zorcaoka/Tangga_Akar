@@ -285,6 +285,16 @@ export interface CrateTipData {
   screenY: number;
 }
 
+export type RescueStage = 'reach' | 'lift' | 'carry' | 'place' | 'release';
+
+export interface RescueState {
+  stage: RescueStage;
+  t: number;
+  dur: number;
+  from: number; // anak tangga tempat pemain terkapar
+  to: number; // anak tangga checkpoint
+}
+
 export interface CargoView {
   n: string;
   t: number;
@@ -363,6 +373,9 @@ export interface HudSnapshot {
   weightKg: number;
   balanceActive: boolean;
   skillActive: boolean;
+  rescueStage: RescueStage | null;
+  rescueFade: boolean;
+  checkpointIdx: number;
   cargoView: CargoView[]; // dari bawah (0) ke atas
   cargoSorted: boolean;
   balanceAbs: number;

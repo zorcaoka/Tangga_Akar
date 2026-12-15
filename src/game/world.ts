@@ -30,6 +30,24 @@ export interface HazardStairEntry {
   type: StairHazardType;
 }
 
+// Penanda checkpoint: tiang lentera putih terang (tidak terpengaruh cahaya) di tepi tangga pos.
+const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
+function makeCheckpointMarker(k: number): THREE.Group {
+  const a = stepAngle(k);
+  const top = (k + 1) * STEP_H;
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.8, 0.1), MARK_MAT);
+  post.position.y = 0.9;
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), MARK_MAT);
+  lamp.position.y = 2.05;
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.04), MARK_MAT);
+  flag.position.set(0.5, 1.45, 0);
+  g.add(post, lamp, flag);
+  g.position.copy(polar(5.0, a, top));
+  g.rotation.y = -a;
+  return g;
+}
+
 export interface ChunkData {
   chunkIndex: number;
   group: THREE.Group;
@@ -191,6 +209,19 @@ export class WorldManager {
   public runSeed = 0;
   private fragile: Map<number, FragileStone> = new Map();
 
+  // Pos yang sudah menjadi checkpoint. Penanda dibangun ulang saat chunk dibuat lagi.
+  private checkpoints = new Set<number>();
+
+  public setCheckpoint(k: number): void {
+    this.checkpoints.add(k);
+    const chunk = this.chunks.get(Math.floor(k / SPT));
+    if (chunk) chunk.group.add(makeCheckpointMarker(k));
+  }
+
+  public clearCheckpoints(): void {
+    this.checkpoints.clear();
+  }
+
   public bindRun(seed: number, fragile: Map<number, FragileStone>): void {
     this.runSeed = seed;
     this.fragile = fragile;
@@ -310,6 +341,8 @@ export class WorldManager {
       } else {
         stoneG.push(main, tail);
       }
+
+      if (this.checkpoints.has(i)) grp.add(makeCheckpointMarker(i));
 
       const nd = Math.floor(rng() * 4);
       for (let k = 0; k < nd; k++) {

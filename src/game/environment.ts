@@ -37,6 +37,11 @@ export class CyclopsWatcher {
   public readonly texture: THREE.CanvasTexture;
   public gazeTimer = 0;
   public armPhase: CyclopsArmPhase = 'idle';
+  // Penyelamatan (jatuh ke-4): engine mengisi target, tangan menjulur dari jendela terdekat ke target.
+  // ext 0..1 = seberapa jauh tangan menjulur ke target, grip 0..1 = seberapa menggenggam.
+  public readonly rescue = { on: false, ext: 0, grip: 0, target: new THREE.Vector3() };
+  public readonly wristOut = new THREE.Vector3(); // posisi pergelangan, dipakai engine untuk membawa hero
+  private rescueWasOn = false;
 
   private readonly arm: CyclopsArm;
   private readonly canvas: HTMLCanvasElement;
@@ -257,6 +262,23 @@ export class CyclopsWatcher {
     this.texture.needsUpdate = true;
   }
 
+  // Jendela terdekat dari sebuah titik dunia (tanpa syarat terlihat kamera), untuk tangan penyelamat.
+  private pickWindowNear(chunks: Map<number, ChunkData>, p: THREE.Vector3): TowerWindow | null {
+    let best: TowerWindow | null = null;
+    let bestD = Infinity;
+    for (const chunk of chunks.values()) {
+      for (const win of chunk.windows) {
+        win.group.getWorldPosition(this.cv3);
+        const d = this.cv3.distanceTo(p);
+        if (d < bestD) {
+          bestD = d;
+          best = win;
+        }
+      }
+    }
+    return best;
+  }
+
   private pickWindow(
     chunks: Map<number, ChunkData>,
     camera: THREE.PerspectiveCamera,
@@ -338,6 +360,25 @@ export class CyclopsWatcher {
       this.arm.root.visible = false;
     }
 
+    if (this.rescue.on) {
+      // Pastikan jendela dekat target aktif; mata menyala dan tidak menghilang selama penyelamatan.
+      const near = this.pickWindowNear(chunks, this.rescue.target);
+      if (near && near !== this.activeWin) {
+        if (this.activeWin) this.activeWin.pane.material = materials.win;
+        this.activeWin = near;
+        near.pane.material = materials.cyc;
+      }
+      this.mode = 'peek';
+      this.timer = Math.max(this.timer, 2);
+      this.armPhase = 'reach';
+      this.gazeTimer = 0;
+    } else if (this.rescueWasOn) {
+      this.armPhase = 'idle';
+      this.arm.root.visible = false;
+      this.armCd = 10;
+    }
+    this.rescueWasOn = this.rescue.on;
+
     const tier = getAltitudeTier(opts.playerIdx);
     this.timer -= dt;
     if (this.mode === 'hide') {
@@ -409,11 +450,23 @@ export class CyclopsWatcher {
     // Tangan Cyclops: kosmetik murni, seperti kelelawar. Menjulur dari jendela ke arah pohon,
     // bergoyang pelan, lalu menarik diri. Tidak menargetkan pemain, tanpa tabrakan, tanpa efek gameplay.
     const armAllowed = opts.started && this.activeWin && this.vis > 0.9 && opts.playerIdx >= 10;
-    if (!armAllowed && this.armPhase !== 'idle') {
+    if (!this.rescue.on && !armAllowed && this.armPhase !== 'idle') {
       this.armPhase = 'idle';
       this.arm.root.visible = false;
     }
-    if (armAllowed && this.activeWin) {
+    if (this.rescue.on && this.activeWin) {
+      this.computeWindowShoulder(this.activeWin);
+      this.targetPos.copy(this.rescue.target);
+      const ext = clamp(this.rescue.ext, 0, 1);
+      this.wristPos.copy(this.winOrigin).lerp(this.targetPos, lerp(0.12, 1, ext));
+      this.wristPos.y += Math.sin(elapsed * 2.4) * 0.05 * (1 - this.rescue.grip);
+      const spread = lerp(0.85, 0.1, this.rescue.grip);
+      const curl = lerp(0.18, 0.95, this.rescue.grip);
+      const roll = Math.sin(elapsed * 1.3) * 0.15;
+      this.arm.root.visible = true;
+      this.arm.pose(this.winOrigin, this.wristPos, this.targetPos, spread, curl, roll, elapsed);
+      this.wristOut.copy(this.wristPos);
+    } else if (armAllowed && this.activeWin) {
       if (this.armPhase === 'idle') {
         this.armCd -= dt;
         if (this.armCd <= 0 && !opts.stationHere && !opts.putting && !opts.isFalling) {

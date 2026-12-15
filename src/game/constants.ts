@@ -387,7 +387,16 @@ export const upgradeCost = (level: number): number => 10 * (level + 1);
 // ---- Tahap B ekonomi: gudang bahan dan koin ----
 // Peluang tiap satuan gudang hilang saat kalah (jatuh ke-4). Acak per satuan, tanpa perlindungan
 // untuk item langka. Koin tidak ikut hilang. Angka awal, perlu playtest.
-export const GUDANG_LOSS_CHANCE = 0.3;
+export const GUDANG_LOSS_CHANCE = 0; // kalah kini diselamatkan Cyclops ke checkpoint, jadi gudang tidak hilang. Naikkan (>0) untuk menyalakan lagi.
+
+// ---- Checkpoint dan penyelamatan Cyclops (jatuh ke-4) ----
+export const RESCUE_REACH_DUR = 2.2; // tangan menjulur ke pemain yang terkapar
+export const RESCUE_LIFT_DUR = 1.6; // mengangkat pemain, layar mulai gelap
+export const RESCUE_CARRY_DUR = 1.0; // layar gelap, pemain dipindah ke checkpoint
+export const RESCUE_PLACE_DUR = 2.2; // tangan menurunkan pemain di pos checkpoint
+export const RESCUE_RELEASE_DUR = 1.4; // tangan melepas dan menarik diri, pemain mulai pusing
+export const RESCUE_STABLE_AFTER = 3.0; // detik kebal hazard setelah diselamatkan (animasi pusing)
+export const RESCUE_HERO_LIFT = 0.6; // tinggi pergelangan tangan di atas pijakan saat membawa pemain
 
 // Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
 export const rewardMaterialRarity = (reward: number): number => (reward >= 20 ? 4 : reward >= 17 ? 3 : 2);

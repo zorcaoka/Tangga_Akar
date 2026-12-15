@@ -47,6 +47,9 @@ function createInitialHud(): HudSnapshot {
     weightKg: 0,
     balanceActive: false,
     skillActive: false,
+    rescueStage: null,
+    rescueFade: false,
+    checkpointIdx: 0,
     cargoView: [],
     cargoSorted: true,
     balanceAbs: 0,
@@ -1113,6 +1116,7 @@ export default function App() {
           {hud.stationHere
             ? `DI POS #${hud.idx}`
             : `POS ${hud.nextPosStep} · ${hud.stepsToPos}▲ (${hud.metersToPos.toFixed(1)}m)`}
+          {hud.checkpointIdx > 0 ? ` · CP ${hud.checkpointIdx}` : ''}
         </div>
       </div>
 
@@ -1439,6 +1443,8 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      <div id="rescueFade" className={hud.rescueFade ? 'on' : ''} aria-hidden="true" />
 
       {/* Control hint */}
       {/* Indikator keseimbangan: setengah lingkaran di atas kepala (diperbarui lewat ref, bukan state) */}

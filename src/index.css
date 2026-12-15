@@ -1970,3 +1970,24 @@ body,
   }
 }
 #skillMeter .sk-dot.off { display: none; }
+
+/* Layar gelap saat tangan Cyclops membawa pemain ke checkpoint */
+#rescueFade {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s steps(5);
+}
+
+#rescueFade.on {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #rescueFade {
+    transition: opacity 0.4s linear;
+  }
+}

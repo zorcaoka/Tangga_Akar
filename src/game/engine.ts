@@ -20,6 +20,7 @@ import {
   polar,
   qualityLabel,
   rarityStars,
+  RESCUE_HERO_LIFT,
   smoothstep01,
   stairPosition,
   stepAngle,
@@ -107,6 +108,8 @@ export class GameEngine {
 
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpRoot = new THREE.Vector3();
+  private readonly tmpRescue = new THREE.Vector3();
+  private rescueCarrying = false;
   private readonly tmpCamPos = new THREE.Vector3();
   private readonly tmpLook = new THREE.Vector3();
   private readonly tmpMoonPos = new THREE.Vector3();
@@ -475,6 +478,37 @@ void main(){
     }
   }
 
+  // Isi target tangan Cyclops dari tahap penyelamatan di simulasi (jatuh ke-4).
+  private updateRescueArm(): void {
+    const rs = this.sim.rescue;
+    const r = this.cyclops.rescue;
+    this.rescueCarrying = false;
+    if (!rs || rs.stage === 'carry') {
+      r.on = false;
+      return;
+    }
+    const k = clamp(rs.t / rs.dur, 0, 1);
+    const e = smoothstep01(k);
+    r.on = true;
+    stairPosition(rs.stage === 'reach' || rs.stage === 'lift' ? rs.from : rs.to, r.target);
+    r.target.y += RESCUE_HERO_LIFT;
+    if (rs.stage === 'reach') {
+      r.ext = 0.1 + 0.9 * e;
+      r.grip = smoothstep01((k - 0.75) / 0.25);
+    } else if (rs.stage === 'lift') {
+      r.ext = 1 - 0.7 * e;
+      r.grip = 1;
+      this.rescueCarrying = true;
+    } else if (rs.stage === 'place') {
+      r.ext = 0.3 + 0.7 * e;
+      r.grip = 1;
+      this.rescueCarrying = true;
+    } else {
+      r.ext = 1 - 0.9 * e;
+      r.grip = 1 - smoothstep01(k / 0.35);
+    }
+  }
+
   private updateHero(dt: number, root: THREE.Vector3): void {
     const tanH = Math.tan((this.camera.fov * Math.PI) / 360);
     const { w, h } = this.view;
@@ -815,6 +849,7 @@ void main(){
 
     if (activeDt > 0) {
       this.drops.update(activeDt, this.camSmooth.y, this.camera);
+      this.updateRescueArm();
       this.cyclops.update(
         activeDt,
         this.elapsed,
@@ -858,6 +893,11 @@ void main(){
         this.sim.facing,
       );
       this.dust.update(activeDt, this.elapsed, this.camSmooth.y);
+      if (this.rescueCarrying) {
+        // Hero ikut terangkat di genggaman tangan Cyclops.
+        this.tmpRoot.copy(this.tmpRescue.copy(this.cyclops.wristOut));
+        this.tmpRoot.y -= RESCUE_HERO_LIFT;
+      }
       this.updateHero(activeDt, this.tmpRoot);
     } else if (isGameOver) {
       const goDt = hitstopActive ? 0 : frameDt;
