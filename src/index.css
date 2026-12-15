@@ -1999,3 +1999,231 @@ body,
     transition: opacity 0.4s linear;
   }
 }
+
+/* ===== Menu pos, gudang, inventory, koleksi: ikon peti dan keterangan item ===== */
+#upg .box {
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#upStock {
+  max-height: none;
+  overflow: visible;
+}
+
+#upg .station-footer {
+  position: sticky;
+  bottom: -14px;
+  background: #000;
+  padding: 8px 0 2px;
+  margin-top: 8px;
+  border-top: 1px solid #fff;
+}
+
+.crate-icon {
+  flex: none;
+  display: block;
+}
+
+#upg .rc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stockItem {
+  border-top: 1px dashed #fff;
+}
+
+.stockItem .row.stock {
+  border-top: 0;
+}
+
+.stockInfoBtn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.stockInfoBtn em {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.stockInfoBtn small {
+  display: block;
+  font-size: 15px;
+  opacity: 0.75;
+}
+
+.stockDesc {
+  margin: 0 0 6px 36px;
+  font-size: 16px;
+  line-height: 1.1;
+  opacity: 0.9;
+}
+
+/* Inventory: baris pilih + panel detail */
+.inv-list {
+  max-height: 30vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.inv-box .inv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: #000;
+  color: #fff;
+  border: 0;
+  border-top: 1px dashed #fff;
+  padding: 4px 2px;
+  min-height: 44px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.inv-box .inv-row.sel {
+  background: #fff;
+  color: #000;
+}
+
+.inv-box .inv-row.sel .crate-icon {
+  filter: invert(1);
+}
+
+.inv-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.inv-main b {
+  display: block;
+  font-weight: normal;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.inv-main small {
+  display: block;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.inv-val {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.inv-detail {
+  border: 1px solid #fff;
+  padding: 8px;
+  margin: 6px 0;
+}
+
+.inv-dhead {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.inv-dhead b {
+  display: block;
+  font-weight: normal;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.inv-dhead small {
+  display: block;
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+.inv-detail p {
+  margin: 6px 0 0;
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+.inv-detail .inv-sp {
+  border-top: 1px dashed #fff;
+  padding-top: 4px;
+}
+
+.inv-dfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 17px;
+}
+
+.inv-dfoot button {
+  background: #000;
+  color: #fff;
+  border: 2px solid #fff;
+  font: 12px 'Silkscreen', monospace;
+  min-height: 40px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.inv-dfoot button.danger {
+  background: #fff;
+  color: #000;
+}
+
+/* Koleksi: panel keterangan item */
+.catalog-detail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  border: 1px solid #fff;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.catalog-detail b {
+  display: block;
+  font-weight: normal;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.catalog-detail small {
+  display: block;
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+.catalog-detail p {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.catalog-item {
+  cursor: pointer;
+}
+
+.catalog-item.sel {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}

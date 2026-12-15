@@ -410,3 +410,39 @@ export const RESCUE_HERO_LIFT = 0.6; // tinggi pergelangan tangan di atas pijaka
 
 // Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
 export const rewardMaterialRarity = (reward: number): number => (reward >= 20 ? 4 : reward >= 17 ? 3 : 2);
+
+// ---- Keterangan item untuk menu (inventory, gudang, koleksi) ----
+export const ITEM_DESC: Readonly<Record<string, string>> = {
+  'Jamur Layu': 'Tudung jamur kering. Masih berbau tanah lembap.',
+  'Tulang Tikus': 'Tulang kecil dari penghuni lorong akar.',
+  'Lumut Kering': 'Lumut dari dinding tua. Rapuh dan ringan.',
+  'Kulit Kadal': 'Kulit tipis yang rontok di celah batu.',
+  'Sarang Laba-laba': 'Jaring lengket yang menutup sudut gelap.',
+  'Sayap Kelelawar': 'Selaput sayap tipis, kaku seperti kertas.',
+  'Taring Serigala': 'Runcing dan masih dingin saat disentuh.',
+  'Getah Pohon Tua': 'Getah pekat yang mengeras perlahan.',
+  'Akar Berbisik': 'Akar kecil yang bergetar mirip bisikan.',
+  'Lilin Hitam': 'Lilin hitam dengan sumbu yang tak pernah habis.',
+  'Bola Mata Cyclops': 'Bola mata besar. Terasa sedang mengawasimu.',
+  'Biji Unicorn': 'Biji berkilau, hangat seperti napas.',
+  'Sisik Ular Perak': 'Sisik logam tipis yang memantulkan cahaya lentera.',
+  'Debu Bulan': 'Debu pucat yang jatuh dari jendela menara.',
+  'Lonceng Retak': 'Berdentang sumbang meski tak disentuh.',
+  'Jantung Troll': 'Masih berdenyut pelan di dalam peti.',
+  'Air Mata Hantu': 'Setetes air dingin yang tak pernah menguap.',
+  'Tanduk Kristal': 'Bening dan tajam, menyimpan cahaya samar.',
+  'Jam Pasir Terbalik': 'Pasirnya naik, bukan turun.',
+  'Madu Peri': 'Manis dan bercahaya. Jangan terlalu lama menatapnya.',
+  'Telur Naga': 'Hangat dan berat. Sesuatu bergerak di dalamnya.',
+  'Mahkota Raja Akar': 'Mahkota anyaman akar milik penguasa pohon.',
+  'Bintang Jatuh': 'Serpihan bintang yang masih membara dingin.',
+  'Tulang Rusuk Menara': 'Tulang raksasa dari kerangka menara tua.',
+  'Bisikan Bulan': 'Sunyi yang berbisik, terkurung dalam peti.',
+};
+
+export const SPECIAL_INFO: Readonly<Record<'fragile' | 'vib', string>> = {
+  fragile: 'RAPUH: pecah bila terjatuh atau dibuang. Harga +35%.',
+  vib: 'GETAR: bergetar di punggung. Harga +25%.',
+};
+
+export const RARITY_NAMES: readonly string[] = ['Biasa', 'Tak Biasa', 'Langka', 'Sangat Langka', 'Legendaris'];

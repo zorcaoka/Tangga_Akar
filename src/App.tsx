@@ -7,10 +7,17 @@ import {
   PICKUP_TOAST_MAX,
   STATION_INTERVAL,
   STEP_DIST,
+  CRATE_TIERS,
+  ITEM_DESC,
+  RARITY_NAMES,
+  SPECIAL_INFO,
   UPGRADES,
   clamp,
+  cratePrice,
+  qualityLabel,
   upgradeCost,
 } from './game/constants';
+import { CrateIcon } from './CrateIcon';
 import { GameEngine } from './game/engine';
 import { loadSaveData } from './game/storage';
 import type {
@@ -184,6 +191,10 @@ export default function App() {
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
+  const [invSel, setInvSel] = useState(0);
+  const [invConfirm, setInvConfirm] = useState(false);
+  const [stockOpen, setStockOpen] = useState<string | null>(null);
+  const [catSel, setCatSel] = useState<string | null>(null);
   const skillElRef = useRef<HTMLDivElement | null>(null);
   const skillNeedleRef = useRef<SVGLineElement | null>(null);
   const skillSweetRef = useRef<SVGPathElement | null>(null);
@@ -1538,52 +1549,104 @@ export default function App() {
       )}
 
       {/* Pause modal */}
-      {invOpen && hud.flow === 'paused' && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inventory peti">
-          <div className="pause-box inv-box" onPointerDown={(e) => e.stopPropagation()}>
-            <h2>INVENTORY ({hud.cargoView.length}/{hud.maxLoad})</h2>
-            <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
-              {hud.cargoSorted
-                ? 'RAPI: zona skill check lebih lebar, jarum lebih lambat'
-                : 'BERANTAKAN: zona sempit, jarum lebih cepat'}
-            </div>
-            <div className="inv-list">
-              {hud.cargoView.length === 0 && <small>Tidak membawa peti.</small>}
-              {hud.cargoView
-                .map((c, i) => ({ c, i }))
-                .reverse()
-                .map(({ c, i }) => (
-                  <div className="inv-row" key={`${i}-${c.n}`}>
-                    <span>
-                      {i === hud.cargoView.length - 1 ? '▲ ' : ''}
-                      {c.n}
-                      {c.sp && <em className="recap-sp">{c.sp === 'fragile' ? ' RAPUH' : ' GETAR'}</em>}{' '}
+      {invOpen && hud.flow === 'paused' && (() => {
+        const n = hud.cargoView.length;
+        const sel = clamp(invSel, 0, Math.max(0, n - 1));
+        const it = n > 0 ? hud.cargoView[sel] : null;
+        const val = it ? cratePrice({ t: it.t, q: it.q, r: it.r, sp: it.sp }) : 0;
+        return (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inventory peti">
+            <div className="pause-box inv-box" onPointerDown={(e) => e.stopPropagation()}>
+              <h2>INVENTORY ({n}/{hud.maxLoad})</h2>
+              <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
+                {hud.cargoSorted
+                  ? 'RAPI: zona skill check lebih lebar, jarum lebih lambat'
+                  : 'BERANTAKAN: zona sempit, jarum lebih cepat'}
+              </div>
+              <div className="inv-list" role="listbox" aria-label="Isi tumpukan, dari atas ke bawah">
+                {n === 0 && <small>Tidak membawa peti.</small>}
+                {hud.cargoView
+                  .map((c, i) => ({ c, i }))
+                  .reverse()
+                  .map(({ c, i }) => (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={i === sel}
+                      className={`inv-row${i === sel ? ' sel' : ''}`}
+                      key={`${i}-${c.n}`}
+                      onClick={() => {
+                        setInvSel(i);
+                        setInvConfirm(false);
+                      }}
+                    >
+                      <CrateIcon tier={c.t} sp={c.sp} size={30} />
+                      <span className="inv-main">
+                        <b>
+                          {i === n - 1 ? '▲ ' : ''}
+                          {c.n}
+                        </b>
+                        <small>
+                          {'★'.repeat(Math.max(1, c.r))} {CRATE_TIERS[c.t]?.label} · {qualityLabel(c.q)}
+                          {c.sp ? ` · ${c.sp === 'fragile' ? 'RAPUH' : 'GETAR'}` : ''}
+                        </small>
+                      </span>
+                      <span className="inv-val">● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
+                    </button>
+                  ))}
+              </div>
+              {it && (
+                <div className="inv-detail">
+                  <div className="inv-dhead">
+                    <CrateIcon tier={it.t} sp={it.sp} size={52} />
+                    <div>
+                      <b>{it.n}</b>
                       <small>
-                        {'★'.repeat(Math.max(1, c.r))} {['kecil', 'sedang', 'besar'][c.t] ?? ''}
+                        {'★'.repeat(Math.max(1, it.r))} {RARITY_NAMES[Math.max(1, it.r) - 1]}
                       </small>
-                    </span>
-                    <button type="button" onClick={() => engineRef.current?.discardCargo(i)}>
-                      BUANG
+                      <small>
+                        Ukuran {CRATE_TIERS[it.t]?.label} · kondisi {qualityLabel(it.q)} ({Math.round(it.q * 100)}%)
+                      </small>
+                    </div>
+                  </div>
+                  <p>{ITEM_DESC[it.n] ?? 'Artefak tanpa catatan.'}</p>
+                  {it.sp && <p className="inv-sp">{SPECIAL_INFO[it.sp]}</p>}
+                  <div className="inv-dfoot">
+                    <span>Nilai jual ● {val}</span>
+                    <button
+                      type="button"
+                      className={invConfirm ? 'danger' : ''}
+                      onClick={() => {
+                        if (!invConfirm) {
+                          setInvConfirm(true);
+                          return;
+                        }
+                        engineRef.current?.discardCargo(sel);
+                        setInvConfirm(false);
+                        setInvSel(0);
+                      }}
+                    >
+                      {invConfirm ? 'YAKIN BUANG?' : 'BUANG'}
                     </button>
                   </div>
-                ))}
-              <small>Urutan dari atas tumpukan ke bawah. Peti yang dibuang jatuh ke anak tangga di bawah.</small>
-            </div>
-            <div className="pause-actions">
-              <button
-                type="button"
-                disabled={hud.cargoView.length < 2 || hud.cargoSorted}
-                onClick={() => engineRef.current?.sortCargo()}
-              >
-                RAPIKAN (besar di bawah)
-              </button>
-              <button type="button" className="primary" onClick={closeInventory}>
-                TUTUP
-              </button>
+                </div>
+              )}
+              <div className="pause-actions">
+                <button
+                  type="button"
+                  disabled={n < 2 || hud.cargoSorted}
+                  onClick={() => engineRef.current?.sortCargo()}
+                >
+                  RAPIKAN (besar di bawah)
+                </button>
+                <button type="button" className="primary" onClick={closeInventory}>
+                  TUTUP
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {hud.flow === 'paused' && !catalogOpen && !invOpen && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Jeda">
@@ -1673,7 +1736,8 @@ export default function App() {
                           key={`${row.name}-${row.tierLabel}-${row.qualityLabel}-${row.special ?? ''}`}
                           className={`rc-row${shown(i) ? ' in' : ' wait'}`}
                         >
-                          <span>
+                          <span className="rc-name">
+                            <CrateIcon tier={Math.max(0, CRATE_TIERS.findIndex((t) => t.label === row.tierLabel))} sp={row.special} size={22} />
                             {row.name}
                             {row.special && (
                               <em className="recap-sp">
@@ -1757,16 +1821,36 @@ export default function App() {
               </div>
               {hud.inventory.length === 0 && <small>Gudang kosong. Setor peti di pos untuk mengisinya.</small>}
               {hud.inventory.map((st) => (
-                <div className="row stock" key={st.key}>
-                  <div>
-                    {st.n} <small>{'★'.repeat(st.r)} ×{st.c}{st.m > 1 ? ` · ×${st.m.toFixed(2).replace('.', ',')}` : ''}</small>
+                <div className="stockItem" key={st.key}>
+                  <div className="row stock">
+                    <button
+                      type="button"
+                      className="stockInfoBtn"
+                      aria-expanded={stockOpen === st.key}
+                      onClick={() => setStockOpen(stockOpen === st.key ? null : st.key)}
+                    >
+                      <CrateIcon tier={st.t} sp={st.sp} size={28} />
+                      <span>
+                        {st.n} <em>×{st.c}</em>
+                        <small>
+                          {'★'.repeat(st.r)} {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
+                          {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
+                        </small>
+                      </span>
+                    </button>
+                    <button type="button" onClick={() => engineRef.current?.sellStack(st.key)}>
+                      JUAL ● {st.unitValue}
+                    </button>
                   </div>
-                  <button type="button" onClick={() => engineRef.current?.sellStack(st.key)}>
-                    JUAL ● {st.unitValue}
-                  </button>
+                  {stockOpen === st.key && (
+                    <p className="stockDesc">
+                      {ITEM_DESC[st.n] ?? 'Artefak tanpa catatan.'}
+                      {st.sp ? ` ${SPECIAL_INFO[st.sp]}` : ''}
+                    </p>
+                  )}
                 </div>
               ))}
-              <small>Kalah: tiap bahan di gudang bisa hilang secara acak (koin aman).</small>
+              <small>Ketuk nama bahan untuk melihat keterangannya.</small>
             </div>
 
             <div id="upRows">
@@ -1859,6 +1943,27 @@ export default function App() {
             </div>
 
             {catalogTab === 'catalog' ? (
+              <>
+              {(() => {
+                const it = ALL_CATALOG_ITEMS.find((x) => x.name === catSel);
+                const known = it ? Boolean(hud.catalog[it.name]?.count) : false;
+                return (
+                  <div className="catalog-detail">
+                    {it && known ? (
+                      <>
+                        <CrateIcon tier={Math.min(2, Math.floor((it.rarity - 1) / 2))} size={40} />
+                        <div>
+                          <b>{it.name}</b>
+                          <small>{'★'.repeat(it.rarity)} {RARITY_NAMES[it.rarity - 1]}</small>
+                          <p>{ITEM_DESC[it.name] ?? ''}</p>
+                        </div>
+                      </>
+                    ) : (
+                      <small>Ketuk sebuah item untuk melihat keterangannya. Item yang belum ditemukan tampil ???.</small>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="catalog-grid">
                 {ALL_CATALOG_ITEMS.map((item) => {
                   const entry = hud.catalog[item.name];
@@ -1866,7 +1971,13 @@ export default function App() {
                   return (
                     <div
                       key={item.name}
-                      className={`catalog-item${unlocked ? '' : ' locked'}`}
+                      role="button"
+                      tabIndex={0}
+                      className={`catalog-item${unlocked ? '' : ' locked'}${catSel === item.name ? ' sel' : ''}`}
+                      onClick={() => setCatSel(item.name)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') setCatSel(item.name);
+                      }}
                     >
                       <div className="ci-top">
                         <span className="ci-stars">{'★'.repeat(item.rarity)}</span>
@@ -1885,6 +1996,7 @@ export default function App() {
                   );
                 })}
               </div>
+              </>
             ) : (
               <div className="ach-list">
                 {ACHIEVEMENTS.map((spec) => {
