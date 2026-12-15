@@ -1734,3 +1734,45 @@ body,
     animation: none;
   }
 }
+
+/* P7: keterbacaan di HP. Ditaruh paling akhir agar menang atas aturan ukuran lama.
+   Desktop (> 640px) tidak tersentuh. */
+@media (max-width: 640px) {
+  .tip {
+    background: #000;
+    border: 1px solid #fff;
+    white-space: normal;
+    max-width: min(78vw, 300px);
+  }
+  .tip .nm,
+  .tip.small .nm {
+    font-size: 13px;
+  }
+  .tip .sb {
+    font-size: 16px;
+  }
+  .tip .ds {
+    font-size: 16px;
+  }
+  #hint {
+    font-size: 20px;
+    line-height: 1.1;
+    opacity: 1;
+    background: #000;
+    border: 1px solid #fff;
+    max-width: 92vw;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #log {
+    max-width: min(240px, 66vw);
+  }
+  #log div {
+    background: #000;
+    border: 1px solid #fff;
+    font-size: 17px;
+    line-height: 1.05;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
