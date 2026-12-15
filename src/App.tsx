@@ -17,7 +17,7 @@ import {
   qualityLabel,
   upgradeCost,
 } from './game/constants';
-import { CrateIcon } from './CrateIcon';
+import { CrateIcon, TrashIcon } from './CrateIcon';
 import { GameEngine } from './game/engine';
 import { loadSaveData } from './game/storage';
 import type {
@@ -191,7 +191,12 @@ export default function App() {
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
-  const [invSel, setInvSel] = useState(0);
+  const [invSel, setInvSel] = useState(-1);
+  const [invMode, setInvMode] = useState(false);
+  const [invMulti, setInvMulti] = useState<number[]>([]);
+  const invLongRef = useRef(false);
+  const invTimerRef = useRef(0);
+  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'upgrade'>('gudang');
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
   const [catSel, setCatSel] = useState<string | null>(null);
@@ -1084,6 +1089,22 @@ export default function App() {
     prevFlowRef.current = hud.flow;
   }, [hud.flow, invOpen]);
 
+  useEffect(() => {
+    if (!invOpen) {
+      setInvSel(-1);
+      setInvMode(false);
+      setInvMulti([]);
+      setInvConfirm(false);
+    }
+  }, [invOpen]);
+
+  useEffect(() => {
+    if (hud.flow === 'station') {
+      setStTab(hudRef.current.recap ? 'rekap' : 'gudang');
+      setStockOpen(null);
+    }
+  }, [hud.flow]);
+
   const handleBuyUpgrade = (key: UpgradeKey) => {
     engineRef.current?.unlockAudio();
     engineRef.current?.buyUpgrade(key);
@@ -1551,93 +1572,155 @@ export default function App() {
       {/* Pause modal */}
       {invOpen && hud.flow === 'paused' && (() => {
         const n = hud.cargoView.length;
-        const sel = clamp(invSel, 0, Math.max(0, n - 1));
-        const it = n > 0 ? hud.cargoView[sel] : null;
-        const val = it ? cratePrice({ t: it.t, q: it.q, r: it.r, sp: it.sp }) : 0;
+        const picked = invMulti.filter((i) => i < n);
+        const askDel = () => {
+          if (!invConfirm) {
+            setInvConfirm(true);
+            return;
+          }
+          const eng = engineRef.current;
+          [...(invMode ? picked : invSel >= 0 ? [invSel] : [])]
+            .sort((a, b) => b - a)
+            .forEach((i) => eng?.discardCargo(i));
+          setInvConfirm(false);
+          setInvMode(false);
+          setInvMulti([]);
+          setInvSel(-1);
+        };
+        const startPress = (i: number) => {
+          invLongRef.current = false;
+          if (invTimerRef.current) window.clearTimeout(invTimerRef.current);
+          invTimerRef.current = window.setTimeout(() => {
+            invLongRef.current = true;
+            setInvMode(true);
+            setInvMulti((m) => (m.includes(i) ? m : [...m, i]));
+            setInvSel(-1);
+            setInvConfirm(false);
+          }, 450);
+        };
+        const endPress = () => {
+          if (invTimerRef.current) window.clearTimeout(invTimerRef.current);
+          invTimerRef.current = 0;
+        };
+        const tapRow = (i: number) => {
+          if (invLongRef.current) {
+            invLongRef.current = false;
+            return;
+          }
+          setInvConfirm(false);
+          if (invMode) {
+            const next = invMulti.includes(i) ? invMulti.filter((x) => x !== i) : [...invMulti, i];
+            setInvMulti(next);
+            if (next.length === 0) setInvMode(false);
+          } else {
+            setInvSel(invSel === i ? -1 : i);
+          }
+        };
         return (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inventory peti">
             <div className="pause-box inv-box" onPointerDown={(e) => e.stopPropagation()}>
-              <h2>INVENTORY ({n}/{hud.maxLoad})</h2>
+              <div className="inv-head">
+                <h2>
+                  INVENTORY ({n}/{hud.maxLoad})
+                </h2>
+                {invMode && (
+                  <div className="inv-tools">
+                    <button
+                      type="button"
+                      className="inv-x"
+                      aria-label="Batal pilih"
+                      onClick={() => {
+                        setInvMode(false);
+                        setInvMulti([]);
+                        setInvConfirm(false);
+                      }}
+                    >
+                      ✕
+                    </button>
+                    <button
+                      type="button"
+                      className={`inv-trash${invConfirm ? ' danger' : ''}`}
+                      aria-label={`Buang ${picked.length} peti terpilih`}
+                      disabled={picked.length === 0}
+                      onClick={askDel}
+                    >
+                      <TrashIcon size={20} />
+                      <b>{invConfirm ? `YAKIN? ${picked.length}` : picked.length}</b>
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
-                {hud.cargoSorted
-                  ? 'RAPI: zona skill check lebih lebar, jarum lebih lambat'
-                  : 'BERANTAKAN: zona sempit, jarum lebih cepat'}
+                {hud.cargoSorted ? 'RAPI: zona lebar, jarum lambat' : 'BERANTAKAN: zona sempit, jarum cepat'}
               </div>
               <div className="inv-list" role="listbox" aria-label="Isi tumpukan, dari atas ke bawah">
                 {n === 0 && <small>Tidak membawa peti.</small>}
                 {hud.cargoView
                   .map((c, i) => ({ c, i }))
                   .reverse()
-                  .map(({ c, i }) => (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={i === sel}
-                      className={`inv-row${i === sel ? ' sel' : ''}`}
-                      key={`${i}-${c.n}`}
-                      onClick={() => {
-                        setInvSel(i);
-                        setInvConfirm(false);
-                      }}
-                    >
-                      <CrateIcon tier={c.t} sp={c.sp} size={30} />
-                      <span className="inv-main">
-                        <b>
-                          {i === n - 1 ? '▲ ' : ''}
-                          {c.n}
-                        </b>
-                        <small>
-                          {'★'.repeat(Math.max(1, c.r))} {CRATE_TIERS[c.t]?.label} · {qualityLabel(c.q)}
-                          {c.sp ? ` · ${c.sp === 'fragile' ? 'RAPUH' : 'GETAR'}` : ''}
-                        </small>
-                      </span>
-                      <span className="inv-val">● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
-                    </button>
-                  ))}
+                  .map(({ c, i }) => {
+                    const open = !invMode && invSel === i;
+                    const mark = invMode && picked.includes(i);
+                    const r = Math.min(5, Math.max(1, c.r));
+                    return (
+                      <div className={`inv-item rar${r}`} key={`${i}-${c.n}`}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={open || mark}
+                          className={`inv-row${open || mark ? ' sel' : ''}`}
+                          onPointerDown={() => startPress(i)}
+                          onPointerUp={endPress}
+                          onPointerLeave={endPress}
+                          onPointerCancel={endPress}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onClick={() => tapRow(i)}
+                        >
+                          {invMode && <span className="inv-chk">{mark ? '■' : '□'}</span>}
+                          <CrateIcon tier={c.t} sp={c.sp} size={26} />
+                          <span className="inv-main">
+                            <b>
+                              {i === n - 1 ? '▲ ' : ''}
+                              {c.n}
+                            </b>
+                            <small>{'★'.repeat(r)}</small>
+                          </span>
+                          <span className="inv-val">● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
+                        </button>
+                        {open && (
+                          <div className="inv-detail">
+                            <small className="inv-rar">{RARITY_NAMES[r - 1]}</small>
+                            <small>
+                              Ukuran {CRATE_TIERS[c.t]?.label} · kondisi {qualityLabel(c.q)} ({Math.round(c.q * 100)}%)
+                            </small>
+                            <p>{ITEM_DESC[c.n] ?? 'Artefak tanpa catatan.'}</p>
+                            {c.sp && <p className="inv-sp">{SPECIAL_INFO[c.sp]}</p>}
+                            <div className="inv-dfoot">
+                              <span>Nilai jual ● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
+                              <button
+                                type="button"
+                                className={`inv-trash${invConfirm ? ' danger' : ''}`}
+                                aria-label="Buang peti ini"
+                                onClick={askDel}
+                              >
+                                <TrashIcon size={20} />
+                                {invConfirm && <b>YAKIN?</b>}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
-              {it && (
-                <div className="inv-detail">
-                  <div className="inv-dhead">
-                    <CrateIcon tier={it.t} sp={it.sp} size={52} />
-                    <div>
-                      <b>{it.n}</b>
-                      <small>
-                        {'★'.repeat(Math.max(1, it.r))} {RARITY_NAMES[Math.max(1, it.r) - 1]}
-                      </small>
-                      <small>
-                        Ukuran {CRATE_TIERS[it.t]?.label} · kondisi {qualityLabel(it.q)} ({Math.round(it.q * 100)}%)
-                      </small>
-                    </div>
-                  </div>
-                  <p>{ITEM_DESC[it.n] ?? 'Artefak tanpa catatan.'}</p>
-                  {it.sp && <p className="inv-sp">{SPECIAL_INFO[it.sp]}</p>}
-                  <div className="inv-dfoot">
-                    <span>Nilai jual ● {val}</span>
-                    <button
-                      type="button"
-                      className={invConfirm ? 'danger' : ''}
-                      onClick={() => {
-                        if (!invConfirm) {
-                          setInvConfirm(true);
-                          return;
-                        }
-                        engineRef.current?.discardCargo(sel);
-                        setInvConfirm(false);
-                        setInvSel(0);
-                      }}
-                    >
-                      {invConfirm ? 'YAKIN BUANG?' : 'BUANG'}
-                    </button>
-                  </div>
-                </div>
-              )}
+              {!invMode && n > 1 && <small className="inv-hint">Tekan lama untuk memilih beberapa peti.</small>}
               <div className="pause-actions">
                 <button
                   type="button"
                   disabled={n < 2 || hud.cargoSorted}
                   onClick={() => engineRef.current?.sortCargo()}
                 >
-                  RAPIKAN (besar di bawah)
+                  RAPIKAN
                 </button>
                 <button type="button" className="primary" onClick={closeInventory}>
                   TUTUP
@@ -1710,9 +1793,30 @@ export default function App() {
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2 id="upT">{hud.recap ? 'REKAP POS' : 'GUDANG & UPGRADE'}</h2>
+            <h2 id="upT">{hud.recap ? 'REKAP POS' : 'POS'}</h2>
+            <div className="pt" id="upPts">
+              Koin: ● {hud.pts}
+            </div>
+            <div className="st-tabs" role="tablist">
+              {hud.recap && (
+                <button type="button" role="tab" aria-selected={stTab === 'rekap'} className={stTab === 'rekap' ? 'on' : ''} onClick={() => setStTab('rekap')}>
+                  REKAP
+                </button>
+              )}
+              {hud.stationHere && hud.offeredContract && (
+                <button type="button" role="tab" aria-selected={stTab === 'kontrak'} className={stTab === 'kontrak' ? 'on' : ''} onClick={() => setStTab('kontrak')}>
+                  KONTRAK{contractTargetAccepted ? ' ✓' : ''}
+                </button>
+              )}
+              <button type="button" role="tab" aria-selected={stTab === 'gudang'} className={stTab === 'gudang' ? 'on' : ''} onClick={() => setStTab('gudang')}>
+                GUDANG
+              </button>
+              <button type="button" role="tab" aria-selected={stTab === 'upgrade'} className={stTab === 'upgrade' ? 'on' : ''} onClick={() => setStTab('upgrade')}>
+                UPGRADE
+              </button>
+            </div>
 
-            {hud.recap && (
+            {stTab === 'rekap' && hud.recap && (
               <div
                 className="rc"
                 id="upRecap"
@@ -1782,7 +1886,7 @@ export default function App() {
               </div>
             )}
 
-            {hud.stationHere && hud.offeredContract && (
+            {stTab === 'kontrak' && hud.stationHere && hud.offeredContract && (
               <div id="upContract">
                 <div className="ctHead">
                   <span>
@@ -1804,10 +1908,7 @@ export default function App() {
               </div>
             )}
 
-            <div className="pt" id="upPts">
-              Koin: ● {hud.pts}
-            </div>
-
+            {stTab === 'gudang' && (
             <div id="upStock">
               <div className="stockHead">
                 <span>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</span>
@@ -1832,10 +1933,7 @@ export default function App() {
                       <CrateIcon tier={st.t} sp={st.sp} size={28} />
                       <span>
                         {st.n} <em>×{st.c}</em>
-                        <small>
-                          {'★'.repeat(st.r)} {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
-                          {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
-                        </small>
+                        <small>{'★'.repeat(st.r)}</small>
                       </span>
                     </button>
                     <button type="button" onClick={() => engineRef.current?.sellStack(st.key)}>
@@ -1844,15 +1942,19 @@ export default function App() {
                   </div>
                   {stockOpen === st.key && (
                     <p className="stockDesc">
+                      <b>{RARITY_NAMES[Math.min(5, Math.max(1, st.r)) - 1]}</b> · {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
+                      {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
+                      <br />
                       {ITEM_DESC[st.n] ?? 'Artefak tanpa catatan.'}
                       {st.sp ? ` ${SPECIAL_INFO[st.sp]}` : ''}
                     </p>
                   )}
                 </div>
               ))}
-              <small>Ketuk nama bahan untuk melihat keterangannya.</small>
             </div>
+            )}
 
+            {stTab === 'upgrade' && (
             <div id="upRows">
               {UPGRADES.map((u) => {
                 const level = hud.upgrades[u.key];
@@ -1875,6 +1977,7 @@ export default function App() {
                 );
               })}
             </div>
+            )}
 
             <div className="station-footer">
               <button

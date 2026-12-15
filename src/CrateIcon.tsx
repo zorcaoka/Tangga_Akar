@@ -44,3 +44,26 @@ export function CrateIcon({
     </svg>
   );
 }
+
+export function TrashIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg
+      className="trash-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      fill="currentColor"
+    >
+      <rect x="6" y="1" width="4" height="1" />
+      <rect x="2" y="2" width="12" height="2" />
+      <rect x="3" y="5" width="10" height="1" />
+      <rect x="3" y="6" width="1" height="9" />
+      <rect x="12" y="6" width="1" height="9" />
+      <rect x="3" y="14" width="10" height="1" />
+      <rect x="6" y="7" width="1" height="6" />
+      <rect x="9" y="7" width="1" height="6" />
+    </svg>
+  );
+}

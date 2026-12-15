@@ -445,4 +445,4 @@ export const SPECIAL_INFO: Readonly<Record<'fragile' | 'vib', string>> = {
   vib: 'GETAR: bergetar di punggung. Harga +25%.',
 };
 
-export const RARITY_NAMES: readonly string[] = ['Biasa', 'Tak Biasa', 'Langka', 'Sangat Langka', 'Legendaris'];
+export const RARITY_NAMES: readonly string[] = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Ultra Rare'];
