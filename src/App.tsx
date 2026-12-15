@@ -1165,7 +1165,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Top-right best stats, pause, mute & volume controls */}
+      {/* Top-right best stats, pause & inventory (suara ada di menu jeda) */}
       <div id="topR">
         <div id="best" className={bestPop ? 'pop' : ''}>
           {(hud.best > 0 ? `terjauh ${hud.best}` : '') +
@@ -1194,31 +1194,6 @@ export default function App() {
             PETI
           </button>
         )}
-        <button
-          id="bMute"
-          type="button"
-          className={hud.audio.muted ? 'off' : ''}
-          onClick={handleToggleMute}
-          aria-pressed={hud.audio.muted}
-          aria-label={hud.audio.muted ? 'Nyalakan suara' : 'Bisukan suara'}
-          title="Suara (M)"
-        >
-          {hud.audio.muted ? 'MUTE' : 'SFX'}
-        </button>
-        <div className="vol-wrap">
-          <span aria-hidden="true">{Math.round(effectiveVol * 100)}%</span>
-          <input
-            id="volSlider"
-            className="pixel-slider"
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={effectiveVol}
-            onChange={handleVolumeChange}
-            aria-label="Volume efek suara"
-          />
-        </div>
       </div>
 
       <div id="story" className={hud.storyText ? 'on' : ''}>
