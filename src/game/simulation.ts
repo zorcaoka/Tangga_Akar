@@ -9,6 +9,13 @@ import {
   DANGER_WINDOW_DARK,
   CONSUMABLES,
   CONSUMABLE_BY_ID,
+  BARREL_CLEAR_HEIGHT,
+  BARREL_HIT_RADIUS,
+  BARREL_SPAWN_AHEAD,
+  BARREL_SPEED,
+  JUMP_COOLDOWN,
+  JUMP_DURATION,
+  JUMP_HEIGHT,
   CRAFT_MATERIALS,
   DEV_ARTIFACT_GRANT_COUNT,
   DEV_EDGE_SEARCH_MAX,
@@ -139,7 +146,7 @@ export interface PendingPickupRaw {
 }
 
 interface SkillState {
-  source: 'moss' | 'wind' | 'jump';
+  source: 'wind' | 'jump';
   total: number; // jumlah percobaan
   need: number; // hit minimum untuk lolos
   pass: number; // sapuan jarum yang sudah lewat tanpa ditekan pada percobaan ini
@@ -190,6 +197,10 @@ export class GameSimulation {
   public rescue: RescueState | null = null;
   public slipTilt = 0; // kemiringan sprite saat terpeleset
   private stableT = 0; // kebal hazard setelah lolos skill check
+  // Tong menggelinding: pos dalam satuan anak tangga (turun). jumpT < 0 = tidak sedang melompat.
+  public barrel: { pos: number; hit: boolean; passed: boolean; roll: number } | null = null;
+  public jumpT = -1;
+  private jumpCd = 0;
   private skillBanner: { text: string; t: number } | null = null;
   private loadTip = false; // tooltip beban: muncul saat mengambil peti, hilang saat berjalan lagi
   // Batu rapuh, lubang, danger (Bagian 9). Status disimpan di sini agar selamat dari rebuild chunk.
@@ -702,12 +713,12 @@ export class GameSimulation {
     return this.cargo.length;
   }
 
-  // Peringatan dini: tangga di depan (idx+1) berhazard licin/angin. Tangga angin saat jeda angin = licin.
+  // Peringatan dini: tangga di depan (idx+1) berhazard tong/angin. Angin saat jeda tidak berefek.
   private aheadHazardText(): string | null {
     const ht = this.hazardAt(this.idx + 1);
-    if (ht !== 'moss' && ht !== 'wind') return null;
-    const wind = ht === 'wind' && this.windCd <= 0 && !this.wind;
-    return wind ? '▲ ANGIN KENCANG DI DEPAN' : '▲ LANTAI LICIN DI DEPAN';
+    if (ht === 'barrel') return '▲ TONG MENGGELINDING DI DEPAN';
+    if (ht === 'wind' && this.windCd <= 0 && !this.wind) return '▲ ANGIN KENCANG DI DEPAN';
+    return null;
   }
 
   public skillView(): SkillOverlay | null {
@@ -908,6 +919,9 @@ export class GameSimulation {
     this.oilPanicTimer = 0;
     this.wind = null;
     this.windCd = 4;
+    this.barrel = null;
+    this.jumpT = -1;
+    this.jumpCd = 0;
     this.skill = null;
     this.edge = null;
     this.loadTip = false;
@@ -1318,29 +1332,101 @@ export class GameSimulation {
   }
 
   // ---- Hazard dan skill check keseimbangan ----
-  private triggerHazard(ht: 'moss' | 'wind'): void {
+  private triggerHazard(ht: 'barrel' | 'wind'): void {
     if (this.rescue || this.skill || this.stableT > 0 || this.fallS || this.danger || this.climb) return;
-    let kind: 'moss' | 'wind' = ht;
-    // Angin masih dalam jeda: tangga angin menjadi lantai licin.
-    if (kind === 'wind' && (this.windCd > 0 || this.wind)) kind = 'moss';
-    const sk = this.startSkill(kind);
-    if (kind === 'wind') {
-      const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
-      const est =
-        SKILL_LEAD_IN +
-        SKILL_ATTEMPTS * SKILL_PASSES_TO_MISS * (SKILL_ARC / sk.omega) +
-        (SKILL_ATTEMPTS - 1) * SKILL_GAP +
-        0.4;
-      const dur = WIND_DUR_MIN + Math.random() * (WIND_DUR_MAX - WIND_DUR_MIN);
-      this.wind = { dir, timer: Math.max(dur, est), force: 1 };
-      this.audio.playWind();
-      this.addLog(`Angin menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}! Kamu terpeleset!`);
-    } else {
-      this.hit = Math.max(this.hit, 0.55);
+    if (ht === 'barrel') {
+      if (this.barrel) return;
+      this.barrel = { pos: this.idx + BARREL_SPAWN_AHEAD, hit: false, passed: false, roll: 0 };
       this.audio.playScrape();
-      this.addLog('Lantai licin! Kamu terpeleset!');
+      this.addLog('Tong menggelinding dari atas! Lompat!');
+      this.hudDirty = true;
+      return;
     }
+    // Angin masih dalam jeda: tangga ini tidak berefek.
+    if (this.windCd > 0 || this.wind) return;
+    const sk = this.startSkill('wind');
+    const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
+    const est =
+      SKILL_LEAD_IN +
+      SKILL_ATTEMPTS * SKILL_PASSES_TO_MISS * (SKILL_ARC / sk.omega) +
+      (SKILL_ATTEMPTS - 1) * SKILL_GAP +
+      0.4;
+    const dur = WIND_DUR_MIN + Math.random() * (WIND_DUR_MAX - WIND_DUR_MIN);
+    this.wind = { dir, timer: Math.max(dur, est), force: 1 };
+    this.audio.playWind();
+    this.addLog(`Angin menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}! Kamu terpeleset!`);
     this.hudDirty = true;
+  }
+
+  // ---- Lompat dan tong ----
+  public jump(): void {
+    if (this.flow !== 'playing' || this.jumpT >= 0 || this.jumpCd > 0) return;
+    if (this.fallS || this.rescue || this.skill || this.picking || this.putting) return;
+    if (this.climb || this.danger || this.edge) return;
+    this.jumpT = 0;
+    this.audio.playWoodTap(0.35);
+    this.hudDirty = true;
+  }
+
+  // Tinggi pemain di atas pijakan (unit dunia).
+  public jumpHeight(): number {
+    if (this.jumpT < 0) return 0;
+    const u = Math.min(1, this.jumpT / JUMP_DURATION);
+    return JUMP_HEIGHT * 4 * u * (1 - u);
+  }
+
+  public jumpProgress(): number | null {
+    return this.jumpT < 0 ? null : Math.min(1, this.jumpT / JUMP_DURATION);
+  }
+
+  private playerPos(): number {
+    return this.prog < 1 ? this.from + (this.idx - this.from) * this.prog : this.idx;
+  }
+
+  private barrelThreat(): boolean {
+    const b = this.barrel;
+    return Boolean(b && !b.hit && b.pos > this.playerPos() - BARREL_HIT_RADIUS);
+  }
+
+  private updateJumpBarrel(dt: number): void {
+    if (this.jumpCd > 0) this.jumpCd = Math.max(0, this.jumpCd - dt);
+    if (this.fallS || this.rescue) {
+      this.jumpT = -1;
+      this.barrel = null;
+    }
+    if (this.jumpT >= 0) {
+      this.jumpT += dt;
+      if (this.jumpT >= JUMP_DURATION) {
+        this.jumpT = -1;
+        this.jumpCd = JUMP_COOLDOWN;
+        this.audio.playWoodTap(0.5);
+        this.hudDirty = true;
+      }
+    }
+    const b = this.barrel;
+    if (!b) return;
+    const prevPos = b.pos;
+    b.pos -= BARREL_SPEED * dt;
+    b.roll += (prevPos - b.pos) * 2.2;
+    const pp = this.playerPos();
+    if (!b.hit && !b.passed) {
+      if (Math.abs(b.pos - pp) < BARREL_HIT_RADIUS && this.jumpHeight() < BARREL_CLEAR_HEIGHT) {
+        b.hit = true;
+        this.addLog('Tertabrak tong!');
+        this.triggerFall();
+        return;
+      }
+      if (b.pos < pp - BARREL_HIT_RADIUS) {
+        b.passed = true;
+        this.addLog('Melompati tong!');
+        this.audio.playWoodTap(0.8);
+        this.hudDirty = true;
+      }
+    }
+    if (b.pos < pp - 9 || b.pos < -2) {
+      this.barrel = null;
+      this.hudDirty = true;
+    }
   }
 
   // Peti tersusun dari bawah (indeks 0) ke atas. Rapi = ukuran besar di bawah, kecil di atas.
@@ -1351,7 +1437,7 @@ export class GameSimulation {
     return true;
   }
 
-  private startSkill(source: 'moss' | 'wind' | 'jump'): SkillState {
+  private startSkill(source: 'wind' | 'jump'): SkillState {
     const n = this.cargo.length;
     const sorted = this.isCargoSorted();
     const sk: SkillState = {
@@ -1577,6 +1663,12 @@ export class GameSimulation {
     if (this.danger) {
       // Hanya tekanan baru pada naik yang dihitung. Menahan tombol tidak.
       if (d > 0 && fresh) this.startClimb();
+      return;
+    }
+    if (this.jumpT >= 0) return; // sedang di udara
+    // Saat tong mendekat, tekan naik (↑) = lompat.
+    if (d > 0 && fresh && this.barrelThreat()) {
+      this.jump();
       return;
     }
     if (this.prog < 1) {
@@ -2408,6 +2500,7 @@ export class GameSimulation {
 
     this.updateOil(dt);
     this.updateWind(dt);
+    this.updateJumpBarrel(dt);
     this.updateSkill(dt);
     this.updateEdge(dt);
     this.updateFragile(dt);
@@ -2545,7 +2638,7 @@ export class GameSimulation {
         hazardBannerText = this.skillBanner.text;
       } else if (this.skill) {
         const kind =
-          this.skill.source === 'wind' ? 'ANGIN' : this.skill.source === 'jump' ? 'LOMPAT' : 'LANTAI LICIN';
+          this.skill.source === 'wind' ? 'ANGIN' : 'LOMPAT';
         hazardBannerText =
           this.skill.phase === 'lead'
             ? this.skill.source === 'jump'
@@ -2559,6 +2652,9 @@ export class GameSimulation {
             ? 'TANGGA RUNTUH! HAMPIR JATUH!'
             : 'LUBANG DI DEPAN: TEKAN ▲ LAGI UNTUK LOMPAT (1x CEK) · ▼ MUNDUR';
         hazardBannerCrit = this.edge.phase === 'teeter';
+      } else if (this.barrelThreat()) {
+        hazardBannerText = 'TONG MENGGELINDING! LOMPAT: ▲ / GESER ATAS';
+        hazardBannerCrit = true;
       } else if (this.wind) {
         const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
         hazardBannerText = `ANGIN KE ${windDirTxt}`;
@@ -2657,6 +2753,8 @@ export class GameSimulation {
     this.fallS = null;
     this.wind = null;
     this.windCd = 0;
+    this.barrel = null;
+    this.jumpT = -1;
     this.picking = null;
     this.putting = null;
     this.stableT = 0;
@@ -2782,12 +2880,15 @@ export class GameSimulation {
         this.startDanger();
         break;
       }
-      case 'skillMoss': {
+      case 'barrel': {
         this.stopDevScenes();
         this.ensurePlayingForDev();
-        this.windCd = 0;
-        this.wind = null;
-        this.triggerHazard('moss');
+        this.triggerHazard('barrel');
+        break;
+      }
+      case 'jump': {
+        this.ensurePlayingForDev();
+        this.jump();
         break;
       }
       case 'skillWind': {

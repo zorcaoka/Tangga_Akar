@@ -327,15 +327,6 @@ export class WorldManager {
         stMesh.receiveShadow = true;
         hg.add(stMesh);
 
-        if (hType === 'moss') {
-          const capGeo = rockBox(2.7, 0.12, 0.92, s + 9, 0.05);
-          capGeo.translate(3.3, top + 0.02, 0);
-          capGeo.applyMatrix4(m);
-          const capMesh = new THREE.Mesh(capGeo, this.materials.mossStair);
-          capMesh.receiveShadow = true;
-          hg.add(capMesh);
-        }
-
         grp.add(hg);
         hazardMeshes.set(i, { mesh: hg, type: hType });
       } else {

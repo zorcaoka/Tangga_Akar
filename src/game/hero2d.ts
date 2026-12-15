@@ -9,6 +9,22 @@ export const HERO_AX = 176;
 export const HERO_AY = 232;
 export const HERO_QOFF = HERO_AY - HERO_H / 2;
 
+// Panjang tiap ruas kaki saat berjalan/berdiri (paha = betis). Saat jatuh/menggantung memakai 36
+// agar kunci pose lama tetap terjangkau.
+const HERO_LEG_WALK = 27;
+const HERO_LEG_FULL = 36;
+const HERO_HIP_STRAIGHT = 0.95; // tinggi pinggul dibanding kaki lurus saat menapak (kaki tumpu hampir lurus)
+// Gerakan acak: tangan menyentuh pohon, dan menoleh ke belakang.
+const GUIDE_MIN_GAP = 5;
+const GUIDE_GAP_RANGE = 6;
+const GUIDE_DUR_MIN = 1.5;
+const GUIDE_DUR_RANGE = 1.5;
+const TURN_MIN_GAP = 4;
+const TURN_GAP_RANGE = 7;
+const TURN_DUR_MIN = 1.3;
+const TURN_DUR_RANGE = 1.0;
+const TURN_BACK_SCALE = 1.6; // 1 -> -0.6: wajah berbalik ke belakang
+
 const buf = new Uint8Array(HERO_W * HERO_H * 4);
 const idb = new Uint16Array(HERO_W * HERO_H);
 const alphaSnap = new Uint8Array(HERO_W * HERO_H);
@@ -425,6 +441,7 @@ function drawLeg(
   pitch: number,
   far: boolean,
   footVelX = 0,
+  legTotal = 71,
 ): void {
   const g = far ? 'legF' : 'legN';
   const pantTone = far ? 0.36 : 0.48;
@@ -432,7 +449,7 @@ function drawLeg(
 
   // Hitung rasio tekukan lutut untuk tonjolan & lipatan celana dinamis
   const limbDist = Math.hypot(ankle[0] - hip[0], ankle[1] - hip[1]);
-  const bend = clamp(1 - limbDist / 71, 0, 0.78);
+  const bend = clamp(1 - limbDist / legTotal, 0, 0.78);
 
   const tdx = knee[0] - hip[0];
   const tdy = knee[1] - hip[1];
@@ -655,6 +672,12 @@ export class Hero2D {
   private act: 'lantern' | 'look' | null = null;
   private actT = 0;
   private nextAct = 2.4;
+  private guideT = -1;
+  private guideDur = 0;
+  private nextGuide = 4;
+  private turnT = -1;
+  private turnDur = 0;
+  private nextTurn = 3;
   private blinkT = 0;
   private nextBlink = 2;
 
@@ -885,6 +908,49 @@ export class Hero2D {
     }
     this.blinkT -= dt;
 
+    // Gerakan acak: menoleh ke belakang (kapan saja) dan tangan menyentuh pohon (saat naik).
+    const calmPose = !c.fall && !c.edge && !pk && hit <= 0.05;
+    if (this.turnT < 0) {
+      this.nextTurn -= dt;
+      if (this.nextTurn <= 0 && calmPose) {
+        this.turnT = 0;
+        this.turnDur = TURN_DUR_MIN + Math.random() * TURN_DUR_RANGE;
+      }
+    } else {
+      this.turnT += dt;
+      if (this.turnT >= this.turnDur || !calmPose) {
+        this.turnT = -1;
+        this.nextTurn = TURN_MIN_GAP + Math.random() * TURN_GAP_RANGE;
+      }
+    }
+    const ht =
+      this.turnT < 0
+        ? 0
+        : smoothstep01(Math.min(1, this.turnT / 0.3)) *
+          (1 - smoothstep01((this.turnT - (this.turnDur - 0.3)) / 0.3));
+    const headScaleX = 1 - TURN_BACK_SCALE * ht;
+
+    if (this.guideT < 0) {
+      if (moving) this.nextGuide -= dt;
+      if (this.nextGuide <= 0 && moving && calmPose && !(c.jump != null)) {
+        this.guideT = 0;
+        this.guideDur = GUIDE_DUR_MIN + Math.random() * GUIDE_DUR_RANGE;
+      }
+    } else {
+      this.guideT += dt;
+      if (this.guideT >= this.guideDur || !calmPose) {
+        this.guideT = -1;
+        this.nextGuide = GUIDE_MIN_GAP + Math.random() * GUIDE_GAP_RANGE;
+      }
+    }
+    const gh =
+      this.guideT < 0
+        ? 0
+        : smoothstep01(Math.min(1, this.guideT / 0.35)) *
+          (1 - smoothstep01((this.guideT - (this.guideDur - 0.4)) / 0.4));
+    const jk = c.jump ?? null;
+    const air = jk === null ? 0 : Math.sin(Math.PI * clamp(jk, 0, 1));
+
     // Legs
     const legs: LegPose[] = [
       { toe: [0, 0], pitch: 0, a: [0, 0], k: [0, 0], e: [0, 0] },
@@ -1099,6 +1165,14 @@ export class Hero2D {
       }
     }
 
+    if (air > 0 && !F && !E) {
+      // Lompat: kedua kaki ditekuk ke atas.
+      for (let i = 0; i < 2; i++) {
+        legs[i].toe[0] += (i ? -5 : 7) * air;
+        legs[i].toe[1] += (i ? 19 : 15) * air;
+        legs[i].pitch += (i ? -0.3 : -0.45) * air;
+      }
+    }
     for (let i = 0; i < 2; i++) {
       const l = legs[i];
       const [ox, oy] = rot(-9.5, 11, -l.pitch);
@@ -1108,8 +1182,9 @@ export class Hero2D {
       this.prevToeX[i] = l.toe[0];
     }
 
-    const L1 = 36;
-    const L2 = 36;
+    const L1 = lerp(HERO_LEG_WALK, HERO_LEG_FULL, clamp(fw + hb, 0, 1));
+    const L2 = L1;
+    const LL = L1 + L2;
     const Lr = 0.95 * (L1 + L2);
     const activeWalk = !this.done && !F && !E;
     const hxBase = activeWalk
@@ -1131,7 +1206,13 @@ export class Hero2D {
     const avgGroundY = (swGroundY + supGroundY) / 2;
     const maxGroundY = Math.max(swGroundY, supGroundY);
     const pelvisBob = activeWalk ? 1.8 * Math.sin(Math.PI * prog * 2 - Math.PI / 2) : 0;
-    const want = Math.max(maxGroundY + 32, avgGroundY + 46) + pelvisBob;
+    // Kaki tumpu hampir lurus; kaki ayun menekuk ke depan saat terangkat. Pinggul naik mengikuti
+    // kaki yang baru mendarat dengan halus (handoff), sehingga kiri-kanan bergantian lurus.
+    const handoff = activeWalk ? smoothstep01((stepS - 0.5) / 0.5) : 0;
+    const gWalk = lerp(supGroundY, swGroundY, handoff);
+    const want = activeWalk
+      ? gWalk + HERO_HIP_STRAIGHT * LL + pelvisBob
+      : Math.max(maxGroundY + 0.8 * LL, avgGroundY + 0.9 * LL) + pelvisBob;
     let hyT =
       Math.min(want, capY) -
       8 * hit -
@@ -1217,7 +1298,7 @@ export class Hero2D {
       Math.round(neck[1] + headOff[1] + dizzyOff[1]),
     ];
     const HP = (u: number, v: number): [number, number] => {
-      const [x, y] = rot(u, v, phi);
+      const [x, y] = rot(u * headScaleX, v, phi);
       return [hc[0] + x, hc[1] + y];
     };
 
@@ -1296,6 +1377,19 @@ export class Hero2D {
       tN[0] += 6 * wob * Math.sign(-tr);
       tF[0] += 9 * wob * Math.sign(-tr);
     }
+    if (gh > 0.01) {
+      // Tangan dekat menyentuh batang pohon di depan sebagai panduan (meluncur pelan saat naik).
+      const gx = 31 + 3 * Math.sin(t * 2.4);
+      const gy = 33 + 3 * Math.sin(t * 1.7 + 1);
+      const gp = TP(gx, gy);
+      tN = [lerp(tN[0], gp[0], gh), lerp(tN[1], gp[1], gh)];
+    }
+    if (air > 0.01) {
+      tN[0] += 9 * air;
+      tN[1] += 14 * air;
+      tF[0] += 7 * air;
+      tF[1] += 18 * air;
+    }
     if (F) {
       tN = [
         fmix(fa, fb, fwBlend, tN[0], (k) => k.n[0]),
@@ -1366,6 +1460,7 @@ export class Hero2D {
       !F &&
       !E &&
       !pk &&
+      gh <= 0.05 &&
       !(load > 0 && (wob > 0.25 || load > 6)) &&
       this.act !== 'lantern' &&
       hit <= 0.05;
@@ -1612,6 +1707,7 @@ export class Hero2D {
         l.pitch,
         true,
         this.toeVelX[1],
+        LL * 0.99,
       );
     }
 
@@ -1638,6 +1734,7 @@ export class Hero2D {
         l.pitch,
         false,
         this.toeVelX[0],
+        LL * 0.99,
       );
     }
 

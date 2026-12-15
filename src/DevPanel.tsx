@@ -177,8 +177,11 @@ export function DevPanel({
             <button type="button" onClick={() => engine?.dev('danger')}>
               Tanda bahaya
             </button>
-            <button type="button" onClick={() => engine?.dev('skillMoss')}>
-              Skill licin
+            <button type="button" onClick={() => engine?.dev('barrel')}>
+              Tong menggelinding
+            </button>
+            <button type="button" onClick={() => engine?.dev('jump')}>
+              Lompat
             </button>
             <button type="button" onClick={() => engine?.dev('skillWind')}>
               Skill angin

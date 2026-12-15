@@ -154,7 +154,7 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
-  { key: 'bal', name: 'Keseimbangan', description: 'Zona putih skill check lebih lebar saat terpeleset' },
+  { key: 'bal', name: 'Keseimbangan', description: 'Zona putih skill check lebih lebar saat diterpa angin' },
   { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah lebih cepat' },
   { key: 'grip', name: 'Refleks', description: 'Jarum skill check bergerak lebih lambat' },
 ];
@@ -162,7 +162,7 @@ export const UPGRADES: readonly UpgradeSpec[] = [
 export const STORY_LINES: Record<number, string> = {
   1: 'Dekati peti hingga namanya muncul, lalu tekan E untuk mengambil. Bawa sebanyak yang kuat kau pikul.',
   12: 'Beban di punggung mulai terasa.',
-  33: 'Tiga puluh tiga langkah. Hati-hati: batu bisa roboh dan lumut licin.',
+  33: 'Tiga puluh tiga langkah. Hati-hati: batu bisa roboh dan tong menggelinding dari atas.',
   60: 'Jamur-jamur pucat tumbuh di mana cahaya tak pernah singgah. Angin makin ganas.',
   90: 'Sembilan puluh. Bahaya menara mulai datang bersamaan—jangan kehabisan minyak.',
   100: 'Seratus. Udara makin tipis, kayu makin tua.',
@@ -267,8 +267,8 @@ const isFragileRaw = (k: number, seed: number): boolean => {
   return !isFragileRaw(k - 1, seed);
 };
 
-// ---- Hazard RNG (Lantai Licin dan Angin) ----
-export const HAZARD_GRACE_STEPS = 10; // tidak ada hazard licin/angin sampai anak tangga ini
+// ---- Hazard RNG (Tong Menggelinding dan Angin) ----
+export const HAZARD_GRACE_STEPS = 10; // tidak ada hazard tong/angin sampai anak tangga ini
 export const HAZARD_P_BASE = 0.08; // peluang dasar per anak tangga
 export const HAZARD_P_GROWTH = 0.03; // tambahan peluang per HAZARD_GROWTH_EVERY anak tangga
 export const HAZARD_GROWTH_EVERY = 20;
@@ -284,15 +284,26 @@ export const hazardProb = (k: number): number => {
   return Math.min(HAZARD_P_MAX, base * (prePos ? HAZARD_PRE_POS_MULT : 1));
 };
 
-// Batu rapuh tetap seperti sebelumnya. Lumut/angin lama diganti RNG hazardProb: separuh tangga
-// bertanda 'wind' (embusan, tanpa mesh), separuh 'moss' (lantai licin). Tangga pos tidak pernah berhazard.
-// Saat angin masih dalam jeda, tangga 'wind' berperilaku sebagai lantai licin (diputuskan di simulasi).
+// Batu rapuh tetap seperti sebelumnya. RNG hazardProb: separuh tangga bertanda 'wind' (embusan,
+// tanpa mesh), separuh 'barrel' (tong menggelinding dari atas). Tangga pos tidak pernah berhazard.
+// Saat angin masih dalam jeda, tangga 'wind' tidak berefek (diputuskan di simulasi).
 export const stairHazardType = (k: number, seed: number): StairHazardType | null => {
   if (k <= 0 || k % STATION_INTERVAL === 0) return null;
   if (isFragileRaw(k, seed)) return 'fragile';
   if (hash3(k, 23, seed) >= hazardProb(k)) return null;
-  return hash3(k, 29, seed) < 0.5 ? 'wind' : 'moss';
+  return hash3(k, 29, seed) < 0.5 ? 'wind' : 'barrel';
 };
+
+// ---- Tong menggelinding dan lompat ----
+export const BARREL_SPAWN_AHEAD = 9; // tong muncul sekian anak tangga di atas pemain
+export const BARREL_SPEED = 3.4; // anak tangga per detik saat menggelinding turun
+export const BARREL_HIT_RADIUS = 0.45; // jarak (anak tangga) yang dianggap bertabrakan
+export const BARREL_CLEAR_HEIGHT = 0.8; // tinggi lompat minimum (unit dunia) untuk melewati tong
+export const BARREL_RADIUS = 0.8; // jari-jari tong (unit dunia)
+export const BARREL_LENGTH = 1.5; // panjang tong (unit dunia)
+export const JUMP_DURATION = 0.85; // detik di udara
+export const JUMP_HEIGHT = 2.4; // tinggi puncak lompat (unit dunia)
+export const JUMP_COOLDOWN = 0.2; // jeda sebelum bisa melompat lagi
 
 // ---- Skill check keseimbangan (setengah lingkaran, jarum, sweet spot) ----
 export const SKILL_ARC = 180;
@@ -480,7 +491,7 @@ export const CONSUMABLES: readonly ConsumableSpec[] = [
   {
     id: 'rope',
     name: 'Tali Pengaman',
-    desc: 'Menahan SATU jatuh berikutnya (lubang atau licin) tanpa menambah hitungan jatuh. Aktif otomatis.',
+    desc: 'Menahan SATU jatuh berikutnya (lubang atau tong) tanpa menambah hitungan jatuh. Aktif otomatis.',
     price: 60,
     max: 2,
     enabled: true,

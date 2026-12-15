@@ -51,6 +51,9 @@ function hasDevUrlFlag(): boolean {
   );
 }
 
+const SWIPE_MIN_PX = 48; // jarak geser ke atas minimum untuk melompat
+const SWIPE_MAX_MS = 600; // durasi geser maksimum
+
 const ITEM_ICON: Record<ConsumableId, string> = {
   oil: 'Botol Minyak',
   rope: 'Tali Pengaman',
@@ -1036,6 +1039,48 @@ export default function App() {
     };
   }, []);
 
+  // Geser ke atas (layar sentuh) = lompat. Tidak berlaku di atas tombol, dialog, atau panel.
+  useEffect(() => {
+    let sx = 0;
+    let sy = 0;
+    let st = 0;
+    let id = -1;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || id !== -1) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest('button, input, [role="dialog"], #ctl, #quick')) return;
+      id = e.pointerId;
+      sx = e.clientX;
+      sy = e.clientY;
+      st = performance.now();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (
+        hudRef.current.flow === 'playing' &&
+        dy < -SWIPE_MIN_PX &&
+        Math.abs(dx) < -dy * 0.8 &&
+        performance.now() - st < SWIPE_MAX_MS
+      ) {
+        engineRef.current?.jump();
+      }
+    };
+    const onCancel = () => {
+      id = -1;
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, []);
+
   // Pintasan terpisah untuk membuka/menutup Panel Dev (` atau F2)
   useEffect(() => {
     const onDevKeyDown = (e: KeyboardEvent) => {
@@ -1780,7 +1825,7 @@ export default function App() {
       </div>
 
       <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
-        ▲▼ jalan · E ambil peti · I inventory · saat terpeleset tekan E/TEKAN tepat di zona putih
+        ▲▼ jalan · E ambil peti · I inventory · tong: ▲ / geser atas = lompat · angin: E/TEKAN tepat di zona putih
       </div>
 
       {/* Title screen overlay */}

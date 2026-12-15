@@ -27,6 +27,8 @@ import {
   RESCUE_SPRITE_DEPTH,
   smoothstep01,
   stairPosition,
+  BARREL_LENGTH,
+  BARREL_RADIUS,
   stepAngle,
 } from './constants';
 import { CrateManager } from './crates';
@@ -113,6 +115,13 @@ export class GameEngine {
 
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpRoot = new THREE.Vector3();
+  private readonly heroGround = new THREE.Vector3(); // pijakan pemain saat melompat
+  private heroLift = false;
+  private readonly barrelGroup = new THREE.Group();
+  private readonly barrelBody = new THREE.Group();
+  private readonly barrelPos = new THREE.Vector3();
+  private readonly barrelDir = new THREE.Vector3();
+  private readonly barrelUp = new THREE.Vector3(0, 1, 0);
   private readonly tmpRescue = new THREE.Vector3();
   private rescueCarrying = false;
   private rescueCarryOffset = RESCUE_HERO_LIFT;
@@ -231,6 +240,7 @@ void main(){
     const placeholderCycTex = new THREE.CanvasTexture(document.createElement('canvas'));
     this.materials = createWorldMaterials(this.textures, placeholderCycTex);
     this.cyclops = new CyclopsWatcher(this.scene, this.materials);
+    this.buildBarrel();
     this.materials.cyc.map = this.cyclops.texture;
     this.materials.cyc.needsUpdate = true;
     placeholderCycTex.dispose();
@@ -484,6 +494,52 @@ void main(){
     }
   }
 
+  // Tong kayu: badan bersegi + pita logam + bilah gelap agar putarannya terlihat.
+  private buildBarrel(): void {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.9, flatShading: true, emissive: 0x1a1a1a });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.7, flatShading: true });
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(BARREL_RADIUS * 0.92, BARREL_RADIUS * 0.92, BARREL_LENGTH, 10, 1),
+      wood,
+    );
+    this.barrelBody.add(body);
+    for (const y of [-0.3, 0.3]) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(BARREL_RADIUS * 0.93, 0.05, 5, 12), dark);
+      hoop.rotation.x = Math.PI / 2;
+      hoop.position.y = y * BARREL_LENGTH;
+      this.barrelBody.add(hoop);
+    }
+    for (let i = 0; i < 4; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.09, BARREL_LENGTH * 1.01, 0.09), dark);
+      const a = (i / 4) * Math.PI * 2;
+      slat.position.set(Math.cos(a) * BARREL_RADIUS * 0.93, 0, Math.sin(a) * BARREL_RADIUS * 0.93);
+      slat.rotation.y = -a;
+      this.barrelBody.add(slat);
+    }
+    this.barrelBody.traverse((o) => {
+      o.castShadow = true;
+    });
+    this.barrelGroup.add(this.barrelBody);
+    this.barrelGroup.visible = false;
+    this.scene.add(this.barrelGroup);
+  }
+
+  private updateBarrel(): void {
+    const b = this.sim.barrel;
+    if (!b) {
+      this.barrelGroup.visible = false;
+      return;
+    }
+    this.barrelGroup.visible = true;
+    stairPosition(b.pos, this.barrelPos);
+    this.barrelPos.y += BARREL_RADIUS * 0.92 + 0.1 + 0.1 * Math.abs(Math.sin(b.pos * Math.PI));
+    this.barrelGroup.position.copy(this.barrelPos);
+    const a = stepAngle(b.pos);
+    this.barrelDir.set(Math.cos(a), 0, Math.sin(a)); // sumbu tong searah radial
+    this.barrelGroup.quaternion.setFromUnitVectors(this.barrelUp, this.barrelDir);
+    this.barrelBody.rotation.y = b.roll;
+  }
+
   // Isi target tangan Cyclops dari tahap penyelamatan di simulasi (jatuh ke-4).
   private updateRescueArm(): void {
     const rs = this.sim.rescue;
@@ -569,6 +625,11 @@ void main(){
       const base = proj(stairPosition(this.sim.idx));
       sx = Math.round(base.x);
       sy = Math.round(base.y);
+    } else if (this.heroLift) {
+      // Melompat: badan terangkat bersama root, kaki tetap dirujuk ke pijakan di bawahnya.
+      const base = proj(this.heroGround);
+      sx = Math.round(base.x);
+      sy = Math.round(base.y);
     }
     const stair = (k: number) => {
       const p = proj(stairPosition(k));
@@ -607,6 +668,7 @@ void main(){
         hit: this.sim.hit,
         stepId: this.sim.stepId,
         facing,
+        jump: this.sim.fallS ? null : this.sim.jumpProgress(),
         contIn: this.sim.stepContIn,
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
@@ -960,11 +1022,16 @@ void main(){
     this.camera.updateMatrixWorld(true);
 
     polar(PATH_R, a, y, this.tmpRoot);
+    this.heroGround.copy(this.tmpRoot);
+    const jumpH = this.sim.jumpHeight();
+    this.heroLift = jumpH > 0.001;
+    if (this.heroLift) this.tmpRoot.y += jumpH;
     this.updateLighting(activeDt);
 
     if (activeDt > 0) {
       this.drops.update(activeDt, this.camSmooth.y, this.camera);
       this.updateRescueArm();
+      this.updateBarrel();
       this.cyclops.update(
         activeDt,
         this.elapsed,
@@ -1158,6 +1225,11 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public jump(): void {
+    this.sim.jump();
+    this.pushHudIfNeeded();
+  }
+
   public buySkill(key: UpgradeKey): void {
     this.sim.buySkill(key);
     this.pushHudIfNeeded();
@@ -1212,6 +1284,13 @@ void main(){
     this.windField.dispose();
     this.cyclops.dispose();
     this.hero.dispose();
+    this.barrelBody.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry.dispose();
+      }
+    });
+    this.scene.remove(this.barrelGroup);
     this.halo.material.dispose();
     this.backShadow.material.dispose();
     this.materials.dispose();

@@ -113,7 +113,7 @@ export interface UpgradeSpec {
 
 export type CrateSpecialType = 'fragile' | 'vib';
 
-export type StairHazardType = 'fragile' | 'moss' | 'wind';
+export type StairHazardType = 'fragile' | 'barrel' | 'wind';
 
 // Status batu rapuh. Disimpan di simulasi (bukan di chunk) supaya selamat dari rebuild chunk.
 export interface FragileStone {
@@ -249,6 +249,8 @@ export interface HeroPoseInput {
   hit: number;
   stepId: number;
   facing?: 1 | -1;
+  // Lompat: 0..1 selama di udara (kaki ditekuk). null = menapak.
+  jump?: number | null;
   contIn?: boolean;
   contOut?: boolean;
   sizes: number[];
