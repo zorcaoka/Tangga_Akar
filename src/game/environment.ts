@@ -37,6 +37,9 @@ export interface CyclopsUpdateCallbacks {
   onArmReach: () => void;
 }
 
+const SHOULDER_SIDE_OUT = 0.2; // bahu di dalam batu bingkai jendela (tepi kaca +0.2)
+const SHOULDER_HEIGHT = 0.9; // tinggi bahu dari ambang jendela
+
 export class CyclopsWatcher {
   public readonly texture: THREE.CanvasTexture;
   public gazeTimer = 0;
@@ -345,12 +348,18 @@ export class CyclopsWatcher {
     return null;
   }
 
-  private computeWindowShoulder(win: TowerWindow): void {
-    win.group.getWorldPosition(this.winOrigin);
-    // Start slightly inside the lower window opening so the arm emerges cleanly from the frame
+  // Bahu lengan berada di sisi bingkai jendela (bukan di tengah kaca tempat wajah digambar),
+  // pada sisi yang paling dekat dengan titik acuan, sehingga lengan tampak keluar dari badan
+  // di balik dinding dan bukan dari wajah.
+  private computeWindowShoulder(win: TowerWindow, ref: THREE.Vector3): void {
+    const side = win.wh[0] / 2 + SHOULDER_SIDE_OUT;
+    win.group.updateWorldMatrix(true, false);
+    this.cv4.set(side, SHOULDER_HEIGHT, 0);
+    win.group.localToWorld(this.cv4);
+    this.winOrigin.set(-side, SHOULDER_HEIGHT, 0);
+    win.group.localToWorld(this.winOrigin);
+    if (this.cv4.distanceToSquared(ref) < this.winOrigin.distanceToSquared(ref)) this.winOrigin.copy(this.cv4);
     this.radialOut.set(this.winOrigin.x, 0, this.winOrigin.z).normalize();
-    this.winOrigin.addScaledVector(this.radialOut, 0.9);
-    this.winOrigin.y += 1.05;
   }
 
   public update(
@@ -474,7 +483,7 @@ export class CyclopsWatcher {
       this.arm.root.visible = false;
     }
     if (this.rescue.on && this.activeWin) {
-      this.computeWindowShoulder(this.activeWin);
+      this.computeWindowShoulder(this.activeWin, this.rescue.target);
       // Titik genggam G = pusat badan pemain. Telapak berada di G, pergelangan di sisi luar tangga
       // (arah radial) sehingga lengan tidak menembus batang dan jari melingkari badan pemain.
       const ext = clamp(this.rescue.ext, 0, 1);
@@ -511,7 +520,7 @@ export class CyclopsWatcher {
       } else {
         this.armTimer -= dt;
         const p = 1 - clamp(this.armTimer / ARM_REACH_DUR, 0, 1);
-        this.computeWindowShoulder(this.activeWin);
+        this.computeWindowShoulder(this.activeWin, camera.position);
         // Titik tuju: dari jendela menuju pohon, bukan posisi pemain.
         this.radialOut.set(this.winOrigin.x, 0, this.winOrigin.z).normalize();
         this.targetPos.copy(this.winOrigin).addScaledVector(this.radialOut, -ARM_REACH_DIST);
