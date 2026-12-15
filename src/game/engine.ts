@@ -1072,6 +1072,16 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public dev(action: string, n = 0): void {
+    this.sim.dev(action, n);
+    this.pushHudIfNeeded();
+  }
+
+  // Panel dev: memicu tampilan Cyclops tanpa menunggu jadwal acak.
+  public devCyclops(action: 'peek' | 'arm' | 'gaze'): void {
+    this.cyclops.devTrigger(action);
+  }
+
   public buySkill(key: UpgradeKey): void {
     this.sim.buySkill(key);
     this.pushHudIfNeeded();

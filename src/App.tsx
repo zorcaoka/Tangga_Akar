@@ -26,6 +26,7 @@ import {
   SKILL_COSTS,
 } from './game/constants';
 import { ItemIcon, TrashIcon } from './CrateIcon';
+import { DevPanel } from './DevPanel';
 import { GameEngine } from './game/engine';
 import { loadSaveData } from './game/storage';
 import type {
@@ -211,6 +212,9 @@ export default function App() {
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(
+    () => typeof window !== 'undefined' && /(^|[?#&])dev\b/.test(window.location.search + window.location.hash),
+  );
   const [invSel, setInvSel] = useState(-1);
   const [invMode, setInvMode] = useState(false);
   const [invMulti, setInvMulti] = useState<number[]>([]);
@@ -887,6 +891,18 @@ export default function App() {
     const timer = window.setTimeout(() => setFlagPop(false), 260);
     return () => window.clearTimeout(timer);
   }, [hud.idx, hud.falling]);
+
+  // Panel dev: tombol ` atau F2
+  useEffect(() => {
+    const onDevKey = (e: KeyboardEvent) => {
+      if (e.code === 'Backquote' || e.code === 'F2') {
+        e.preventDefault();
+        setDevOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onDevKey);
+    return () => window.removeEventListener('keydown', onDevKey);
+  }, []);
 
   // Global keyboard & blur/visibility input cleanup
   useEffect(() => {
@@ -2540,6 +2556,28 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+      {!devOpen && (hud.flow === 'title' || hud.flow === 'paused') && !invOpen && !catalogOpen && (
+        <button type="button" id="devbtn" onClick={() => setDevOpen(true)}>
+          DEV
+        </button>
+      )}
+      {devOpen && (
+        <DevPanel
+          engine={engineRef.current}
+          flow={hud.flow}
+          onClose={() => setDevOpen(false)}
+          onOpenInventory={() => {
+            if (hudRef.current.flow === 'title') {
+              engineRef.current?.start();
+              window.setTimeout(() => openInventoryRef.current(), 150);
+            } else openInventoryRef.current();
+          }}
+          onOpenCatalog={(tab) => {
+            setCatalogTab(tab);
+            setCatalogOpen(true);
+          }}
+        />
       )}
     </>
   );

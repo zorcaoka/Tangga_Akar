@@ -569,6 +569,18 @@ export class CyclopsWatcher {
     }
   }
 
+  // Panel dev: percepat jadwal acak. 'peek' memunculkan wajah di jendela terdekat,
+  // 'arm' menjulurkan tangan (butuh wajah terlihat dan anak tangga >= 10), 'gaze' memicu tatapan.
+  public devTrigger(action: 'peek' | 'arm' | 'gaze'): void {
+    if (action === 'peek') {
+      if (this.mode === 'hide') this.timer = 0;
+    } else if (action === 'arm') {
+      this.armCd = 0;
+    } else {
+      this.gazeCd = 0;
+    }
+  }
+
   public reset(materials: WorldMaterials): void {
     if (this.activeWin) {
       this.activeWin.pane.material = materials.win;

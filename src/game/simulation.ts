@@ -7,6 +7,8 @@ import {
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
   CONSUMABLE_BY_ID,
+  ALL_CATALOG_ITEMS,
+  CONSUMABLES,
   CRAFT_MATERIALS,
   GLOVES_OMEGA_CUT,
   LANTERN_DRAIN_MULT,
@@ -1744,6 +1746,187 @@ export class GameSimulation {
     this.flow = 'station';
     this.autoPaused = false;
     this.recap = recap;
+    this.hudDirty = true;
+  }
+
+  // ---- Panel dev: memicu adegan, menu, dan sumber daya tanpa harus memainkannya ----
+  public dev(action: string, n = 0): void {
+    const playing = this.flow === 'playing' || this.flow === 'paused';
+    const clearScenes = (): void => {
+      this.skill = null;
+      this.edge = null;
+      this.danger = null;
+      this.climb = null;
+      this.rescue = null;
+      this.fallS = null;
+      this.wind = null;
+      this.stableT = 0;
+      this.pendingSlip = false;
+      this.clearInputs();
+    };
+    const needRun = (): boolean => {
+      if (this.flow === 'title') this.start();
+      if (this.flow === 'paused') this.resume();
+      if (this.flow !== 'playing') {
+        this.addLog('Panel dev: kembali ke permainan dulu.');
+        return false;
+      }
+      return true;
+    };
+    switch (action) {
+      case 'tp': {
+        if (!needRun()) break;
+        clearScenes();
+        this.idx = Math.max(0, Math.floor(n));
+        this.from = this.idx;
+        this.prog = 1;
+        this.world.ensureChunks(this.idx);
+        break;
+      }
+      case 'station':
+        if (needRun()) {
+          clearScenes();
+          this.openStation(null);
+        }
+        break;
+      case 'home':
+        if (this.flow === 'title' || this.flow === 'paused') needRun();
+        if (this.flow === 'playing' || this.flow === 'station') {
+          clearScenes();
+          this.flow = 'home';
+          this.oil = 100;
+          this.recap = null;
+        }
+        break;
+      case 'gameover':
+        if (this.flow === 'title') this.start();
+        clearScenes();
+        this.triggerGameOver();
+        break;
+      case 'fall':
+        if (needRun()) {
+          clearScenes();
+          this.runFalls = Math.min(this.runFalls, 2);
+          this.triggerFall();
+        }
+        break;
+      case 'pitfall':
+        if (needRun()) {
+          clearScenes();
+          this.triggerFall(true);
+        }
+        break;
+      case 'rescue':
+        if (needRun()) {
+          clearScenes();
+          this.activateCheckpoint(Math.max(STATION_INTERVAL, Math.floor(this.idx / STATION_INTERVAL) * STATION_INTERVAL));
+          if (this.idx - this.checkpointIdx < 2) {
+            this.idx = this.checkpointIdx + 2;
+            this.from = this.idx;
+            this.prog = 1;
+            this.world.ensureChunks(this.idx);
+          }
+          this.startRescue();
+        }
+        break;
+      case 'checkpoint':
+        this.checkpointIdx = 0;
+        this.activateCheckpoint(Math.max(STATION_INTERVAL, Math.floor(this.idx / STATION_INTERVAL) * STATION_INTERVAL));
+        break;
+      case 'skillMoss':
+      case 'skillWind':
+        if (needRun()) {
+          clearScenes();
+          this.windCd = 0;
+          this.triggerHazard(action === 'skillMoss' ? 'moss' : 'wind');
+        }
+        break;
+      case 'skillJump':
+        if (needRun()) {
+          clearScenes();
+          this.startJumpCheck();
+        }
+        break;
+      case 'edge':
+        if (needRun()) {
+          clearScenes();
+          // Tepi runtuh hanya berarti di depan lubang: cari batu rapuh terdekat, runtuhkan,
+          // lalu pindah ke anak tangga tepat sebelumnya.
+          let pit = -1;
+          for (let k = this.idx + 2; k < this.idx + 400 && pit < 0; k++) {
+            this.world.ensureChunks(k);
+            if (this.getFragile(k)) pit = k;
+          }
+          const fs = pit > 0 ? this.getFragile(pit) : null;
+          if (!fs) {
+            this.addLog('Panel dev: tidak ada batu rapuh di depan.');
+            break;
+          }
+          this.collapseStone(pit, fs);
+          this.idx = pit - 1;
+          this.from = this.idx;
+          this.prog = 1;
+          this.world.ensureChunks(this.idx);
+          this.startEdge();
+        }
+        break;
+      case 'danger':
+        if (needRun()) {
+          clearScenes();
+          this.startDanger();
+        }
+        break;
+      case 'clear':
+        clearScenes();
+        this.hit = 0;
+        break;
+      case 'coins':
+        this.pts += Math.max(0, n);
+        this.save();
+        break;
+      case 'allMats': {
+        const mats = { ...this.mats };
+        for (const m of CRAFT_MATERIALS) mats[m.name] = MAT_MAX;
+        this.mats = mats;
+        this.save();
+        break;
+      }
+      case 'allArtifacts':
+        for (const it of ALL_CATALOG_ITEMS) {
+          this.addToInventory({ t: 1, q: 1, r: it.rarity, n: it.name, sp: null }, 1, Math.max(1, n));
+        }
+        this.save();
+        break;
+      case 'allItems': {
+        const items = { ...this.items };
+        for (const c of CONSUMABLES) items[c.id] = c.max;
+        this.items = items;
+        this.save();
+        break;
+      }
+      case 'allSkills':
+        this.upgrades = { bal: MAX_UPGRADE_LEVEL, str: MAX_UPGRADE_LEVEL, grip: MAX_UPGRADE_LEVEL };
+        this.save();
+        break;
+      case 'resetSkills':
+        this.upgrades = { bal: 0, str: 0, grip: 0 };
+        this.save();
+        break;
+      case 'oil':
+        this.oil = Math.max(0, Math.min(100, n));
+        break;
+      case 'cargo': {
+        const list: CargoItem[] = [];
+        for (let i = 0; i < Math.max(0, Math.min(MAX_LOAD, n)); i++) {
+          list.push({ t: Math.min(2, i % 3), q: 1, r: 1, n: ALL_CATALOG_ITEMS[i % ALL_CATALOG_ITEMS.length].name, sp: null });
+        }
+        this.cargo = list;
+        break;
+      }
+      default:
+        break;
+    }
+    void playing;
     this.hudDirty = true;
   }
 
