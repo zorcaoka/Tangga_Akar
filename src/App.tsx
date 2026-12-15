@@ -23,7 +23,7 @@ import {
   clamp,
   cratePrice,
   qualityLabel,
-  upgradeCost,
+  SKILL_COSTS,
 } from './game/constants';
 import { ItemIcon, TrashIcon } from './CrateIcon';
 import { GameEngine } from './game/engine';
@@ -216,8 +216,8 @@ export default function App() {
   const [invMulti, setInvMulti] = useState<number[]>([]);
   const invLongRef = useRef(false);
   const invTimerRef = useRef(0);
-  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop' | 'upgrade'>('gudang');
-  const [homeTab, setHomeTab] = useState<'craft' | 'simpan'>('craft');
+  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop'>('gudang');
+  const [homeTab, setHomeTab] = useState<'craft' | 'skill' | 'simpan'>('craft');
   const [homeSel, setHomeSel] = useState<string | null>(null);
   const [homeMat, setHomeMat] = useState<string | null>(null);
   const [shopSel, setShopSel] = useState<ConsumableId | null>(null);
@@ -1135,9 +1135,9 @@ export default function App() {
     }
   }, [hud.flow]);
 
-  const handleBuyUpgrade = (key: UpgradeKey) => {
+  const handleBuySkill = (key: UpgradeKey) => {
     engineRef.current?.unlockAudio();
-    engineRef.current?.buyUpgrade(key);
+    engineRef.current?.buySkill(key);
   };
 
   const handleRestart = () => {
@@ -1876,9 +1876,6 @@ export default function App() {
               <button type="button" role="tab" aria-selected={stTab === 'shop'} className={stTab === 'shop' ? 'on' : ''} onClick={() => setStTab('shop')}>
                 SHOP
               </button>
-              <button type="button" role="tab" aria-selected={stTab === 'upgrade'} className={stTab === 'upgrade' ? 'on' : ''} onClick={() => setStTab('upgrade')}>
-                UPGRADE
-              </button>
             </div>
 
             {stTab === 'rekap' && hud.recap && (
@@ -2070,31 +2067,6 @@ export default function App() {
               </div>
             )}
 
-            {stTab === 'upgrade' && (
-            <div id="upRows">
-              {UPGRADES.map((u) => {
-                const level = hud.upgrades[u.key];
-                const cost = upgradeCost(level);
-                const maxed = level >= MAX_UPGRADE_LEVEL;
-                return (
-                  <div className="row" key={u.key}>
-                    <div>
-                      {u.name} <b>{'■'.repeat(level) + '□'.repeat(MAX_UPGRADE_LEVEL - level)}</b>
-                      <small>{u.description}</small>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={maxed || hud.pts < cost}
-                      onClick={() => handleBuyUpgrade(u.key)}
-                    >
-                      {maxed ? 'MAX' : `● ${cost}`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            )}
-
             <div className="station-footer">
               {hud.stationHere && (hud.items.portal ?? 0) > 0 && (
                 <button type="button" className="portal-btn" onClick={() => engineRef.current?.usePortal()}>
@@ -2233,11 +2205,53 @@ export default function App() {
                 <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
                   [ CRAFT ]
                 </button>
+                <button type="button" role="tab" aria-selected={homeTab === 'skill'} className={homeTab === 'skill' ? 'on' : ''} onClick={() => setHomeTab('skill')}>
+                  [ SKILL ]
+                </button>
                 <button type="button" role="tab" aria-selected={homeTab === 'simpan'} className={homeTab === 'simpan' ? 'on' : ''} onClick={() => setHomeTab('simpan')}>
                   [ SIMPANAN ]
                 </button>
               </div>
-              {homeTab === 'craft' ? (
+              {homeTab === 'skill' ? (
+                <div className="home-scroll">
+                  <h3>POHON SKILL (BUTUH BAHAN LANGKA)</h3>
+                  {UPGRADES.map((u) => {
+                    const level = hud.upgrades[u.key];
+                    const maxed = level >= MAX_UPGRADE_LEVEL;
+                    const needs = maxed ? [] : SKILL_COSTS[u.key][level];
+                    const ok = needs.every((nd) => (owned.get(nd.name) ?? 0) >= nd.n);
+                    return (
+                      <div className="hr skill" key={u.key}>
+                        <div className="hr-main">
+                          <b>
+                            {u.name} <span>{'■'.repeat(level) + '□'.repeat(MAX_UPGRADE_LEVEL - level)}</span>
+                          </b>
+                          <small>{u.description}</small>
+                          <small>
+                            {maxed
+                              ? 'Tingkat maksimum.'
+                              : `Tingkat ${level + 1}: ` +
+                                needs
+                                  .map((nd) => {
+                                    const have = owned.get(nd.name) ?? 0;
+                                    return `${nd.name} ${Math.min(have, nd.n)}/${nd.n} ${have >= nd.n ? '✓' : '✕'}`;
+                                  })
+                                  .join(' · ')}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className={`hr-btn${ok && !maxed ? ' ok' : ' no'}`}
+                          disabled={maxed || !ok}
+                          onClick={() => handleBuySkill(u.key)}
+                        >
+                          {maxed ? '[ MAX ]' : ok ? '[ PELAJARI ]' : '[ KURANG ]'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : homeTab === 'craft' ? (
                 <div className="home-scroll">
                   <h3>BAHAN TERSEDIA (INVENTORY)</h3>
                   <div className="home-grid">

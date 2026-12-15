@@ -1072,8 +1072,8 @@ void main(){
     this.pushHudIfNeeded();
   }
 
-  public buyUpgrade(key: UpgradeKey): void {
-    this.sim.buyUpgrade(key);
+  public buySkill(key: UpgradeKey): void {
+    this.sim.buySkill(key);
     this.pushHudIfNeeded();
   }
 

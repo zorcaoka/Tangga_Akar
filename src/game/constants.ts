@@ -6,6 +6,7 @@ import type {
   CrateTierSpec,
   StairHazardType,
   StationContract,
+  UpgradeKey,
   UpgradeSpec,
 } from './types';
 
@@ -392,7 +393,6 @@ export const cratePrice = (item: Pick<CargoItem, 't' | 'q' | 'r' | 'sp'>): numbe
 
 export const rarityStars = (n: number): string => '★'.repeat(n) + '☆'.repeat(5 - n);
 
-export const upgradeCost = (level: number): number => 10 * (level + 1);
 
 // ---- Tahap B ekonomi: gudang bahan dan koin ----
 // Peluang tiap satuan gudang hilang saat kalah (jatuh ke-4). Acak per satuan, tanpa perlindungan
@@ -563,3 +563,29 @@ export const RECIPES: readonly RecipeSpec[] = [
     needs: [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Getah Pohon Tua', n: 2 }, { name: 'Tali Rami', n: 2 }],
   },
 ];
+
+// ---- Skill tree (tahap E): dibuka di Rumah dengan bahan langka, bukan koin ----
+// Tiap cabang punya MAX_UPGRADE_LEVEL tingkat; bahan tiap tingkat makin langka.
+export const SKILL_COSTS: Record<UpgradeKey, readonly (readonly RecipeNeed[])[]> = {
+  bal: [
+    [{ name: 'Sayap Kelelawar', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Biji Unicorn', n: 1 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Debu Bulan', n: 2 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Air Mata Hantu', n: 1 }, { name: 'Madu Peri', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Bintang Jatuh', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+  ],
+  str: [
+    [{ name: 'Taring Serigala', n: 2 }, { name: 'Tali Rami', n: 2 }],
+    [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Taring Serigala', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Jantung Troll', n: 1 }, { name: 'Tanduk Kristal', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Telur Naga', n: 1 }, { name: 'Tulang Rusuk Menara', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+  ],
+  grip: [
+    [{ name: 'Akar Berbisik', n: 2 }, { name: 'Botol Kaca', n: 1 }],
+    [{ name: 'Getah Pohon Tua', n: 2 }, { name: 'Lonceng Retak', n: 1 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Biji Unicorn', n: 2 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Jam Pasir Terbalik', n: 1 }, { name: 'Tanduk Kristal', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Mahkota Raja Akar', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+  ],
+};

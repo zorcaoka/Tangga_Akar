@@ -14,6 +14,8 @@ import {
   PERMANENTS,
   PORTAL_ENABLED,
   RECIPES,
+  SKILL_COSTS,
+  type RecipeNeed,
   EDGE_TEETER_DUR,
   OIL_BOTTLE_AMOUNT,
   SPIKES_CHARGES,
@@ -75,7 +77,6 @@ import {
   rollRarity,
   stairHazardType,
   stepAngle,
-  upgradeCost,
 } from './constants';
 import type { CrateManager } from './crates';
 import type { CyclopsWatcher } from './environment';
@@ -489,32 +490,11 @@ export class GameSimulation {
     return n;
   }
 
-  public craft(id: string): void {
-    if (this.flow !== 'home') return;
-    const rc = RECIPES.find((r) => r.id === id);
-    if (!rc) return;
-    const isPerm = PERMANENTS.some((p) => p.id === rc.out);
-    if (isPerm && this.crafted.includes(rc.out)) {
-      this.addLog('Kamu sudah memilikinya.');
-      return;
-    }
-    if (!isPerm) {
-      const spec = CONSUMABLE_BY_ID[rc.out as ConsumableId];
-      if ((this.items[rc.out] ?? 0) + rc.qty > spec.max) {
-        this.addLog(`${spec.name} sudah penuh (${spec.max}).`);
-        return;
-      }
-    }
-    for (const nd of rc.needs) {
-      if (this.countMaterial(nd.name) < nd.n) {
-        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
-        return;
-      }
-    }
-    // Pakai bahan craft dulu, lalu tumpukan gudang bernilai terendah.
+  // Pakai bahan craft dulu, lalu tumpukan gudang bernilai terendah.
+  private consumeNeeds(needs: readonly RecipeNeed[]): void {
     const mats = { ...this.mats };
     const inv = { ...this.inventory };
-    for (const nd of rc.needs) {
+    for (const nd of needs) {
       let left = nd.n;
       const fromMat = Math.min(left, mats[nd.name] ?? 0);
       if (fromMat > 0) {
@@ -537,6 +517,31 @@ export class GameSimulation {
     }
     this.mats = mats;
     this.inventory = inv;
+  }
+
+  public craft(id: string): void {
+    if (this.flow !== 'home') return;
+    const rc = RECIPES.find((r) => r.id === id);
+    if (!rc) return;
+    const isPerm = PERMANENTS.some((p) => p.id === rc.out);
+    if (isPerm && this.crafted.includes(rc.out)) {
+      this.addLog('Kamu sudah memilikinya.');
+      return;
+    }
+    if (!isPerm) {
+      const spec = CONSUMABLE_BY_ID[rc.out as ConsumableId];
+      if ((this.items[rc.out] ?? 0) + rc.qty > spec.max) {
+        this.addLog(`${spec.name} sudah penuh (${spec.max}).`);
+        return;
+      }
+    }
+    for (const nd of rc.needs) {
+      if (this.countMaterial(nd.name) < nd.n) {
+        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
+        return;
+      }
+    }
+    this.consumeNeeds(rc.needs);
     if (isPerm) {
       this.crafted = [...this.crafted, rc.out];
     } else {
@@ -1749,16 +1754,24 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  public buyUpgrade(key: UpgradeKey): void {
+  // Skill tree: dibuka di Rumah dengan bahan langka.
+  public buySkill(key: UpgradeKey): void {
+    if (this.flow !== 'home') return;
     const level = this.upgrades[key];
-    const cost = upgradeCost(level);
-    if (level < MAX_UPGRADE_LEVEL && this.pts >= cost) {
-      this.pts -= cost;
-      this.upgrades = { ...this.upgrades, [key]: level + 1 };
-      this.save();
-      this.audio.playWoodTap(0.9);
-      this.hudDirty = true;
+    if (level >= MAX_UPGRADE_LEVEL) return;
+    const needs = SKILL_COSTS[key][level];
+    for (const nd of needs) {
+      if (this.countMaterial(nd.name) < nd.n) {
+        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
+        return;
+      }
     }
+    this.consumeNeeds(needs);
+    this.upgrades = { ...this.upgrades, [key]: level + 1 };
+    this.save();
+    this.audio.playWoodTap(0.9);
+    this.addLog('Skill meningkat!');
+    this.hudDirty = true;
   }
 
   private finishPick(): void {
