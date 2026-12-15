@@ -2,6 +2,7 @@ import { ACHIEVEMENTS, MAX_UPGRADE_LEVEL, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
+  InvStack,
   LifetimeStats,
   SaveDataV1,
   SaveDataV2,
@@ -34,6 +35,7 @@ export function createDefaultSave(): SaveDataV2 {
     best: 0,
     delivered: 0,
     pts: 0,
+    inventory: {},
     upgrades: { bal: 0, str: 0, grip: 0 },
     audio: { muted: false, sfxVolume: 0.72 },
     catalog: {},
@@ -48,6 +50,27 @@ function sanitizeUpgrades(raw: Partial<UpgradeLevels> | null | undefined): Upgra
     str: clamp(Math.floor(Number(raw?.str) || 0), 0, MAX_UPGRADE_LEVEL),
     grip: clamp(Math.floor(Number(raw?.grip) || 0), 0, MAX_UPGRADE_LEVEL),
   };
+}
+
+function sanitizeInventory(raw: unknown): Record<string, InvStack> {
+  const out: Record<string, InvStack> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!k || !val || typeof val !== 'object') continue;
+    const v = val as Partial<InvStack>;
+    const c = Math.max(0, Math.floor(Number(v.c) || 0));
+    if (c <= 0 || typeof v.n !== 'string') continue;
+    out[k] = {
+      n: v.n,
+      t: clamp(Math.floor(Number(v.t) || 0), 0, 2),
+      q: clamp(Number(v.q) || 1, 0.3, 1),
+      r: clamp(Math.floor(Number(v.r) || 1), 1, 5),
+      sp: v.sp === 'fragile' || v.sp === 'vib' ? v.sp : null,
+      m: clamp(Number(v.m) || 1, 1, 3),
+      c,
+    };
+  }
+  return out;
 }
 
 function sanitizeCatalog(raw: unknown): Record<string, CatalogEntry> {
@@ -117,6 +140,7 @@ export function loadSaveData(): SaveDataV2 {
           best,
           delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
+          inventory: sanitizeInventory((parsed as Partial<SaveDataV2>).inventory),
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),
@@ -145,6 +169,7 @@ export function loadSaveData(): SaveDataV2 {
           best,
           delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
+          inventory: {},
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),

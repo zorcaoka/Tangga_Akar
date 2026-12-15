@@ -31,12 +31,14 @@ import {
   cratePrice,
   getAltitudeTier,
   greedMult,
+  GUDANG_LOSS_CHANCE,
   loadSlow,
   makeContractForStation,
   pickItemName,
   qualityLabel,
   randTier,
   rollCrateSpecial,
+  rewardMaterialRarity,
   rollRarity,
   stairHazardType,
   stepAngle,
@@ -48,6 +50,8 @@ import type { WorldMaterials } from './materials';
 import { loadSaveData, persistSaveData } from './storage';
 import type {
   AchievementId,
+  InvStack,
+  InvStackView,
   AudioSettings,
   BalanceState,
   CargoItem,
@@ -148,7 +152,8 @@ export class GameSimulation {
 
   public best: number;
   public delivered: number;
-  public pts: number;
+  public pts: number; // koin (hanya dari menjual bahan)
+  public inventory: Record<string, InvStack>;
   public upgrades: UpgradeLevels;
   public audioSettings: AudioSettings;
   public catalog: Record<string, CatalogEntry>;
@@ -204,6 +209,7 @@ export class GameSimulation {
     this.best = saved.best;
     this.delivered = saved.delivered;
     this.pts = saved.pts;
+    this.inventory = { ...saved.inventory };
     this.upgrades = { ...saved.upgrades };
     this.audioSettings = { ...saved.audio };
     this.catalog = { ...saved.catalog };
@@ -225,6 +231,7 @@ export class GameSimulation {
       best: this.best,
       delivered: this.delivered,
       pts: this.pts,
+      inventory: { ...this.inventory },
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: { ...this.catalog },
@@ -241,6 +248,96 @@ export class GameSimulation {
     if (ms > this.pendingHitStopMs) {
       this.pendingHitStopMs = ms;
     }
+  }
+
+  // ---- Gudang bahan (tahap B) ----
+  private invKey(n: string, t: number, q: number, sp: string | null, m: number): string {
+    return `${n}|${t}|${q.toFixed(2)}|${sp ?? ''}|${m.toFixed(2)}`;
+  }
+
+  private stackUnitValue(st: InvStack): number {
+    return Math.round(cratePrice({ t: st.t, q: st.q, r: st.r, sp: st.sp }) * st.m);
+  }
+
+  private addToInventory(o: CargoItem, mult: number, count = 1): void {
+    const q = Math.round(o.q * 100) / 100;
+    const m = Math.round(mult * 100) / 100;
+    const key = this.invKey(o.n, o.t, q, o.sp, m);
+    const cur = this.inventory[key];
+    this.inventory = {
+      ...this.inventory,
+      [key]: cur
+        ? { ...cur, c: cur.c + count }
+        : { n: o.n, t: o.t, q, r: o.r || 1, sp: o.sp, m, c: count },
+    };
+  }
+
+  // Hadiah kontrak/achievement: satu bahan, rarity menurut besar hadiah. Mengembalikan namanya.
+  private grantRewardMaterial(reward: number): string {
+    const rar = rewardMaterialRarity(reward);
+    const name = pickItemName(rar, Math.random());
+    this.addToInventory({ t: 1, q: 1, r: rar, n: name, sp: null }, 1);
+    return name;
+  }
+
+  public sellStack(key: string, all = false): void {
+    const st = this.inventory[key];
+    if (!st || this.flow !== 'station') return;
+    const n = all ? st.c : 1;
+    const gain = this.stackUnitValue(st) * n;
+    const rest = st.c - n;
+    const next = { ...this.inventory };
+    if (rest > 0) next[key] = { ...st, c: rest };
+    else delete next[key];
+    this.inventory = next;
+    this.pts += gain;
+    this.queuePointsGain(gain);
+    this.save();
+    this.audio.playWoodTap(0.85);
+    this.addLog(`Jual ${n}× ${st.n}: +● ${gain}`);
+    this.hudDirty = true;
+  }
+
+  public sellAll(): void {
+    if (this.flow !== 'station') return;
+    let gain = 0;
+    let units = 0;
+    for (const st of Object.values(this.inventory)) {
+      gain += this.stackUnitValue(st) * st.c;
+      units += st.c;
+    }
+    if (units <= 0) return;
+    this.inventory = {};
+    this.pts += gain;
+    this.queuePointsGain(gain);
+    this.save();
+    this.audio.playWoodTap(0.95);
+    this.addLog(`Jual semua gudang (${units}): +● ${gain}`);
+    this.hudDirty = true;
+  }
+
+  // Saat kalah: tiap satuan gudang punya peluang acak yang sama untuk hilang. Mengembalikan [hilang, selamat].
+  private loseInventorySome(): [number, number] {
+    let lost = 0;
+    let kept = 0;
+    const next: Record<string, InvStack> = {};
+    for (const [key, st] of Object.entries(this.inventory)) {
+      let survive = 0;
+      for (let i = 0; i < st.c; i++) {
+        if (Math.random() < GUDANG_LOSS_CHANCE) lost++;
+        else survive++;
+      }
+      kept += survive;
+      if (survive > 0) next[key] = { ...st, c: survive };
+    }
+    this.inventory = next;
+    return [lost, kept];
+  }
+
+  private inventoryView(): InvStackView[] {
+    return Object.entries(this.inventory)
+      .map(([key, st]) => ({ ...st, key, unitValue: this.stackUnitValue(st) }))
+      .sort((a, b) => b.unitValue * b.c - a.unitValue * a.c);
   }
 
   private queuePointsGain(delta: number): void {
@@ -282,13 +379,14 @@ export class GameSimulation {
         owned.add(spec.id);
         unlocked = true;
         // Hadiah hanya diberikan sekali: id yang sudah ada di owned tidak pernah diproses ulang.
-        this.pts += spec.reward;
+        const mat = this.grantRewardMaterial(spec.reward);
         this.pendingAchievementEvents.push({
           id: ++this.achievementEventSeq,
           title: spec.title,
           reward: spec.reward,
+          material: mat,
         });
-        this.addLog(`REKOR TERBUKA: ${spec.title}! +${spec.reward} ★`);
+        this.addLog(`REKOR TERBUKA: ${spec.title}! +${mat}`);
       }
     }
     if (unlocked) {
@@ -546,11 +644,15 @@ export class GameSimulation {
     this.flashKey++;
     this.addTrauma(0.9);
     this.addHitStop(HITSTOP_GAMEOVER_MS);
+    const [lostUnits, keptUnits] = this.loseInventorySome();
+    if (lostUnits > 0) this.save();
     this.gameOverStats = {
       maxStepSession: this.maxStepSession,
       maxDistanceMeters: +(this.maxStepSession * STEP_DIST).toFixed(1),
       delivered: this.delivered,
       pts: this.pts,
+      lostUnits,
+      keptUnits,
     };
     this.hudDirty = true;
   }
@@ -933,13 +1035,12 @@ export class GameSimulation {
     if (!this.activeContract || this.idx < this.activeContract.targetPos) return;
     if (this.activeContract.id === 'fastOil') {
       if (!this.oilDepletedThisLeg && this.oil > 0) {
-        this.pts += this.activeContract.reward;
-        this.queuePointsGain(this.activeContract.reward);
+        const mat = this.grantRewardMaterial(this.activeContract.reward);
         this.stats = { ...this.stats, contractsDone: this.stats.contractsDone + 1 };
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.95);
-        this.addLog(`KONTRAK SELESAI! +★ ${this.activeContract.reward} bonus!`);
+        this.addLog(`KONTRAK SELESAI! Bonus bahan: ${mat}`);
       } else {
         this.addLog('Kontrak gagal: minyak lentera sempat habis.');
       }
@@ -969,13 +1070,12 @@ export class GameSimulation {
 
     if (this.activeContract && this.idx >= this.activeContract.targetPos && !recap) {
       if (this.checkContractSatisfied(this.activeContract, [])) {
-        this.pts += this.activeContract.reward;
-        this.queuePointsGain(this.activeContract.reward);
+        const mat = this.grantRewardMaterial(this.activeContract.reward);
         this.stats = { ...this.stats, contractsDone: this.stats.contractsDone + 1 };
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.95);
-        this.addLog(`KONTRAK SELESAI! +★ ${this.activeContract.reward} bonus!`);
+        this.addLog(`KONTRAK SELESAI! Bonus bahan: ${mat}`);
       } else {
         this.addLog('Kontrak di POS ini gagal terpenuhi.');
       }
@@ -1073,9 +1173,11 @@ export class GameSimulation {
       grouped.set(key, existing);
     }
 
-    // Keserakahan: pengali aditif untuk peti di atas BASE_LOAD, hanya untuk poin peti (bukan bonus kontrak).
+    // Keserakahan (zona B): harga jual bahan naik per peti di atas BASE_LOAD. Pengali dikunci pada
+    // tumpukan gudang saat disetor, jadi nilainya tetap walau dijual belakangan.
     let greedBonus: RecapResult['greedBonus'] = null;
     const gMult = greedMult(items.length);
+    const lockMult = Math.round(gMult * 100) / 100;
     if (gMult > 1) {
       const gPts = Math.round(totalPoints * (gMult - 1));
       if (gPts > 0) {
@@ -1083,22 +1185,25 @@ export class GameSimulation {
         totalPoints += gPts;
       }
     }
+    for (const o of items) this.addToInventory(o, lockMult);
 
     let contractBonus: RecapResult['contractBonus'] = null;
     if (this.activeContract && this.idx >= this.activeContract.targetPos) {
       if (this.checkContractSatisfied(this.activeContract, items)) {
-        totalPoints += this.activeContract.reward;
+        const mat = this.grantRewardMaterial(this.activeContract.reward);
         this.stats = { ...this.stats, contractsDone: this.stats.contractsDone + 1 };
         contractBonus = {
           title: this.activeContract.title,
           subtitle: 'Kontrak terpenuhi!',
-          points: this.activeContract.reward,
+          points: 0,
+          material: mat,
         };
       } else {
         contractBonus = {
           title: this.activeContract.title,
           subtitle: 'Syarat kontrak gagal',
           points: 0,
+          material: null,
         };
       }
       this.activeContract = null;
@@ -1573,8 +1678,6 @@ export class GameSimulation {
         const rc = this.makeRecap(deliveredItems);
         this.recordDeliveredCrates(deliveredItems);
         this.delivered += count;
-        this.pts += rc.totalPoints;
-        this.queuePointsGain(rc.totalPoints);
         this.putting.rc = rc;
         this.cargo = [];
         this.bal.b = 0;
@@ -1582,7 +1685,7 @@ export class GameSimulation {
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.9);
-        this.addLog(`POS: ${count} peti disetor (+★ ${rc.totalPoints}).`);
+        this.addLog(`POS: ${count} peti masuk gudang (nilai jual ● ${rc.totalPoints}).`);
         this.openStation(rc);
       }
       if (this.putting && this.putting.t >= this.putting.dur) {
@@ -1755,6 +1858,7 @@ export class GameSimulation {
       best: this.best,
       delivered: this.delivered,
       pts: this.pts,
+      inventory: this.inventoryView(),
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: this.catalog,

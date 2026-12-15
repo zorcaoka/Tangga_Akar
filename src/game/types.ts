@@ -53,6 +53,7 @@ export interface AchievementEvent {
   id: number;
   title: string;
   reward: number;
+  material: string; // nama bahan hadiah
 }
 
 export interface SaveDataV1 {
@@ -64,11 +65,28 @@ export interface SaveDataV1 {
   audio: AudioSettings;
 }
 
+// Tahap B ekonomi: satu tumpukan bahan di gudang. Kunci: nama|tier|kualitas|special|pengali.
+export interface InvStack {
+  n: string; // nama artefak
+  t: number; // tier peti
+  q: number; // kualitas (dibulatkan 2 desimal)
+  r: number; // rarity 1..5
+  sp: CrateSpecialType | null;
+  m: number; // pengali harga jual terkunci saat disetor (keserakahan zona B)
+  c: number; // jumlah
+}
+
+export interface InvStackView extends InvStack {
+  key: string;
+  unitValue: number; // nilai jual per satuan (koin)
+}
+
 export interface SaveDataV2 {
   version: 2;
   best: number;
   delivered: number;
-  pts: number;
+  pts: number; // KOIN. Nama field dipertahankan agar save lama (poin) otomatis jadi koin 1:1.
+  inventory: Record<string, InvStack>;
   upgrades: UpgradeLevels;
   audio: AudioSettings;
   catalog: Record<string, CatalogEntry>;
@@ -209,7 +227,7 @@ export interface RecapRow {
 
 export interface RecapResult {
   rows: RecapRow[];
-  contractBonus: { title: string; subtitle: string; points: number } | null;
+  contractBonus: { title: string; subtitle: string; points: number; material: string | null } | null;
   greedBonus: { mult: number; points: number } | null;
   totalCount: number;
   totalPoints: number;
@@ -285,6 +303,8 @@ export interface GameOverStats {
   maxDistanceMeters: number;
   delivered: number;
   pts: number;
+  lostUnits: number; // satuan gudang yang hilang saat kalah
+  keptUnits: number; // satuan gudang yang selamat
 }
 
 export interface PickupFeedbackEvent {
@@ -312,6 +332,7 @@ export interface HudSnapshot {
   best: number;
   delivered: number;
   pts: number;
+  inventory: InvStackView[];
   upgrades: UpgradeLevels;
   audio: AudioSettings;
   catalog: Record<string, CatalogEntry>;

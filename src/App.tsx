@@ -36,6 +36,7 @@ function createInitialHud(): HudSnapshot {
     best: saved.best,
     delivered: saved.delivered,
     pts: saved.pts,
+    inventory: [],
     upgrades: { ...saved.upgrades },
     audio: { ...saved.audio },
     catalog: { ...saved.catalog },
@@ -166,7 +167,7 @@ function RecapPoints({
   const v = useCountUp(value, active, skip, ms);
   return (
     <span className="rc-pts">
-      {plus && value > 0 ? '+' : ''}★ {v}
+      {plus && value > 0 ? '+' : ''}● {v}
     </span>
   );
 }
@@ -480,7 +481,7 @@ export default function App() {
                 : tip.special === 'vib'
                   ? ' · +25%'
                   : '';
-            slot.sub.textContent = `${tip.starsText} · ${tip.tierLabel} (${tip.qualityText})${spLabel} · ★${tip.price}`;
+            slot.sub.textContent = `${tip.starsText} · ${tip.tierLabel} (${tip.qualityText})${spLabel} · ●${tip.price}`;
           }
         }
         if (slot.dist) slot.dist.textContent = '';
@@ -999,7 +1000,7 @@ export default function App() {
         <div id="best" className={bestPop ? 'pop' : ''}>
           {(hud.best > 0 ? `terjauh ${hud.best}` : '') +
             (hud.delivered > 0 ? ` · kirim ${hud.delivered}` : '') +
-            ` · ★ ${hud.pts}`}
+            ` · ● ${hud.pts}`}
         </div>
         {(hud.flow === 'playing' || hud.flow === 'paused') && (
           <button
@@ -1144,7 +1145,7 @@ export default function App() {
         {hud.activeContract && (
           <>
             <b>
-              {hud.activeContract.title} (+★{hud.activeContract.reward})
+              {hud.activeContract.title} (+BAHAN)
             </b>
             <span className="ch-desc">
               {hud.activeContract.desc} · POS {hud.activeContract.targetPos}
@@ -1216,7 +1217,7 @@ export default function App() {
             <b>REKOR TERBUKA</b>
             {achHead.title}
           </span>
-          <span className="ach-rw">+{achHead.reward} ★</span>
+          <span className="ach-rw">+{achHead.material}</span>
         </button>
       )}
 
@@ -1244,7 +1245,7 @@ export default function App() {
       <div id="ptsFloats" aria-live="polite" aria-atomic="false">
         {pointsToasts.map((pt) => (
           <div key={pt.id} className="pts-float">
-            +★ {pt.delta}
+            +● {pt.delta}
           </div>
         ))}
       </div>
@@ -1448,7 +1449,7 @@ export default function App() {
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2 id="upT">{hud.recap ? 'REKAP POS' : 'UPGRADE'}</h2>
+            <h2 id="upT">{hud.recap ? 'REKAP POS' : 'GUDANG & UPGRADE'}</h2>
 
             {hud.recap && (
               <div
@@ -1485,7 +1486,7 @@ export default function App() {
                               {'★'.repeat(row.stars)} {row.tierLabel}, {row.qualityLabel} ×{row.count}
                             </small>
                           </span>
-                          <span className="rc-pts">★ {row.points}</span>
+                          <span className="rc-pts">● {row.points}</span>
                         </div>
                       ))}
                       {r.greedBonus && (
@@ -1493,7 +1494,7 @@ export default function App() {
                           <span>
                             KESERAKAHAN <small>×{r.greedBonus.mult.toFixed(2).replace('.', ',')}</small>
                           </span>
-                          <span className="rc-pts">+★ {r.greedBonus.points}</span>
+                          <span className="rc-pts">+● {r.greedBonus.points}</span>
                         </div>
                       )}
                       {r.contractBonus && (
@@ -1502,12 +1503,12 @@ export default function App() {
                             {r.contractBonus.title} <small>{r.contractBonus.subtitle}</small>
                           </span>
                           <span className="rc-pts">
-                            {r.contractBonus.points > 0 ? `+★ ${r.contractBonus.points}` : '★ 0'}
+                            {r.contractBonus.material ? `+${r.contractBonus.material}` : '—'}
                           </span>
                         </div>
                       )}
                       <div className={`tot${shown(totalI) ? ' in' : ' wait'}${live(totalI) ? ' pop' : ''}`}>
-                        <span>Total {r.totalCount} peti</span>
+                        <span>{r.totalCount} peti masuk gudang · nilai jual</span>
                         <RecapPoints value={r.totalPoints} active={shown(totalI)} skip={recapSkip} ms={RECAP_TOTAL_MS} />
                       </div>
                     </>
@@ -1525,7 +1526,7 @@ export default function App() {
                   <span>
                     {hud.offeredContract.title} (POS {hud.offeredContract.targetPos})
                   </span>
-                  <span>+★ {hud.offeredContract.reward}</span>
+                  <span>+BAHAN</span>
                 </div>
                 <div className="ctDesc">{hud.offeredContract.desc}</div>
                 <button
@@ -1542,7 +1543,32 @@ export default function App() {
             )}
 
             <div className="pt" id="upPts">
-              Poin: ★ {hud.pts}
+              Koin: ● {hud.pts}
+            </div>
+
+            <div id="upStock">
+              <div className="stockHead">
+                <span>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</span>
+                <button
+                  type="button"
+                  disabled={hud.inventory.length === 0}
+                  onClick={() => engineRef.current?.sellAll()}
+                >
+                  JUAL SEMUA
+                </button>
+              </div>
+              {hud.inventory.length === 0 && <small>Gudang kosong. Setor peti di pos untuk mengisinya.</small>}
+              {hud.inventory.map((st) => (
+                <div className="row stock" key={st.key}>
+                  <div>
+                    {st.n} <small>{'★'.repeat(st.r)} ×{st.c}{st.m > 1 ? ` · ×${st.m.toFixed(2).replace('.', ',')}` : ''}</small>
+                  </div>
+                  <button type="button" onClick={() => engineRef.current?.sellStack(st.key)}>
+                    JUAL ● {st.unitValue}
+                  </button>
+                </div>
+              ))}
+              <small>Kalah: tiap bahan di gudang bisa hilang secara acak (koin aman).</small>
             </div>
 
             <div id="upRows">
@@ -1561,7 +1587,7 @@ export default function App() {
                       disabled={maxed || hud.pts < cost}
                       onClick={() => handleBuyUpgrade(u.key)}
                     >
-                      {maxed ? 'MAX' : `★ ${cost}`}
+                      {maxed ? 'MAX' : `● ${cost}`}
                     </button>
                   </div>
                 );
@@ -1718,8 +1744,14 @@ export default function App() {
                 <b>{hud.gameOverStats.delivered}</b>
               </div>
               <div>
-                <span>Total poin terkumpul</span>
-                <b>★ {hud.gameOverStats.pts}</b>
+                <span>Koin</span>
+                <b>● {hud.gameOverStats.pts}</b>
+              </div>
+              <div>
+                <span>Gudang hilang / selamat</span>
+                <b>
+                  {hud.gameOverStats.lostUnits} / {hud.gameOverStats.keptUnits}
+                </b>
               </div>
             </div>
             <button id="bRestart" type="button" onClick={handleRestart}>

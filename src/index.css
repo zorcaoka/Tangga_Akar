@@ -1776,3 +1776,51 @@ body,
     overflow-wrap: anywhere;
   }
 }
+
+/* Tahap B: gudang bahan di modal pos */
+#upStock {
+  margin-bottom: 8px;
+  max-height: 24vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#upStock .stockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 12px 'Silkscreen', monospace;
+  margin-bottom: 4px;
+}
+
+#upStock .stockHead button {
+  background: #000;
+  color: #fff;
+  border: 2px solid #fff;
+  font: 12px 'Silkscreen', monospace;
+  min-height: 36px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+#upStock .stockHead button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#upStock .stockHead button:not(:disabled):active {
+  background: #fff;
+  color: #000;
+}
+
+#upStock .row.stock button {
+  min-height: 36px;
+  font-size: 12px;
+}
+
+#upStock > small {
+  display: block;
+  font-size: 14px;
+  opacity: 0.75;
+}

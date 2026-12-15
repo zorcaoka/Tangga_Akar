@@ -325,3 +325,11 @@ export const cratePrice = (item: Pick<CargoItem, 't' | 'q' | 'r' | 'sp'>): numbe
 export const rarityStars = (n: number): string => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 export const upgradeCost = (level: number): number => 10 * (level + 1);
+
+// ---- Tahap B ekonomi: gudang bahan dan koin ----
+// Peluang tiap satuan gudang hilang saat kalah (jatuh ke-4). Acak per satuan, tanpa perlindungan
+// untuk item langka. Koin tidak ikut hilang. Angka awal, perlu playtest.
+export const GUDANG_LOSS_CHANCE = 0.3;
+
+// Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
+export const rewardMaterialRarity = (reward: number): number => (reward >= 20 ? 4 : reward >= 17 ? 3 : 2);

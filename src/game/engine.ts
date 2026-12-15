@@ -955,6 +955,14 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public sellStack(key: string, all = false): void {
+    this.sim.sellStack(key, all);
+  }
+
+  public sellAll(): void {
+    this.sim.sellAll();
+  }
+
   public buyUpgrade(key: UpgradeKey): void {
     this.sim.buyUpgrade(key);
     this.pushHudIfNeeded();
