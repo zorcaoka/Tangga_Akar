@@ -1948,3 +1948,24 @@ body,
   font-size: 14px;
   opacity: 0.75;
 }
+
+/* Tanda bahaya singkat sebelum skill check */
+#skillWarn {
+  position: fixed;
+  z-index: 6;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  animation: skWarn 0.2s steps(2) infinite;
+}
+
+@keyframes skWarn {
+  50% {
+    transform: translate(-50%, -100%) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #skillWarn {
+    animation: none;
+  }
+}

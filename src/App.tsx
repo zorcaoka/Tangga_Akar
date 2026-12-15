@@ -184,7 +184,8 @@ export default function App() {
   const skillNeedleRef = useRef<SVGLineElement | null>(null);
   const skillSweetRef = useRef<SVGPathElement | null>(null);
   const skillDotsRef = useRef<(SVGCircleElement | null)[]>([]);
-  const skillCacheRef = useRef({ visible: false, sweet: '', dots: '', flash: '', left: -9999, top: -9999 });
+  const skillWarnRef = useRef<HTMLDivElement | null>(null);
+  const skillCacheRef = useRef({ warn: false, visible: false, sweet: '', dots: '', flash: '', left: -9999, top: -9999 });
   const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements'>('catalog');
   const [pickupToasts, setPickupToasts] = useState<ActivePickupToast[]>([]);
   // Antrean toast achievement: hanya satu yang tampil, sisanya menunggu.
@@ -323,10 +324,23 @@ export default function App() {
       const sk = overlay.skill;
       const el = skillElRef.current;
       if (el) {
-        const show = Boolean(sk) && currentHud.flow === 'playing';
+        const active = Boolean(sk) && currentHud.flow === 'playing';
+        const warn = active && sk?.phase === 'lead';
+        const show = active && !warn;
         if (show !== sc.visible) {
           sc.visible = show;
           el.classList.toggle('hide', !show);
+        }
+        const wEl = skillWarnRef.current;
+        if (wEl && warn !== sc.warn) {
+          sc.warn = warn;
+          wEl.classList.toggle('hide', !warn);
+        }
+        if (wEl && warn) {
+          const wl = clamp(overlay.heroX, 40, Math.max(40, window.innerWidth - 40));
+          const wt = Math.max(90, overlay.heroY - 70);
+          wEl.style.left = `${wl}px`;
+          wEl.style.top = `${wt}px`;
         }
         if (show && sk) {
           const vwNow = window.innerWidth;
@@ -1428,6 +1442,13 @@ export default function App() {
 
       {/* Control hint */}
       {/* Indikator keseimbangan: setengah lingkaran di atas kepala (diperbarui lewat ref, bukan state) */}
+      <div id="skillWarn" ref={skillWarnRef} className="hide" aria-hidden="true">
+        <svg viewBox="0 0 24 22" width="44" height="40" shapeRendering="crispEdges">
+          <path fill="#fff" d="M12 0 24 22H0z" />
+          <path fill="#000" d="M12 5 20 20H4z" />
+          <path fill="#fff" d="M11 9h2v6h-2zM11 17h2v2h-2z" />
+        </svg>
+      </div>
       <div id="skillMeter" ref={skillElRef} className="hide" aria-hidden="true">
         <svg viewBox="0 0 160 100" width="160" height="100">
           <path className="sk-arc" d="M 10 80 A 70 70 0 0 1 150 80" />

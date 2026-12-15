@@ -467,6 +467,14 @@ export class GameSimulation {
     return this.cargo.length;
   }
 
+  // Peringatan dini: tangga di depan (idx+1) berhazard licin/angin. Tangga angin saat jeda angin = licin.
+  private aheadHazardText(): string | null {
+    const ht = this.hazardAt(this.idx + 1);
+    if (ht !== 'moss' && ht !== 'wind') return null;
+    const wind = ht === 'wind' && this.windCd <= 0 && !this.wind;
+    return wind ? '▲ ANGIN KENCANG DI DEPAN' : '▲ LANTAI LICIN DI DEPAN';
+  }
+
   public skillView(): SkillOverlay | null {
     const sk = this.skill;
     if (!sk) return null;
@@ -2015,13 +2023,16 @@ export class GameSimulation {
         hazardBannerText = this.skillBanner.text;
       } else if (this.skill) {
         const kind = this.skill.source === 'wind' ? 'ANGIN' : 'LANTAI LICIN';
-        hazardBannerText = `${kind}! TEKAN SAAT JARUM DI ZONA PUTIH`;
+        hazardBannerText =
+          this.skill.phase === 'lead'
+            ? `AWAS! ${kind}!`
+            : `${kind}! TEKAN SAAT JARUM DI ZONA PUTIH`;
         hazardBannerCrit = true;
       } else if (this.wind) {
         const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
         hazardBannerText = `ANGIN KE ${windDirTxt}`;
-      } else if (currentHazard === 'moss') {
-        hazardBannerText = 'LANTAI LICIN DI ANAK TANGGA!';
+      } else if (this.stableT <= 0 && this.prog >= 1 && this.aheadHazardText()) {
+        hazardBannerText = this.aheadHazardText();
       } else if (this.oil <= 0) {
         hazardBannerText = balanceActive
           ? `MINYAK HABIS! GELAP TOTAL & BEBAN OLENG LEBIH BERAT!${this.oilHintText()}`
