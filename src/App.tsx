@@ -2159,133 +2159,198 @@ export default function App() {
       )}
 
       {/* Rumah: hub tenang dan tempat craft (tahap D) */}
-      {hud.flow === 'home' && (
-        <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="home-box">
-            <h2>RUMAH</h2>
-            <p className="home-sub">Tenang. Tidak ada bahaya di sini. Lentera terisi penuh.</p>
-            <div className="st-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
-                CRAFT
+      {hud.flow === 'home' && (() => {
+        const owned = new Map<string, number>();
+        for (const [nm, c] of Object.entries(hud.mats)) if (c > 0) owned.set(nm, c);
+        for (const s of hud.inventory) owned.set(s.n, (owned.get(s.n) ?? 0) + s.c);
+        const haveN = (name: string) => owned.get(name) ?? 0;
+        const info = (r: (typeof RECIPES)[number]) => {
+          const perm = PERMANENTS.find((p) => p.id === r.out);
+          const cons = perm ? null : CONSUMABLE_BY_ID[r.out as ConsumableId];
+          const name = perm ? perm.name : cons!.name;
+          const icon = perm ? PERM_ICON[perm.id] : ITEM_ICON[r.out as ConsumableId];
+          const has = perm ? hud.crafted.includes(perm.id) : false;
+          const full = cons ? (hud.items[cons.id] ?? 0) + r.qty > cons.max : false;
+          const okNeeds = r.needs.every((nd) => haveN(nd.name) >= nd.n);
+          const state: 'ok' | 'no' | 'done' | 'full' = has ? 'done' : full ? 'full' : okNeeds ? 'ok' : 'no';
+          const desc = perm ? perm.desc : cons!.desc;
+          const carry = cons ? `dibawa: ${hud.items[cons.id] ?? 0}/${cons.max}` : has ? 'dimiliki' : 'permanen';
+          return { name, icon, state, desc, carry, perm: Boolean(perm) };
+        };
+        const label = (s: 'ok' | 'no' | 'done' | 'full') => (s === 'ok' ? '[ BUAT ]' : s === 'done' ? '[ ADA ]' : s === 'full' ? '[ PENUH ]' : '[ KURANG ]');
+        const listed = RECIPES.filter((r) => !homeMat || r.needs.some((nd) => nd.name === homeMat));
+        const sel =
+          RECIPES.find((r) => r.id === homeSel) ??
+          listed.find((r) => info(r).state === 'ok') ??
+          listed[0] ??
+          RECIPES[0];
+        const si = info(sel);
+        const pickMat = (nm: string | null) => {
+          setHomeMat(nm);
+          const first = nm ? RECIPES.find((r) => r.needs.some((nd) => nd.name === nm)) : null;
+          setHomeSel(first ? first.id : null);
+        };
+        const slots = Math.max(8, Math.ceil(owned.size / 4) * 4);
+        const tiles = [...owned.entries()];
+        const row = (r: (typeof RECIPES)[number]) => {
+          const ri = info(r);
+          return (
+            <div className={`hr${sel.id === r.id ? ' sel' : ''}`} key={r.id}>
+              <button type="button" className="hr-main" onClick={() => setHomeSel(r.id)}>
+                <ItemIcon name={ri.icon} size={30} />
+                <span>
+                  <b>
+                    {ri.name} {ri.perm ? '(PERMANEN)' : `×${r.qty}`} <small>{ri.perm ? '' : `(${ri.carry})`}</small>
+                  </b>
+                  <small>
+                    Bahan:{' '}
+                    {r.needs.map((nd, k) => {
+                      const h = haveN(nd.name);
+                      return (
+                        <span key={nd.name} className={h >= nd.n ? 'ok' : 'no'}>
+                          {k > 0 ? ' · ' : ''}
+                          {nd.name} {h >= nd.n ? `${nd.n}/${nd.n}` : `${h}/${nd.n}`} {h >= nd.n ? '✓' : '✕'}
+                        </span>
+                      );
+                    })}
+                  </small>
+                </span>
               </button>
-              <button type="button" role="tab" aria-selected={homeTab === 'simpan'} className={homeTab === 'simpan' ? 'on' : ''} onClick={() => setHomeTab('simpan')}>
-                SIMPANAN
+              <button type="button" className={`hr-btn ${ri.state}`} disabled={ri.state !== 'ok'} onClick={() => engineRef.current?.craft(r.id)}>
+                {label(ri.state)}
               </button>
             </div>
-            {homeTab === 'craft' ? (
-              <div className="home-list">
-                {(() => {
-                  // Pilih bahan -> hanya resep yang memakai bahan itu yang muncul.
-                  const owned = new Map<string, number>();
-                  for (const [nm, c] of Object.entries(hud.mats)) if (c > 0) owned.set(nm, c);
-                  for (const s of hud.inventory) owned.set(s.n, (owned.get(s.n) ?? 0) + s.c);
-                  const pick = (nm: string | null) => {
-                    setHomeMat(nm);
-                    const first = nm ? RECIPES.find((r) => r.needs.some((nd) => nd.name === nm)) : null;
-                    setHomeSel(first ? first.id : null);
-                  };
-                  return (
-                    <div className="home-mats" role="group" aria-label="Pilih bahan">
-                      <button type="button" className={homeMat === null ? 'on' : ''} onClick={() => pick(null)}>
-                        SEMUA RESEP
-                      </button>
-                      {[...owned.entries()].map(([nm, c]) => (
-                        <button type="button" key={nm} className={homeMat === nm ? 'on' : ''} onClick={() => pick(homeMat === nm ? null : nm)}>
-                          <ItemIcon name={nm} size={16} /> {nm} ×{c}
-                        </button>
-                      ))}
-                      {owned.size === 0 && <small>Belum punya bahan. Beli di shop pos atau ambil peti.</small>}
-                    </div>
-                  );
-                })()}
-                {homeMat && (
-                  <small className="home-filter">
-                    Resep yang memakai <b>{homeMat}</b>:
-                  </small>
-                )}
-                {RECIPES.filter((r) => !homeMat || r.needs.some((nd) => nd.name === homeMat)).map((r) => {
-                  const perm = PERMANENTS.find((p) => p.id === r.out);
-                  const cons = perm ? null : CONSUMABLE_BY_ID[r.out as ConsumableId];
-                  const nm = perm ? perm.name : (cons as (typeof CONSUMABLES)[number]).name;
-                  const icon = perm ? PERM_ICON[perm.id] : ITEM_ICON[r.out as ConsumableId];
-                  const owned = perm ? hud.crafted.includes(perm.id) : false;
-                  const haveN = (name: string) =>
-                    (hud.mats[name] ?? 0) + hud.inventory.reduce((a, s) => a + (s.n === name ? s.c : 0), 0);
-                  const okNeeds = r.needs.every((nd) => haveN(nd.name) >= nd.n);
-                  const full = cons ? (hud.items[cons.id] ?? 0) + r.qty > cons.max : false;
-                  return (
-                    <div className={`home-recipe${homeSel === r.id ? ' sel' : ''}`} key={r.id}>
-                      <button type="button" className="home-rhead" onClick={() => setHomeSel(homeSel === r.id ? null : r.id)}>
-                        <ItemIcon name={icon} size={30} />
-                        <span>
-                          <b>{nm}</b>
+          );
+        };
+        const canList = listed.filter((r) => info(r).state === 'ok');
+        const noList = listed.filter((r) => info(r).state !== 'ok');
+        return (
+          <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="home-box">
+              <h2>RUMAH</h2>
+              <p className="home-sub">Tenang. Tidak ada bahaya di sini. Lentera terisi penuh.</p>
+              <div className="home-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
+                  [ CRAFT ]
+                </button>
+                <button type="button" role="tab" aria-selected={homeTab === 'simpan'} className={homeTab === 'simpan' ? 'on' : ''} onClick={() => setHomeTab('simpan')}>
+                  [ SIMPANAN ]
+                </button>
+              </div>
+              {homeTab === 'craft' ? (
+                <div className="home-scroll">
+                  <h3>BAHAN TERSEDIA (INVENTORY)</h3>
+                  <div className="home-grid">
+                    {Array.from({ length: slots }, (_, k) => {
+                      const e = tiles[k];
+                      if (!e) {
+                        return (
+                          <div className="tile empty" key={`e${k}`}>
+                            <span className="tile-ph" />
+                            <small>kosong</small>
+                          </div>
+                        );
+                      }
+                      const [nm, c] = e;
+                      return (
+                        <button type="button" key={nm} className={`tile${homeMat === nm ? ' on' : ''}`} onClick={() => pickMat(homeMat === nm ? null : nm)}>
+                          <ItemIcon name={nm} size={26} />
                           <small>
-                            {perm ? (owned ? 'DIMILIKI' : 'PERMANEN') : `×${r.qty} · dibawa ${hud.items[cons!.id] ?? 0}/${cons!.max}`}
+                            {nm} ×{c}
                           </small>
-                        </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {homeMat && (
+                    <p className="home-filter">
+                      Menampilkan resep yang memakai <b>{homeMat}</b>.{' '}
+                      <button type="button" onClick={() => pickMat(null)}>
+                        [ semua ]
                       </button>
-                      <button
-                        type="button"
-                        className="home-make"
-                        disabled={owned || !okNeeds || full}
-                        onClick={() => engineRef.current?.craft(r.id)}
-                      >
-                        {owned ? 'ADA' : full ? 'PENUH' : okNeeds ? 'BUAT' : 'KURANG'}
-                      </button>
-                      {homeSel === r.id && (
-                        <div className="home-detail">
-                          <span>{perm ? perm.desc : cons!.desc}</span>
-                          <ul>
-                            {r.needs.map((nd) => {
-                              const h = haveN(nd.name);
-                              return (
-                                <li key={nd.name} className={`${h >= nd.n ? 'ok' : 'no'}${nd.name === homeMat ? ' pick' : ''}`}>
-                                  <ItemIcon name={nd.name} size={16} /> {nd.name} {h}/{nd.n} {h >= nd.n ? '✓' : ''}
-                                </li>
-                              );
-                            })}
-                          </ul>
+                    </p>
+                  )}
+
+                  <section className="station">
+                    <h3>STASIUN CRAFT</h3>
+                    <div className="station-body">
+                      <div className="st-need">
+                        <small className="cap">BAHAN RESEP</small>
+                        <div className="st-need-row">
+                          {sel.needs.map((nd, k) => {
+                            const h = haveN(nd.name);
+                            return (
+                              <span className="st-need-item" key={nd.name}>
+                                {k > 0 && <i>+</i>}
+                                <span className={`nbox${h >= nd.n ? '' : ' lack'}`}>
+                                  <ItemIcon name={nd.name} size={26} />
+                                </span>
+                                <small>
+                                  {nd.name} {h >= nd.n ? nd.n : h}/{nd.n} {h >= nd.n ? '✓' : '✕'}
+                                </small>
+                              </span>
+                            );
+                          })}
                         </div>
-                      )}
+                      </div>
+                      <div className="st-arrow">▶ HASIL ▶</div>
+                      <div className="st-prev">
+                        <small className="cap">PREVIEW HASIL</small>
+                        <div className="st-prev-head">
+                          <span className="nbox">
+                            <ItemIcon name={si.icon} size={28} />
+                          </span>
+                          <span>
+                            <b>
+                              {si.name} {si.perm ? '' : `×${sel.qty}`}
+                            </b>
+                            <small>{si.carry}</small>
+                          </span>
+                        </div>
+                        <p>{si.desc}</p>
+                        <button type="button" className={`hr-btn big ${si.state}`} disabled={si.state !== 'ok'} onClick={() => engineRef.current?.craft(sel.id)}>
+                          {label(si.state)}
+                        </button>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="home-list">
-                <div className="stockHead">
-                  <span>BAHAN CRAFT</span>
+                  </section>
+
+                  <h3>DAFTAR RESEP</h3>
+                  {canList.length > 0 && <p className="grp">● BISA DIBUAT (SIAP CRAFT)</p>}
+                  {canList.map(row)}
+                  {noList.length > 0 && <p className="grp">● KURANG BAHAN (HAMPIR BISA)</p>}
+                  {noList.map(row)}
                 </div>
-                {CRAFT_MATERIALS.map((m) => (
-                  <div className="home-row" key={m.name}>
-                    <ItemIcon name={m.name} size={22} /> {m.name} <em>×{hud.mats[m.name] ?? 0}</em>
-                  </div>
-                ))}
-                <div className="stockHead">
-                  <span>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</span>
+              ) : (
+                <div className="home-scroll">
+                  <h3>BAHAN CRAFT</h3>
+                  {CRAFT_MATERIALS.map((m) => (
+                    <div className="home-row" key={m.name}>
+                      <ItemIcon name={m.name} size={22} /> {m.name} <em>×{hud.mats[m.name] ?? 0}</em>
+                    </div>
+                  ))}
+                  <h3>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</h3>
+                  {hud.inventory.length === 0 && <small>Gudang kosong.</small>}
+                  {hud.inventory.map((s) => (
+                    <div className="home-row" key={s.key}>
+                      <ItemIcon name={s.n} tier={s.t} sp={s.sp} size={22} /> {s.n} <em>×{s.c}</em> <small>{'★'.repeat(s.r)}</small>
+                    </div>
+                  ))}
+                  <h3>PERMANEN</h3>
+                  {PERMANENTS.map((p) => (
+                    <div className="home-row" key={p.id}>
+                      <ItemIcon name={PERM_ICON[p.id]} size={22} /> {p.name} <em>{hud.crafted.includes(p.id) ? '✓' : '—'}</em>
+                    </div>
+                  ))}
                 </div>
-                {hud.inventory.length === 0 && <small>Gudang kosong.</small>}
-                {hud.inventory.map((s) => (
-                  <div className="home-row" key={s.key}>
-                    <ItemIcon name={s.n} tier={s.t} sp={s.sp} size={22} /> {s.n} <em>×{s.c}</em> <small>{'★'.repeat(s.r)}</small>
-                  </div>
-                ))}
-                <div className="stockHead">
-                  <span>PERMANEN</span>
-                </div>
-                {PERMANENTS.map((p) => (
-                  <div className="home-row" key={p.id}>
-                    <ItemIcon name={PERM_ICON[p.id]} size={22} /> {p.name} <em>{hud.crafted.includes(p.id) ? '✓' : '—'}</em>
-                  </div>
-                ))}
-              </div>
-            )}
-            <button type="button" className="home-back" onClick={() => engineRef.current?.leaveHome()}>
-              KEMBALI KE POS {hud.idx}
-            </button>
+              )}
+              <button type="button" className="home-back" onClick={() => engineRef.current?.leaveHome()}>
+                [ KEMBALI KE POS {hud.idx} ]
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Crate Catalog & Achievements Modal */}
       {catalogOpen && (

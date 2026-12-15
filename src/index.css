@@ -2315,32 +2315,51 @@ body,
 #upShop .stockHead{display:flex;justify-content:space-between;margin-bottom:4px}
 .st-tabs button{font-size:11px;letter-spacing:.03em}
 
-/* ---- Rumah (palet terang, tetap 1-bit) ---- */
-#home{position:fixed;inset:0;z-index:30;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;padding:10px;overflow-y:auto}
-#home .home-box{width:min(440px,100%);max-height:100dvh;display:flex;flex-direction:column;gap:8px;font-family:inherit}
-#home h2{margin:0;font-size:22px;letter-spacing:.12em}
-#home .home-sub{margin:0;font-size:13px}
-#home .st-tabs button{background:#fff;color:#000;border:2px solid #000}
-#home .st-tabs button.on{background:#000;color:#fff}
-#home .home-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:56dvh}
-#home .home-recipe{display:grid;grid-template-columns:1fr auto;gap:4px;border:2px solid #000;padding:4px}
-#home .home-recipe.sel{background:#eee}
-#home .home-rhead{display:flex;align-items:center;gap:8px;background:transparent;color:#000;border:0;text-align:left;font-family:inherit;font-size:14px;min-height:44px}
-#home .home-rhead small{display:block;font-size:12px}
-#home .crate-icon{filter:invert(1)}
-#home .home-make{min-width:84px;background:#000;color:#fff;border:2px solid #000;font-family:inherit;font-size:13px}
-#home .home-make:disabled{background:#fff;color:#777;border-style:dashed}
-#home .home-detail{grid-column:1/-1;font-size:13px;border-top:1px dashed #000;padding-top:4px}
-#home .home-detail ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-#home .home-detail li.no{opacity:.6}
-#home .home-row{display:flex;align-items:center;gap:6px;font-size:14px;border-bottom:1px dotted #000;padding:2px 0}
-#home .stockHead{display:flex;justify-content:space-between;font-size:13px;border-bottom:2px solid #000}
-#home .home-back{min-height:48px;background:#000;color:#fff;border:2px solid #000;font-family:inherit;font-size:14px}
+/* ---- Rumah: menu craft bergaya stasiun (mockup) ---- */
+#home{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;justify-content:center;padding:10px;overflow:hidden}
+#home .home-box{width:min(460px,100%);height:100%;display:flex;flex-direction:column;gap:8px;font-family:inherit}
+#home h2{margin:0;font-size:24px;letter-spacing:.1em}
+#home h3{margin:10px 0 4px;font-size:14px;letter-spacing:.06em}
+#home .home-sub{margin:0;font-size:12px;opacity:.8}
+#home .home-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#home .home-tabs button{min-height:44px;background:#000;color:#fff;border:2px solid #fff;font-family:inherit;font-size:14px}
+#home .home-tabs button.on{background:#fff;color:#000}
+#home .home-scroll{flex:1;overflow-y:auto;min-height:0;padding-right:2px}
+#home .home-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#home .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:68px;padding:4px 2px;background:#000;color:#fff;border:2px solid #fff;font-family:inherit}
+#home .tile small{font-size:10px;text-align:center;line-height:1.1}
+#home .tile.on{background:#fff;color:#000}
+#home .tile.on .crate-icon{filter:invert(1)}
+#home .tile.empty{border-color:#555;color:#666}
+#home .tile-ph{width:22px;height:22px;background:#333;display:block}
+#home .home-filter{font-size:12px;margin:6px 0}
+#home .home-filter button{background:transparent;color:#fff;border:0;font-family:inherit;text-decoration:underline}
+#home .station{border:2px solid #fff;padding:8px;margin-top:10px}
+#home .station h3{margin:0 0 6px}
+#home .station-body{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+#home .cap{display:block;font-size:11px;opacity:.7;margin-bottom:4px}
+#home .st-need,#home .st-prev{border:2px solid #fff;padding:6px;min-height:150px}
+#home .st-need-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#home .st-need-item{display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;text-align:center}
+#home .st-need-item i{font-style:normal;font-size:16px}
+#home .nbox{display:inline-flex;border:2px solid #fff;padding:4px}
+#home .nbox.lack{border-style:dashed;opacity:.6}
+#home .st-arrow{font-size:11px;text-align:center;writing-mode:horizontal-tb}
+#home .st-prev-head{display:flex;gap:6px;align-items:center}
+#home .st-prev-head b{display:block;font-size:13px}
+#home .st-prev-head small{font-size:11px;opacity:.8}
+#home .st-prev p{font-size:11px;line-height:1.3;margin:6px 0}
+#home .grp{font-size:12px;margin:8px 0 4px;opacity:.9}
+#home .hr{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;border:2px solid #fff;padding:4px 6px;margin-bottom:6px}
+#home .hr.sel{background:#1c1c1c}
+#home .hr-main{display:flex;align-items:center;gap:8px;background:transparent;color:#fff;border:0;text-align:left;font-family:inherit;min-height:44px}
+#home .hr-main b{display:block;font-size:13px}
+#home .hr-main b small{opacity:.7;font-weight:normal}
+#home .hr-main > span > small{display:block;font-size:11px;line-height:1.3}
+#home .hr-main .no{opacity:.65}
+#home .hr-btn{min-width:84px;min-height:40px;background:#fff;color:#000;border:2px solid #fff;font-family:inherit;font-size:13px}
+#home .hr-btn.big{width:100%}
+#home .hr-btn:disabled{background:#000;color:#777;border:2px dashed #777}
+#home .home-row{display:flex;align-items:center;gap:6px;font-size:14px;border-bottom:1px dotted #666;padding:3px 0}
+#home .home-back{min-height:48px;background:#000;color:#fff;border:2px solid #fff;font-family:inherit;font-size:14px}
 .portal-btn{grid-column:1/-1;min-height:40px}
-#home .home-detail li{display:flex;align-items:center;gap:6px}
-#home .home-mats{display:flex;flex-wrap:wrap;gap:4px}
-#home .home-mats button{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:2px 8px;background:#fff;color:#000;border:2px solid #000;font-family:inherit;font-size:12px}
-#home .home-mats button.on{background:#000;color:#fff}
-#home .home-mats button.on .crate-icon{filter:none}
-#home .home-filter{font-size:12px}
-#home .home-detail li.pick{font-weight:bold;text-decoration:underline}
