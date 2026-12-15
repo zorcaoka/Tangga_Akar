@@ -406,7 +406,13 @@ export const RESCUE_CARRY_DUR = 1.0; // layar gelap, pemain dipindah ke checkpoi
 export const RESCUE_PLACE_DUR = 2.2; // tangan menurunkan pemain di pos checkpoint
 export const RESCUE_RELEASE_DUR = 1.4; // tangan melepas dan menarik diri, pemain mulai pusing
 export const RESCUE_STABLE_AFTER = 3.0; // detik kebal hazard setelah diselamatkan (animasi pusing)
-export const RESCUE_HERO_LIFT = 0.6; // tinggi pergelangan tangan di atas pijakan saat membawa pemain
+export const RESCUE_HERO_LIFT = 1.85; // tinggi titik genggam (pusat badan; sprite pemain setinggi ±4,2 unit) di atas pijakan
+export const RESCUE_LIFT_HEIGHT = 1.3; // tinggi tambahan saat pemain diangkat dari pijakan
+export const RESCUE_HAND_SCALE = 1.45; // tangan Cyclops diperbesar saat menggenggam agar muat membungkus pemain
+export const RESCUE_ARM_THICK = 1.2; // lengan ditebalkan seiring tangan yang diperbesar
+export const RESCUE_PALM_OFFSET = 1.5; // jarak pergelangan ke pusat telapak saat menggenggam
+export const RESCUE_PALM_BEHIND = 0.6; // telapak digeser menjauhi kamera: sprite pemain di depan telapak, jari melengkung di depan sprite
+export const RESCUE_SPRITE_DEPTH = 0.25; // sprite pemain digeser ke arah kamera dari titik genggam
 
 // Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
 export const rewardMaterialRarity = (reward: number): number => (reward >= 20 ? 4 : reward >= 17 ? 3 : 2);

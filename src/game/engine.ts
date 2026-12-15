@@ -21,6 +21,8 @@ import {
   qualityLabel,
   rarityStars,
   RESCUE_HERO_LIFT,
+  RESCUE_LIFT_HEIGHT,
+  RESCUE_SPRITE_DEPTH,
   smoothstep01,
   stairPosition,
   stepAngle,
@@ -495,17 +497,27 @@ void main(){
     if (rs.stage === 'reach') {
       r.ext = 0.1 + 0.9 * e;
       r.grip = smoothstep01((k - 0.75) / 0.25);
+      r.lift = 0;
     } else if (rs.stage === 'lift') {
-      r.ext = 1 - 0.7 * e;
+      // Angkat dulu dari pijakan, baru ditarik ke arah jendela.
+      const up = smoothstep01(k / 0.45);
+      const pull = smoothstep01((k - 0.3) / 0.7);
+      r.ext = 1 - 0.2 * pull;
       r.grip = 1;
+      r.lift = RESCUE_LIFT_HEIGHT * up;
       this.rescueCarrying = true;
     } else if (rs.stage === 'place') {
-      r.ext = 0.3 + 0.7 * e;
+      // Kebalikannya: dibawa mendekat, lalu diturunkan pelan ke pijakan.
+      const come = smoothstep01(k / 0.6);
+      const down = smoothstep01((k - 0.45) / 0.55);
+      r.ext = 0.8 + 0.2 * come;
       r.grip = 1;
+      r.lift = RESCUE_LIFT_HEIGHT * (1 - down);
       this.rescueCarrying = true;
     } else {
       r.ext = 1 - 0.9 * e;
       r.grip = 1 - smoothstep01(k / 0.35);
+      r.lift = 0;
     }
   }
 
@@ -536,9 +548,19 @@ void main(){
     const facing = (this.upSign * this.sim.moveDir) as 1 | -1;
     this.sim.facing = facing;
 
+    // Sprite pemain menempatkan kakinya relatif terhadap tangga. Saat digenggam tangan Cyclops (root
+    // melayang), acuan tangga diambil dari tangga aslinya supaya badan ikut terangkat bersama root
+    // dan kaki tidak "menempel" di tangga yang ditinggalkan.
+    let sx = rx;
+    let sy = ry;
+    if (this.rescueCarrying) {
+      const base = proj(stairPosition(this.sim.idx));
+      sx = Math.round(base.x);
+      sy = Math.round(base.y);
+    }
     const stair = (k: number) => {
       const p = proj(stairPosition(k));
-      return { x: (p.x - rx) * facing, y: ry - p.y };
+      return { x: (p.x - sx) * facing, y: sy - p.y };
     };
 
     let pick: {
@@ -620,7 +642,14 @@ void main(){
 
     // Saat jatuh, sprite ditempatkan di kedalaman akar agar tangga di depannya menutupi badan yang
     // terperosok. Ukuran di layar tidak berubah karena ukuran sprite tidak bergantung kedalaman.
-    const zd = this.sim.fallS !== null ? zc - 0.06 : zq;
+    // Selama penyelamatan sprite berada tepat di depan titik genggam agar jari tangan Cyclops yang
+    // melengkung terlihat menutupi badan pemain (bukan tersembunyi di belakang sprite).
+    const zd =
+      this.sim.fallS !== null
+        ? zc - 0.06
+        : this.cyclops.rescue.on
+          ? zc - RESCUE_SPRITE_DEPTH
+          : zq;
     const wd = (2 * tanH * zd) / h;
     this.hero.quad.position.set(nx * zd, ny * zd + HERO_QOFF * wd, -zd);
     this.hero.quad.scale.set(HERO_W * wd * facing, HERO_H * wd, 1);

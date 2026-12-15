@@ -13,6 +13,10 @@ import {
   smoothrange,
   stairPosition,
   stepAngle,
+  RESCUE_ARM_THICK,
+  RESCUE_HAND_SCALE,
+  RESCUE_PALM_BEHIND,
+  RESCUE_PALM_OFFSET,
 } from './constants';
 import { CyclopsArm } from './cyclopsArm';
 import type { WorldMaterials } from './materials';
@@ -39,9 +43,13 @@ export class CyclopsWatcher {
   public armPhase: CyclopsArmPhase = 'idle';
   // Penyelamatan (jatuh ke-4): engine mengisi target, tangan menjulur dari jendela terdekat ke target.
   // ext 0..1 = seberapa jauh tangan menjulur ke target, grip 0..1 = seberapa menggenggam.
-  public readonly rescue = { on: false, ext: 0, grip: 0, target: new THREE.Vector3() };
+  public readonly rescue = { on: false, ext: 0, grip: 0, lift: 0, target: new THREE.Vector3() };
   public readonly wristOut = new THREE.Vector3(); // posisi pergelangan, dipakai engine untuk membawa hero
   private rescueWasOn = false;
+  private readonly grip = new THREE.Vector3();
+  private readonly holdDir = new THREE.Vector3();
+  private readonly holdFacing = new THREE.Vector3(0, 0, 1);
+  private readonly holdOpts = { handScale: RESCUE_HAND_SCALE, thick: RESCUE_ARM_THICK, palmFacing: new THREE.Vector3(0, 0, 1) };
 
   private readonly arm: CyclopsArm;
   private readonly canvas: HTMLCanvasElement;
@@ -263,15 +271,26 @@ export class CyclopsWatcher {
   }
 
   // Jendela terdekat dari sebuah titik dunia (tanpa syarat terlihat kamera), untuk tangan penyelamat.
-  private pickWindowNear(chunks: Map<number, ChunkData>, p: THREE.Vector3): TowerWindow | null {
+  // Jendela terdekat dari titik p. Jendela di sisi kamera diberi penalti besar supaya lengan tidak
+  // melintang di depan layar dan menutupi pemain.
+  private pickWindowNear(
+    chunks: Map<number, ChunkData>,
+    p: THREE.Vector3,
+    camera: THREE.PerspectiveCamera,
+  ): TowerWindow | null {
     let best: TowerWindow | null = null;
-    let bestD = Infinity;
+    let bestScore = Infinity;
+    const cl = Math.hypot(camera.position.x, camera.position.z) || 1;
+    const cx = camera.position.x / cl;
+    const cz = camera.position.z / cl;
     for (const chunk of chunks.values()) {
       for (const win of chunk.windows) {
         win.group.getWorldPosition(this.cv3);
-        const d = this.cv3.distanceTo(p);
-        if (d < bestD) {
-          bestD = d;
+        const wl = Math.hypot(this.cv3.x, this.cv3.z) || 1;
+        const side = Math.max(0, (this.cv3.x / wl) * cx + (this.cv3.z / wl) * cz);
+        const score = this.cv3.distanceTo(p) + 16 * side;
+        if (score < bestScore) {
+          bestScore = score;
           best = win;
         }
       }
@@ -362,7 +381,7 @@ export class CyclopsWatcher {
 
     if (this.rescue.on) {
       // Pastikan jendela dekat target aktif; mata menyala dan tidak menghilang selama penyelamatan.
-      const near = this.pickWindowNear(chunks, this.rescue.target);
+      const near = this.pickWindowNear(chunks, this.rescue.target, camera);
       if (near && near !== this.activeWin) {
         if (this.activeWin) this.activeWin.pane.material = materials.win;
         this.activeWin = near;
@@ -456,16 +475,29 @@ export class CyclopsWatcher {
     }
     if (this.rescue.on && this.activeWin) {
       this.computeWindowShoulder(this.activeWin);
-      this.targetPos.copy(this.rescue.target);
+      // Titik genggam G = pusat badan pemain. Telapak berada di G, pergelangan di sisi luar tangga
+      // (arah radial) sehingga lengan tidak menembus batang dan jari melingkari badan pemain.
       const ext = clamp(this.rescue.ext, 0, 1);
-      this.wristPos.copy(this.winOrigin).lerp(this.targetPos, lerp(0.12, 1, ext));
-      this.wristPos.y += Math.sin(elapsed * 2.4) * 0.05 * (1 - this.rescue.grip);
-      const spread = lerp(0.85, 0.1, this.rescue.grip);
-      const curl = lerp(0.18, 0.95, this.rescue.grip);
-      const roll = Math.sin(elapsed * 1.3) * 0.15;
+      const grip = this.rescue.grip;
+      this.grip.copy(this.winOrigin).lerp(this.rescue.target, lerp(0.12, 1, ext));
+      this.grip.y += this.rescue.lift + Math.sin(elapsed * 2.4) * 0.04 * (0.4 + 0.6 * grip);
+      this.holdDir.set(-this.grip.x, 0, -this.grip.z);
+      if (this.holdDir.lengthSq() < 1e-4) this.holdDir.set(0, 0, 1);
+      this.holdDir.normalize();
+      this.holdDir.y = -0.22;
+      this.holdDir.normalize();
+      this.holdFacing.copy(camera.position).sub(this.grip);
+      this.holdFacing.y = 0;
+      if (this.holdFacing.lengthSq() < 1e-4) this.holdFacing.set(0, 0, 1);
+      this.holdFacing.normalize();
+      this.wristPos.copy(this.grip).addScaledVector(this.holdDir, -RESCUE_PALM_OFFSET).addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
+      this.targetPos.copy(this.grip).addScaledVector(this.holdDir, 1.2).addScaledVector(this.holdFacing, -RESCUE_PALM_BEHIND);
+      this.holdOpts.palmFacing = this.holdFacing;
+      const spread = lerp(0.85, 0.15, grip);
+      const curl = lerp(0.2, 0.72, grip);
       this.arm.root.visible = true;
-      this.arm.pose(this.winOrigin, this.wristPos, this.targetPos, spread, curl, roll, elapsed);
-      this.wristOut.copy(this.wristPos);
+      this.arm.pose(this.winOrigin, this.wristPos, this.targetPos, spread, curl, 0, elapsed, this.holdOpts);
+      this.wristOut.copy(this.grip);
     } else if (armAllowed && this.activeWin) {
       if (this.armPhase === 'idle') {
         this.armCd -= dt;

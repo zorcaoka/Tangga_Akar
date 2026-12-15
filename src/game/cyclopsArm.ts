@@ -261,7 +261,13 @@ export class CyclopsArm {
     curl: number,
     roll: number,
     elapsed: number,
+    hold?: { handScale: number; thick: number; palmFacing: THREE.Vector3 },
   ): void {
+    // Mode menggenggam (penyelamatan): tangan dibesarkan dan lengan ditebalkan agar cukup besar untuk
+    // membungkus pemain; telapak menghadap arah kamera sehingga jari melengkung melewati depan badan.
+    const hs = hold ? hold.handScale : 1;
+    const th = hold ? hold.thick : 1;
+    this.wrist.scale.setScalar(hs);
     this.cWrist.copy(wristPos);
     this.cSpan.subVectors(this.cWrist, winPos);
     const rawDist = this.cSpan.length();
@@ -279,7 +285,14 @@ export class CyclopsArm {
 
     this.cMid.addVectors(winPos, this.cWrist).multiplyScalar(0.5);
     this.cMid.y = 0;
-    const bendSign = this.cSide.dot(this.cMid) >= 0 ? 1 : -1;
+    // Saat menggenggam, siku ditekuk menjauhi kamera agar lengan tidak menutupi pemain.
+    const bendSign = hold
+      ? this.cSide.dot(hold.palmFacing) > 0
+        ? -1
+        : 1
+      : this.cSide.dot(this.cMid) >= 0
+        ? 1
+        : -1;
     const outX = this.cSide.x * bendSign;
     const outZ = this.cSide.z * bendSign;
 
@@ -325,20 +338,21 @@ export class CyclopsArm {
     const uLen = Math.max(0.25, this.cUSpan.length());
     this.cUSpan.multiplyScalar(1 / uLen);
     this.upperPivot.position.copy(winPos);
-    this.upperTube.scale.set(1, uLen, 1);
+    this.upperTube.scale.set(th, uLen, th);
     this.upperPivot.quaternion.setFromUnitVectors(this.upVec, this.cUSpan);
     for (let i = 0; i < this.upperRidges.length; i++) {
       this.upperRidges[i].position.y = uLen * (0.28 + i * 0.24);
     }
 
     this.elbowJoint.position.copy(this.cElbow);
+    this.elbowJoint.scale.setScalar(th);
 
     // Pose forearm segment and reposition unstretched spikes
     this.cFSpan.subVectors(this.cWrist, this.cElbow);
     const fLen = Math.max(0.25, this.cFSpan.length());
     this.cFSpan.multiplyScalar(1 / fLen);
     this.forePivot.position.copy(this.cElbow);
-    this.foreTube.scale.set(1, fLen, 1);
+    this.foreTube.scale.set(th, fLen, th);
     this.forePivot.quaternion.setFromUnitVectors(this.upVec, this.cFSpan);
     for (let i = 0; i < this.foreRidges.length; i++) {
       this.foreRidges[i].position.y = fLen * (0.25 + i * 0.26);
@@ -369,7 +383,9 @@ export class CyclopsArm {
       }
     }
 
-    if (toTargetLen > 0.15) {
+    if (hold) {
+      this.cPalmAim.copy(hold.palmFacing);
+    } else if (toTargetLen > 0.15) {
       this.cPalmAim.copy(this.cToTarget).multiplyScalar(0.75);
       this.cPalmAim.y -= 0.72;
     } else {
