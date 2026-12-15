@@ -6,7 +6,12 @@ import {
   CRATE_TIERS,
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
+  CONSUMABLE_BY_ID,
   EDGE_TEETER_DUR,
+  OIL_BOTTLE_AMOUNT,
+  SPIKES_CHARGES,
+  SPIKES_WIDTH_BONUS,
+  type ConsumableId,
   RESCUE_CARRY_DUR,
   RESCUE_LIFT_DUR,
   RESCUE_PLACE_DUR,
@@ -201,6 +206,8 @@ export class GameSimulation {
   public delivered: number;
   public pts: number; // koin (hanya dari menjual bahan)
   public inventory: Record<string, InvStack>;
+  public items: Record<string, number>;
+  public spikeCharges = 0;
   public upgrades: UpgradeLevels;
   public audioSettings: AudioSettings;
   public catalog: Record<string, CatalogEntry>;
@@ -257,6 +264,7 @@ export class GameSimulation {
     this.delivered = saved.delivered;
     this.pts = saved.pts;
     this.inventory = { ...saved.inventory };
+    this.items = { ...saved.items };
     this.upgrades = { ...saved.upgrades };
     this.audioSettings = { ...saved.audio };
     this.catalog = { ...saved.catalog };
@@ -279,6 +287,7 @@ export class GameSimulation {
       delivered: this.delivered,
       pts: this.pts,
       inventory: { ...this.inventory },
+      items: { ...this.items },
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: { ...this.catalog },
@@ -342,6 +351,71 @@ export class GameSimulation {
     this.save();
     this.audio.playWoodTap(0.85);
     this.addLog(`Jual ${n}× ${st.n}: +● ${gain}`);
+    this.hudDirty = true;
+  }
+
+  // ---- Item pakai-habis (tahap C) ----
+  public buyItem(id: ConsumableId): void {
+    const spec = CONSUMABLE_BY_ID[id];
+    if (!spec || this.flow !== 'station') return;
+    const have = this.items[id] ?? 0;
+    if (!spec.enabled) {
+      this.addLog(`${spec.name} belum tersedia.`);
+      return;
+    }
+    if (have >= spec.max) {
+      this.addLog(`Kamu sudah membawa ${spec.name} maksimal (${spec.max}).`);
+      return;
+    }
+    if (this.pts < spec.price) {
+      this.addLog(`Koin tidak cukup untuk ${spec.name} (● ${spec.price}).`);
+      return;
+    }
+    this.pts -= spec.price;
+    this.items = { ...this.items, [id]: have + 1 };
+    this.save();
+    this.audio.playWoodTap(0.9);
+    this.addLog(`Beli ${spec.name}: -● ${spec.price}`);
+    this.hudDirty = true;
+  }
+
+  public useItem(id: ConsumableId): void {
+    if (this.flow !== 'playing' || this.skill || this.fallS || this.rescue || this.picking || this.putting) return;
+    const have = this.items[id] ?? 0;
+    if (id === 'rope') {
+      this.addLog(have > 0 ? 'Tali pengaman aktif otomatis saat kamu hampir jatuh.' : 'Kamu tidak membawa tali pengaman.');
+      return;
+    }
+    if (have <= 0) {
+      this.addLog(`Kamu tidak membawa ${CONSUMABLE_BY_ID[id]?.name ?? 'item itu'}.`);
+      return;
+    }
+    if (id === 'oil') {
+      if (this.oil >= 95) {
+        this.addLog('Lentera masih penuh.');
+        return;
+      }
+      this.oil = Math.min(100, this.oil + OIL_BOTTLE_AMOUNT);
+      this.oilDepletedThisLeg = false;
+      this.audio.playOilPickup();
+      this.addLog(`Botol minyak dipakai (+${OIL_BOTTLE_AMOUNT}%).`);
+    } else if (id === 'spikes') {
+      if (this.spikeCharges > 0) {
+        this.addLog('Sepatu berpaku sudah terpasang.');
+        return;
+      }
+      this.spikeCharges = SPIKES_CHARGES;
+      this.audio.playWoodTap(0.8);
+      this.addLog(`Sepatu berpaku terpasang untuk ${SPIKES_CHARGES} skill check.`);
+    } else {
+      return;
+    }
+    const left = have - 1;
+    const next = { ...this.items };
+    if (left > 0) next[id] = left;
+    else delete next[id];
+    this.items = next;
+    this.save();
     this.hudDirty = true;
   }
 
@@ -665,6 +739,7 @@ export class GameSimulation {
     this.putting = null;
     this.recap = null;
     this.oil = 100;
+    this.spikeCharges = 0;
     this.oilDepletedThisLeg = false;
     this.oilPanicTimer = 0;
     this.wind = null;
@@ -1124,13 +1199,21 @@ export class GameSimulation {
       angle: 0,
       dir: 1,
       center: 90,
-      width: skillSweetWidth(n, sorted, this.upgrades.bal, this.idx),
+      width: Math.min(
+        100,
+        skillSweetWidth(n, sorted, this.upgrades.bal, this.idx) *
+          (source !== 'jump' && this.spikeCharges > 0 ? 1 + SPIKES_WIDTH_BONUS : 1),
+      ),
       omega: skillOmega(n, sorted, this.upgrades.grip, this.idx),
       sorted,
       results: [],
       flash: null,
       flashT: 0,
     };
+    if (source !== 'jump' && this.spikeCharges > 0) {
+      this.spikeCharges--;
+      this.hudDirty = true;
+    }
     this.skill = sk;
     this.clearInputs();
     this.queuedDir = 0;
@@ -1800,7 +1883,38 @@ export class GameSimulation {
     }
   }
 
+  // Tali pengaman: menahan satu jatuh. Pemain kembali ke posisi aman tanpa menambah hitungan jatuh.
+  private tryRopeSave(pit: boolean): boolean {
+    if ((this.items.rope ?? 0) <= 0) return false;
+    const left = this.items.rope - 1;
+    const next = { ...this.items };
+    if (left > 0) next.rope = left;
+    else delete next.rope;
+    this.items = next;
+    this.skill = null;
+    this.danger = null;
+    this.pendingSlip = false;
+    this.slipTilt = 0;
+    this.clearInputs();
+    if (pit) {
+      this.edge = { phase: 'ready', t: EDGE_TEETER_DUR };
+    } else {
+      this.stableT = SKILL_STABILIZE;
+      this.bal.b = 0;
+      this.bal.v = 0;
+      this.bal.fail = 0;
+    }
+    this.skillBanner = { text: 'TALI MENAHANMU!', t: 1.6 };
+    this.addTrauma(0.2);
+    this.audio.playThud();
+    this.addLog('Tali pengaman menahanmu dari jatuh! (habis dipakai)');
+    this.save();
+    this.hudDirty = true;
+    return true;
+  }
+
   private triggerFall(pit = false): void {
+    if (this.tryRopeSave(pit)) return;
     this.legFalls++;
     this.runFalls++;
     this.danger = null;
@@ -2277,6 +2391,8 @@ export class GameSimulation {
       delivered: this.delivered,
       pts: this.pts,
       inventory: this.inventoryView(),
+      items: { ...this.items },
+      spikeCharges: this.spikeCharges,
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: this.catalog,

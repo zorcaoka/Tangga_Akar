@@ -351,6 +351,54 @@ const GLYPHS: Record<string, string[]> = {
   ".X........X.",
   "..X......X..",
   "...XXXXXX..."
+ ],
+ "Botol Minyak": [
+  "....XXXX....",
+  "....XXXX....",
+  ".....XX.....",
+  "...XXXXXX...",
+  "..XXXXXXXX..",
+  "..X......X..",
+  "..X.XXXX.X..",
+  "..X.XXXX.X..",
+  "..X......X..",
+  "..XXXXXXXX.."
+ ],
+ "Tali Pengaman": [
+  "..XXXXXXXX..",
+  ".XX......XX.",
+  "XX..XXXX..XX",
+  "X..XX..XX..X",
+  "X..X....X..X",
+  "X..XX..XX..X",
+  "XX..XXXX..XX",
+  ".XX......XX.",
+  "..XXXXXXXX..",
+  ".....XX.....",
+  ".....XXX...."
+ ],
+ "Sepatu Berpaku": [
+  "...XXXX.....",
+  "...XXXX.....",
+  "...XXXX.....",
+  "...XXXXXXX..",
+  "...XXXXXXXX.",
+  "...XXXXXXXXX",
+  "..XXXXXXXXXX",
+  "..XXXXXXXXXX",
+  "..X.X.X.X.X.",
+  "..X.X.X.X.X."
+ ],
+ "Portal Pulang": [
+  "...XXXXXX...",
+  "..XX....XX..",
+  ".XX.XXXX.XX.",
+  ".X.XX..XX.X.",
+  ".X.X.XX.X.X.",
+  ".X.XX..XX.X.",
+  ".XX.XXXX.XX.",
+  "..XX....XX..",
+  "...XXXXXX..."
  ]
 };
 

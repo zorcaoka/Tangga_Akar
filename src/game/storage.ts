@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, MAX_UPGRADE_LEVEL, clamp } from './constants';
+import { ACHIEVEMENTS, CONSUMABLES, MAX_UPGRADE_LEVEL, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
@@ -36,12 +36,23 @@ export function createDefaultSave(): SaveDataV2 {
     delivered: 0,
     pts: 0,
     inventory: {},
+    items: {},
     upgrades: { bal: 0, str: 0, grip: 0 },
     audio: { muted: false, sfxVolume: 0.72 },
     catalog: {},
     achievements: [],
     stats: createDefaultStats(),
   };
+}
+
+function sanitizeItems(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const spec of CONSUMABLES) {
+    const n = Math.floor(Number((raw as Record<string, unknown>)[spec.id]) || 0);
+    if (n > 0) out[spec.id] = clamp(n, 0, spec.max);
+  }
+  return out;
 }
 
 function sanitizeUpgrades(raw: Partial<UpgradeLevels> | null | undefined): UpgradeLevels {
@@ -141,6 +152,7 @@ export function loadSaveData(): SaveDataV2 {
           delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
           inventory: sanitizeInventory((parsed as Partial<SaveDataV2>).inventory),
+          items: sanitizeItems((parsed as Partial<SaveDataV2>).items),
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),
@@ -170,6 +182,7 @@ export function loadSaveData(): SaveDataV2 {
           delivered: Math.max(0, Math.floor(Number(parsed.delivered) || 0)),
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
           inventory: {},
+          items: {},
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),

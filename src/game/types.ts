@@ -87,6 +87,7 @@ export interface SaveDataV2 {
   delivered: number;
   pts: number; // KOIN. Nama field dipertahankan agar save lama (poin) otomatis jadi koin 1:1.
   inventory: Record<string, InvStack>;
+  items: Record<string, number>; // item pakai-habis yang dibawa (id -> jumlah)
   upgrades: UpgradeLevels;
   audio: AudioSettings;
   catalog: Record<string, CatalogEntry>;
@@ -363,6 +364,8 @@ export interface HudSnapshot {
   delivered: number;
   pts: number;
   inventory: InvStackView[];
+  items: Record<string, number>;
+  spikeCharges: number;
   upgrades: UpgradeLevels;
   audio: AudioSettings;
   catalog: Record<string, CatalogEntry>;

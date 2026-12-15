@@ -452,3 +452,55 @@ export const SPECIAL_INFO: Readonly<Record<'fragile' | 'vib', string>> = {
 };
 
 export const RARITY_NAMES: readonly string[] = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Ultra Rare'];
+
+// ---- Shop pos: item pakai-habis (tahap C) ----
+export type ConsumableId = 'oil' | 'rope' | 'spikes' | 'portal';
+export interface ConsumableSpec {
+  readonly id: ConsumableId;
+  readonly name: string;
+  readonly desc: string;
+  readonly price: number; // koin
+  readonly max: number; // batas jumlah yang dibawa
+  readonly enabled: boolean; // false = belum bisa dibeli
+}
+export const OIL_BOTTLE_AMOUNT = 45; // +% minyak lentera per botol cadangan
+export const SPIKES_CHARGES = 3; // jumlah skill check yang dibantu satu pasang sepatu berpaku
+export const SPIKES_WIDTH_BONUS = 0.4; // zona putih +40% selama sepatu berpaku aktif
+export const PORTAL_ENABLED = false; // aktif setelah Rumah (tahap D) tersedia
+export const CONSUMABLES: readonly ConsumableSpec[] = [
+  {
+    id: 'oil',
+    name: 'Botol Minyak',
+    desc: `Isi lentera +${OIL_BOTTLE_AMOUNT}% saat dipakai (tombol 1). Memadamkan gelap total.`,
+    price: 25,
+    max: 3,
+    enabled: true,
+  },
+  {
+    id: 'rope',
+    name: 'Tali Pengaman',
+    desc: 'Menahan SATU jatuh berikutnya (lubang atau licin) tanpa menambah hitungan jatuh. Aktif otomatis.',
+    price: 60,
+    max: 2,
+    enabled: true,
+  },
+  {
+    id: 'spikes',
+    name: 'Sepatu Berpaku',
+    desc: `Zona putih skill check +${Math.round(SPIKES_WIDTH_BONUS * 100)}% untuk ${SPIKES_CHARGES} skill check berikutnya (tombol 2).`,
+    price: 35,
+    max: 3,
+    enabled: true,
+  },
+  {
+    id: 'portal',
+    name: 'Portal Pulang',
+    desc: 'Sekali pakai, hanya di pos kelipatan 50. Membawamu pulang ke Rumah. Segera hadir bersama Rumah.',
+    price: 150,
+    max: 1,
+    enabled: PORTAL_ENABLED,
+  },
+];
+export const CONSUMABLE_BY_ID: Record<ConsumableId, ConsumableSpec> = Object.fromEntries(
+  CONSUMABLES.map((c) => [c.id, c]),
+) as Record<ConsumableId, ConsumableSpec>;

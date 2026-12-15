@@ -3,6 +3,7 @@ import { AudioEngine } from './audio';
 import {
   CRATE_BASE_SIZE,
   CRATE_TIERS,
+  type ConsumableId,
   FIXED_DT,
   MAX_FRAME_DT,
   MAX_LOAD,
@@ -1039,6 +1040,16 @@ void main(){
 
   public sellAll(): void {
     this.sim.sellAll();
+  }
+
+  public buyItem(id: ConsumableId): void {
+    this.sim.buyItem(id);
+    this.pushHudIfNeeded();
+  }
+
+  public useItem(id: ConsumableId): void {
+    this.sim.useItem(id);
+    this.pushHudIfNeeded();
   }
 
   public buyUpgrade(key: UpgradeKey): void {

@@ -7,7 +7,10 @@ import {
   PICKUP_TOAST_MAX,
   STATION_INTERVAL,
   STEP_DIST,
+  CONSUMABLES,
+  CONSUMABLE_BY_ID,
   CRATE_TIERS,
+  type ConsumableId,
   ITEM_DESC,
   RARITY_NAMES,
   SPECIAL_INFO,
@@ -29,6 +32,13 @@ import type {
   UpgradeKey,
 } from './game/types';
 
+const ITEM_ICON: Record<ConsumableId, string> = {
+  oil: 'Botol Minyak',
+  rope: 'Tali Pengaman',
+  spikes: 'Sepatu Berpaku',
+  portal: 'Portal Pulang',
+};
+
 function createInitialHud(): HudSnapshot {
   const saved = loadSaveData();
   return {
@@ -44,6 +54,8 @@ function createInitialHud(): HudSnapshot {
     delivered: saved.delivered,
     pts: saved.pts,
     inventory: [],
+    items: {},
+    spikeCharges: 0,
     upgrades: { ...saved.upgrades },
     audio: { ...saved.audio },
     catalog: { ...saved.catalog },
@@ -196,7 +208,8 @@ export default function App() {
   const [invMulti, setInvMulti] = useState<number[]>([]);
   const invLongRef = useRef(false);
   const invTimerRef = useRef(0);
-  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'upgrade'>('gudang');
+  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop' | 'upgrade'>('gudang');
+  const [shopSel, setShopSel] = useState<ConsumableId | null>(null);
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
   const [catSel, setCatSel] = useState<string | null>(null);
@@ -913,6 +926,12 @@ export default function App() {
         return;
       }
 
+      if ((e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') && !e.repeat && !inRangeInput && !catalogOpenRef.current) {
+        e.preventDefault();
+        engineRef.current?.useItem(e.code === 'Digit1' ? 'oil' : e.code === 'Digit2' ? 'spikes' : 'rope');
+        return;
+      }
+
       if (e.code === 'KeyU' && !e.repeat) {
         e.preventDefault();
         engineRef.current?.openStationFromKey();
@@ -1209,6 +1228,32 @@ export default function App() {
       >
         <span>{hud.hazardBannerText ?? ''}</span>
       </div>
+
+      {/* Slot item pakai-habis (tombol cepat, juga lewat tombol 1-3) */}
+      {hud.flow === 'playing' && !invOpen && (hud.items.oil || hud.items.spikes || hud.items.rope || hud.spikeCharges > 0) ? (
+        <div id="quick">
+          {(['oil', 'spikes', 'rope'] as const).map((id, i) => {
+            const n = hud.items[id] ?? 0;
+            if (n <= 0 && !(id === 'spikes' && hud.spikeCharges > 0)) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`qslot${id === 'spikes' && hud.spikeCharges > 0 ? ' on' : ''}`}
+                disabled={hud.skillActive}
+                onClick={() => engineRef.current?.useItem(id)}
+                aria-label={`${CONSUMABLE_BY_ID[id].name}, jumlah ${n}`}
+                title={`${CONSUMABLE_BY_ID[id].name} (${i + 1})`}
+              >
+                <ItemIcon name={ITEM_ICON[id]} size={22} />
+                <b>×{n}</b>
+                {id === 'spikes' && hud.spikeCharges > 0 && <small>aktif {hud.spikeCharges}</small>}
+                <i>{i + 1}</i>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* Balance gauge (top left) */}
       <div
@@ -1817,6 +1862,9 @@ export default function App() {
               <button type="button" role="tab" aria-selected={stTab === 'gudang'} className={stTab === 'gudang' ? 'on' : ''} onClick={() => setStTab('gudang')}>
                 GUDANG
               </button>
+              <button type="button" role="tab" aria-selected={stTab === 'shop'} className={stTab === 'shop' ? 'on' : ''} onClick={() => setStTab('shop')}>
+                SHOP
+              </button>
               <button type="button" role="tab" aria-selected={stTab === 'upgrade'} className={stTab === 'upgrade' ? 'on' : ''} onClick={() => setStTab('upgrade')}>
                 UPGRADE
               </button>
@@ -1951,6 +1999,40 @@ export default function App() {
             </div>
             )}
 
+            {stTab === 'shop' && (
+              <div id="upShop">
+                <div className="stockHead">
+                  <span>ITEM PAKAI-HABIS</span>
+                  <span>Koin ● {hud.pts}</span>
+                </div>
+                {CONSUMABLES.map((c) => {
+                  const have = hud.items[c.id] ?? 0;
+                  const full = have >= c.max;
+                  const poor = hud.pts < c.price;
+                  return (
+                    <div className={`stockItem${shopSel === c.id ? ' sel' : ''}`} key={c.id}>
+                      <div className="row stock">
+                        <button type="button" className="stockInfoBtn" onClick={() => setShopSel(shopSel === c.id ? null : c.id)}>
+                          <ItemIcon name={ITEM_ICON[c.id]} size={30} />
+                          <span>
+                            {c.name} <em>{have}/{c.max}</em>
+                            <small>{c.enabled ? `● ${c.price}` : 'SEGERA'}</small>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!c.enabled || full || poor}
+                          onClick={() => engineRef.current?.buyItem(c.id)}
+                        >
+                          {!c.enabled ? 'SEGERA' : full ? 'PENUH' : `BELI ● ${c.price}`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {stTab === 'upgrade' && (
             <div id="upRows">
               {UPGRADES.map((u) => {
@@ -1977,6 +2059,22 @@ export default function App() {
             )}
 
             <div className="station-footer">
+              {stTab === 'shop' && (() => {
+                const c = CONSUMABLES.find((x) => x.id === shopSel);
+                return (
+                  <div className="st-inspect" aria-live="polite">
+                    {c ? (
+                      <>
+                        <b>INSPEKSI: {c.name}</b>
+                        <span>{c.desc}</span>
+                        <span>Dibawa {hud.items[c.id] ?? 0}/{c.max} · Harga ● {c.price}</span>
+                      </>
+                    ) : (
+                      <span>Ketuk satu item untuk melihat keterangannya. Koin hanya didapat dari menjual bahan.</span>
+                    )}
+                  </div>
+                );
+              })()}
               {stTab === 'gudang' && (() => {
                 const st = hud.inventory.find((x) => x.key === stockOpen);
                 return (
