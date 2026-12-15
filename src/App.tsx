@@ -1611,7 +1611,6 @@ export default function App() {
           if (invMode) {
             const next = invMulti.includes(i) ? invMulti.filter((x) => x !== i) : [...invMulti, i];
             setInvMulti(next);
-            if (next.length === 0) setInvMode(false);
           } else {
             setInvSel(invSel === i ? -1 : i);
           }
@@ -1623,32 +1622,11 @@ export default function App() {
                 <h2>
                   INVENTORY ({n}/{hud.maxLoad})
                 </h2>
-                {invMode && (
-                  <div className="inv-tools">
-                    <button
-                      type="button"
-                      className="inv-x"
-                      aria-label="Batal pilih"
-                      onClick={() => {
-                        setInvMode(false);
-                        setInvMulti([]);
-                        setInvConfirm(false);
-                      }}
-                    >
-                      ✕
-                    </button>
-                    <button
-                      type="button"
-                      className={`inv-trash${invConfirm ? ' danger' : ''}`}
-                      aria-label={`Buang ${picked.length} peti terpilih`}
-                      disabled={picked.length === 0}
-                      onClick={askDel}
-                    >
-                      <TrashIcon size={20} />
-                      <b>{invConfirm ? `YAKIN? ${picked.length}` : picked.length}</b>
-                    </button>
-                  </div>
-                )}
+                <span className="inv-coin">● {hud.pts}</span>
+              </div>
+              <div className="inv-slots" aria-hidden="true">
+                {'■'.repeat(n)}
+                {'□'.repeat(Math.max(0, hud.maxLoad - n))}
               </div>
               <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
                 {hud.cargoSorted ? 'RAPI: zona lebar, jarum lambat' : 'BERANTAKAN: zona sempit, jarum cepat'}
@@ -1687,34 +1665,87 @@ export default function App() {
                           </span>
                           <span className="inv-val">● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
                         </button>
-                        {open && (
-                          <div className="inv-detail">
-                            <small className="inv-rar">{RARITY_NAMES[r - 1]}</small>
-                            <small>
-                              Ukuran {CRATE_TIERS[c.t]?.label} · kondisi {qualityLabel(c.q)} ({Math.round(c.q * 100)}%)
-                            </small>
-                            <p>{ITEM_DESC[c.n] ?? 'Artefak tanpa catatan.'}</p>
-                            {c.sp && <p className="inv-sp">{SPECIAL_INFO[c.sp]}</p>}
-                            <div className="inv-dfoot">
-                              <span>Nilai jual ● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
-                              <button
-                                type="button"
-                                className={`inv-trash${invConfirm ? ' danger' : ''}`}
-                                aria-label="Buang peti ini"
-                                onClick={askDel}
-                              >
-                                <TrashIcon size={20} />
-                                {invConfirm && <b>YAKIN?</b>}
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
               </div>
-              {!invMode && n > 1 && <small className="inv-hint">Tekan lama untuk memilih beberapa peti.</small>}
-              <div className="pause-actions">
+              {(() => {
+                const c = !invMode && invSel >= 0 && invSel < n ? hud.cargoView[invSel] : null;
+                const val = (x: (typeof hud.cargoView)[number]) => cratePrice({ t: x.t, q: x.q, r: x.r, sp: x.sp });
+                if (invMode) {
+                  const total = picked.reduce((a, i) => a + val(hud.cargoView[i]), 0);
+                  return (
+                    <div className="inv-panel">
+                      <b>{picked.length} TERPILIH</b>
+                      <small>Ketuk peti untuk menambah atau mengurangi pilihan.</small>
+                      <div className="inv-dfoot">
+                        <span>Nilai total ● {total}</span>
+                        <button
+                          type="button"
+                          className={`inv-trash${invConfirm ? ' danger' : ''}`}
+                          aria-label={`Buang ${picked.length} peti terpilih`}
+                          disabled={picked.length === 0}
+                          onClick={askDel}
+                        >
+                          <TrashIcon size={20} />
+                          <b>{invConfirm ? `YAKIN? (${picked.length})` : `(${picked.length})`}</b>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+                if (!c) {
+                  return (
+                    <div className="inv-panel">
+                      <small>{n === 0 ? 'Tidak membawa peti.' : 'Ketuk peti untuk memeriksanya. Tekan lama untuk memilih banyak.'}</small>
+                    </div>
+                  );
+                }
+                const r = Math.min(5, Math.max(1, c.r));
+                return (
+                  <div className="inv-panel">
+                    <b>
+                      {c.n} [{RARITY_NAMES[r - 1].toUpperCase()}]
+                    </b>
+                    <small>
+                      Ukuran {CRATE_TIERS[c.t]?.label} · kondisi {qualityLabel(c.q)} ({Math.round(c.q * 100)}%)
+                    </small>
+                    <small>
+                      {ITEM_DESC[c.n] ?? 'Artefak tanpa catatan.'}
+                      {c.sp ? ` ${SPECIAL_INFO[c.sp]}` : ''}
+                    </small>
+                    <div className="inv-dfoot">
+                      <span>Nilai jual ● {val(c)}</span>
+                      <button
+                        type="button"
+                        className={`inv-trash${invConfirm ? ' danger' : ''}`}
+                        aria-label="Buang peti ini"
+                        onClick={askDel}
+                      >
+                        <TrashIcon size={20} />
+                        <b>{invConfirm ? 'YAKIN?' : 'BUANG'}</b>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+              <div className="pause-actions inv-actions">
+                <button
+                  type="button"
+                  disabled={n < 2 && !invMode}
+                  onClick={() => {
+                    setInvConfirm(false);
+                    setInvSel(-1);
+                    if (invMode) {
+                      setInvMode(false);
+                      setInvMulti([]);
+                    } else {
+                      setInvMode(true);
+                    }
+                  }}
+                >
+                  {invMode ? 'BATAL' : 'PILIH BANYAK'}
+                </button>
                 <button
                   type="button"
                   disabled={n < 2 || hud.cargoSorted}
