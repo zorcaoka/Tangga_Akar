@@ -219,6 +219,7 @@ export default function App() {
   const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop' | 'upgrade'>('gudang');
   const [homeTab, setHomeTab] = useState<'craft' | 'simpan'>('craft');
   const [homeSel, setHomeSel] = useState<string | null>(null);
+  const [homeMat, setHomeMat] = useState<string | null>(null);
   const [shopSel, setShopSel] = useState<ConsumableId | null>(null);
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
@@ -2173,7 +2174,36 @@ export default function App() {
             </div>
             {homeTab === 'craft' ? (
               <div className="home-list">
-                {RECIPES.map((r) => {
+                {(() => {
+                  // Pilih bahan -> hanya resep yang memakai bahan itu yang muncul.
+                  const owned = new Map<string, number>();
+                  for (const [nm, c] of Object.entries(hud.mats)) if (c > 0) owned.set(nm, c);
+                  for (const s of hud.inventory) owned.set(s.n, (owned.get(s.n) ?? 0) + s.c);
+                  const pick = (nm: string | null) => {
+                    setHomeMat(nm);
+                    const first = nm ? RECIPES.find((r) => r.needs.some((nd) => nd.name === nm)) : null;
+                    setHomeSel(first ? first.id : null);
+                  };
+                  return (
+                    <div className="home-mats" role="group" aria-label="Pilih bahan">
+                      <button type="button" className={homeMat === null ? 'on' : ''} onClick={() => pick(null)}>
+                        SEMUA RESEP
+                      </button>
+                      {[...owned.entries()].map(([nm, c]) => (
+                        <button type="button" key={nm} className={homeMat === nm ? 'on' : ''} onClick={() => pick(homeMat === nm ? null : nm)}>
+                          <ItemIcon name={nm} size={16} /> {nm} ×{c}
+                        </button>
+                      ))}
+                      {owned.size === 0 && <small>Belum punya bahan. Beli di shop pos atau ambil peti.</small>}
+                    </div>
+                  );
+                })()}
+                {homeMat && (
+                  <small className="home-filter">
+                    Resep yang memakai <b>{homeMat}</b>:
+                  </small>
+                )}
+                {RECIPES.filter((r) => !homeMat || r.needs.some((nd) => nd.name === homeMat)).map((r) => {
                   const perm = PERMANENTS.find((p) => p.id === r.out);
                   const cons = perm ? null : CONSUMABLE_BY_ID[r.out as ConsumableId];
                   const nm = perm ? perm.name : (cons as (typeof CONSUMABLES)[number]).name;
@@ -2209,7 +2239,7 @@ export default function App() {
                             {r.needs.map((nd) => {
                               const h = haveN(nd.name);
                               return (
-                                <li key={nd.name} className={h >= nd.n ? 'ok' : 'no'}>
+                                <li key={nd.name} className={`${h >= nd.n ? 'ok' : 'no'}${nd.name === homeMat ? ' pick' : ''}`}>
                                   <ItemIcon name={nd.name} size={16} /> {nd.name} {h}/{nd.n} {h >= nd.n ? '✓' : ''}
                                 </li>
                               );
