@@ -1824,3 +1824,127 @@ body,
   font-size: 14px;
   opacity: 0.75;
 }
+
+/* Skill check keseimbangan: setengah lingkaran di atas kepala, 1-bit. */
+#skillMeter {
+  position: fixed;
+  z-index: 6;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  background: #000;
+  border: 2px solid #fff;
+  padding: 2px 4px 0;
+}
+
+#skillMeter svg {
+  display: block;
+}
+
+#skillMeter .sk-arc {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+
+#skillMeter .sk-sweet {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 12;
+}
+
+#skillMeter .sk-needle {
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+#skillMeter .sk-hub {
+  fill: #fff;
+}
+
+#skillMeter .sk-dot {
+  fill: #000;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+#skillMeter .sk-dot.hit {
+  fill: #fff;
+}
+
+#skillMeter .sk-dot.miss {
+  fill: #000;
+  stroke-dasharray: 2 2;
+}
+
+#skillMeter.flash-hit {
+  background: #fff;
+}
+
+#skillMeter.flash-hit .sk-arc,
+#skillMeter.flash-hit .sk-needle,
+#skillMeter.flash-hit .sk-sweet,
+#skillMeter.flash-hit .sk-hub {
+  stroke: #000;
+}
+
+#skillMeter.flash-miss {
+  border-style: dashed;
+}
+
+/* Inventory peti */
+#bInv {
+  padding: 0 7px;
+}
+
+.inv-box {
+  width: min(92vw, 380px);
+}
+
+.inv-state {
+  font: 14px 'Silkscreen', monospace;
+  border: 1px dashed #fff;
+  padding: 4px 6px;
+  margin-bottom: 6px;
+}
+
+.inv-state.ok {
+  border-style: solid;
+}
+
+.inv-list {
+  max-height: 34vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 18px;
+}
+
+.inv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px dashed #fff;
+  padding: 4px 0;
+}
+
+.inv-row button {
+  background: #000;
+  color: #fff;
+  border: 2px solid #fff;
+  font: 12px 'Silkscreen', monospace;
+  min-height: 36px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.inv-row button:active {
+  background: #fff;
+  color: #000;
+}
+
+.inv-list small {
+  display: block;
+  font-size: 14px;
+  opacity: 0.75;
+}

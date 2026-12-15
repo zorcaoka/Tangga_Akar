@@ -6,6 +6,19 @@ import {
   CRATE_TIERS,
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
+  SKILL_ARC,
+  SKILL_ATTEMPTS,
+  SKILL_GAP,
+  SKILL_HITS_NEEDED,
+  SKILL_LEAD_IN,
+  SKILL_RESULT_FLASH,
+  SKILL_STABILIZE,
+  WIND_COOLDOWN_SEC,
+  WIND_DUR_MAX,
+  WIND_DUR_MIN,
+  ledgeWindow,
+  skillOmega,
+  skillSweetWidth,
   FRAGILE_COLLAPSE_DELAY,
   FRAGILE_CRACK_SHAKE,
   HANG_CLIMB_DURATION,
@@ -70,6 +83,7 @@ import type {
   PuttingState,
   RecapResult,
   RecapRow,
+  SkillOverlay,
   StairHazardType,
   StationContract,
   UpgradeKey,
@@ -80,12 +94,6 @@ import type {
 import type { WorldManager } from './world';
 
 // Jeda antar angin (detik, acak seragam) per zona: Akar Dangkal, Hutan Jamur, Akar Berbisik, Menara Tua.
-const WIND_COOLDOWN: readonly (readonly [number, number])[] = [
-  [8, 14],
-  [6, 10],
-  [4.5, 8],
-  [3.5, 6.5],
-];
 
 interface ActiveWind {
   dir: -1 | 1;
@@ -101,6 +109,22 @@ export interface PendingPickupRaw {
   worldX: number;
   worldY: number;
   worldZ: number;
+}
+
+interface SkillState {
+  source: 'moss' | 'wind';
+  attempt: number;
+  phase: 'lead' | 'sweep' | 'gap';
+  t: number;
+  angle: number;
+  dir: 1 | -1;
+  center: number;
+  width: number;
+  omega: number;
+  sorted: boolean;
+  results: ('hit' | 'miss')[];
+  flash: 'hit' | 'miss' | null;
+  flashT: number;
 }
 
 export class GameSimulation {
@@ -126,6 +150,11 @@ export class GameSimulation {
   public oilDepletedThisLeg = false;
   public wind: ActiveWind | null = null;
   private windCd = 4;
+  // Skill check keseimbangan (hanya dipicu Lantai Licin atau Angin).
+  public skill: SkillState | null = null;
+  public slipTilt = 0; // kemiringan sprite saat terpeleset
+  private stableT = 0; // kebal hazard setelah lolos skill check
+  private skillBanner: { text: string; t: number } | null = null;
   // Batu rapuh, lubang, danger (Bagian 9). Status disimpan di sini agar selamat dari rebuild chunk.
   public runSeed = 0;
   public readonly fragile = new Map<number, FragileStone>();
@@ -438,6 +467,21 @@ export class GameSimulation {
     return this.cargo.length;
   }
 
+  public skillView(): SkillOverlay | null {
+    const sk = this.skill;
+    if (!sk) return null;
+    return {
+      phase: sk.phase,
+      angle: sk.angle,
+      sweetStart: sk.center - sk.width / 2,
+      sweetEnd: sk.center + sk.width / 2,
+      results: sk.results,
+      attempts: SKILL_ATTEMPTS,
+      flash: sk.flash,
+      sorted: sk.sorted,
+    };
+  }
+
   public totalWeight(): number {
     return this.cargo.reduce((sum, item) => sum + CRATE_TIERS[item.t].weight, 0);
   }
@@ -599,6 +643,10 @@ export class GameSimulation {
     this.oilPanicTimer = 0;
     this.wind = null;
     this.windCd = 4;
+    this.skill = null;
+    this.slipTilt = 0;
+    this.stableT = 0;
+    this.skillBanner = null;
     this.fragile.clear();
     this.danger = null;
     this.climb = null;
@@ -794,7 +842,8 @@ export class GameSimulation {
   }
 
   private startDanger(): void {
-    const win = this.oil <= 0 ? DANGER_WINDOW_DARK : DANGER_WINDOW;
+    // Jendela tepi makin singkat dengan beban (ledgeWindow). Gelap total memperpendek dengan rasio lama.
+    const win = ledgeWindow(this.load) * (this.oil <= 0 ? DANGER_WINDOW_DARK / DANGER_WINDOW : 1);
     this.danger = { t: 0, win };
     this.dangerSeq++;
     this.moveDir = 1;
@@ -859,25 +908,197 @@ export class GameSimulation {
       this.stompFragile(k);
       return;
     }
-    const tier = getAltitudeTier(k);
-    const mk = this.balK();
-    const slipChance = Math.max(
-      0.15,
-      0.35 + 0.15 * mk + 0.05 * tier - 0.05 * this.upgrades.grip - 0.04 * this.upgrades.bal,
-    );
-    if (Math.random() < slipChance) {
+    this.triggerHazard(ht);
+  }
+
+  // ---- Hazard dan skill check keseimbangan ----
+  private triggerHazard(ht: 'moss' | 'wind'): void {
+    if (this.skill || this.stableT > 0 || this.fallS || this.danger || this.climb) return;
+    let kind: 'moss' | 'wind' = ht;
+    // Angin masih dalam jeda: tangga angin menjadi lantai licin.
+    if (kind === 'wind' && (this.windCd > 0 || this.wind)) kind = 'moss';
+    const sk = this.startSkill(kind);
+    if (kind === 'wind') {
+      const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
+      const est =
+        SKILL_LEAD_IN +
+        SKILL_ATTEMPTS * (SKILL_ARC / sk.omega) +
+        (SKILL_ATTEMPTS - 1) * SKILL_GAP +
+        0.4;
+      const dur = WIND_DUR_MIN + Math.random() * (WIND_DUR_MAX - WIND_DUR_MIN);
+      this.wind = { dir, timer: Math.max(dur, est), force: 1 };
+      this.audio.playWind();
+      this.addLog(`Angin menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}! Kamu terpeleset!`);
+    } else {
       this.hit = Math.max(this.hit, 0.55);
       this.audio.playScrape();
-      if (mk > 0) {
-        this.kickBalance(0.6 + 0.15 * tier, 0.6);
-        this.addLog('Lumut licin! Pijakan hampir tergelincir.');
-      } else {
-        // Zona A: tergelincir mundur satu anak tangga (bukan jatuh, peti tidak lepas).
-        if (this.moveDir > 0) this.pendingSlip = true;
-        this.addLog('Lumut licin! Kakimu tergelincir mundur.');
+      this.addLog('Lantai licin! Kamu terpeleset!');
+    }
+    this.hudDirty = true;
+  }
+
+  // Peti tersusun dari bawah (indeks 0) ke atas. Rapi = ukuran besar di bawah, kecil di atas.
+  public isCargoSorted(): boolean {
+    for (let i = 1; i < this.cargo.length; i++) {
+      if (this.cargo[i].t > this.cargo[i - 1].t) return false;
+    }
+    return true;
+  }
+
+  private startSkill(source: 'moss' | 'wind'): SkillState {
+    const n = this.cargo.length;
+    const sorted = this.isCargoSorted();
+    const sk: SkillState = {
+      source,
+      attempt: 0,
+      phase: 'lead',
+      t: 0,
+      angle: 0,
+      dir: 1,
+      center: 90,
+      width: skillSweetWidth(n, sorted, this.upgrades.bal),
+      omega: skillOmega(n, sorted, this.upgrades.grip),
+      sorted,
+      results: [],
+      flash: null,
+      flashT: 0,
+    };
+    this.skill = sk;
+    this.clearInputs();
+    this.queuedDir = 0;
+    this.holdDir = 0;
+    this.skillBanner = null;
+    return sk;
+  }
+
+  private beginSweep(sk: SkillState): void {
+    sk.phase = 'sweep';
+    sk.t = 0;
+    sk.dir = sk.attempt % 2 === 0 ? 1 : -1;
+    sk.angle = sk.dir > 0 ? 0 : SKILL_ARC;
+    const margin = Math.min(25, SKILL_ARC / 2 - sk.width / 2);
+    const lo = sk.width / 2 + margin;
+    const hi = SKILL_ARC - sk.width / 2 - margin;
+    sk.center = lo + Math.random() * Math.max(0, hi - lo);
+  }
+
+  public pressSkill(): void {
+    const sk = this.skill;
+    if (!sk || sk.phase !== 'sweep') return;
+    const hit = Math.abs(sk.angle - sk.center) <= sk.width / 2;
+    this.resolveSkill(sk, hit ? 'hit' : 'miss');
+  }
+
+  private resolveSkill(sk: SkillState, res: 'hit' | 'miss'): void {
+    sk.results.push(res);
+    sk.flash = res;
+    sk.flashT = SKILL_RESULT_FLASH;
+    if (res === 'hit') this.audio.playWoodTap(0.95);
+    else this.audio.playScrape();
+    const hits = sk.results.filter((r) => r === 'hit').length;
+    const misses = sk.results.length - hits;
+    if (misses > SKILL_ATTEMPTS - SKILL_HITS_NEEDED) {
+      this.failSkill();
+      return;
+    }
+    if (sk.results.length >= SKILL_ATTEMPTS) {
+      this.winSkill(hits);
+      return;
+    }
+    sk.attempt++;
+    sk.phase = 'gap';
+    sk.t = 0;
+    this.hudDirty = true;
+  }
+
+  private winSkill(hits: number): void {
+    this.skill = null;
+    this.slipTilt = 0;
+    this.stableT = SKILL_STABILIZE;
+    const perfect = hits >= SKILL_ATTEMPTS;
+    this.skillBanner = { text: perfect ? 'PERFECT!' : 'SEIMBANG!', t: 1.6 };
+    this.addLog(perfect ? 'PERFECT! Keseimbangan pulih sempurna.' : 'Keseimbangan pulih.');
+    this.hudDirty = true;
+  }
+
+  private failSkill(): void {
+    this.skill = null;
+    this.slipTilt = 0;
+    this.addLog('Gagal menyeimbangkan diri!');
+    this.triggerFall();
+  }
+
+  private updateSkill(dt: number): void {
+    if (this.stableT > 0) {
+      this.stableT = Math.max(0, this.stableT - dt);
+    }
+    if (this.skillBanner) {
+      this.skillBanner.t -= dt;
+      if (this.skillBanner.t <= 0) {
+        this.skillBanner = null;
+        this.hudDirty = true;
+      }
+    }
+    const sk = this.skill;
+    if (!sk) {
+      this.slipTilt *= Math.exp(-dt * 8);
+      return;
+    }
+    if (this.fallS) {
+      this.skill = null;
+      return;
+    }
+    if (sk.flashT > 0) {
+      sk.flashT -= dt;
+      if (sk.flashT <= 0) sk.flash = null;
+    }
+    const misses = sk.results.filter((r) => r === 'miss').length;
+    this.slipTilt = Math.sin(this.simTime * 11) * (0.45 + 0.2 * misses);
+    sk.t += dt;
+    if (sk.phase === 'lead') {
+      if (sk.t >= SKILL_LEAD_IN) this.beginSweep(sk);
+    } else if (sk.phase === 'gap') {
+      if (sk.t >= SKILL_GAP) this.beginSweep(sk);
+    } else {
+      sk.angle += sk.dir * sk.omega * dt;
+      if (sk.angle < 0 || sk.angle > SKILL_ARC) {
+        sk.angle = clamp(sk.angle, 0, SKILL_ARC);
+        this.resolveSkill(sk, 'miss');
       }
     }
   }
+
+  // ---- Inventory: sortir dan buang ----
+  public sortCargo(): void {
+    if (this.flow !== 'playing' && this.flow !== 'paused') return;
+    if (this.skill || this.fallS) return;
+    // Terbesar di bawah (indeks 0), terkecil di atas. Urutan stabil untuk ukuran yang sama.
+    this.cargo = this.cargo
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => b.o.t - a.o.t || a.i - b.i)
+      .map((x) => x.o);
+    this.audio.playWoodTap(0.8);
+    this.addLog('Peti dirapikan: besar di bawah, kecil di atas.');
+    this.hudDirty = true;
+  }
+
+  // index = posisi dari bawah (0) ke atas. Peti jatuh ke anak tangga di bawah dan bisa diambil lagi.
+  public discardCargo(index: number): void {
+    if (this.flow !== 'playing' && this.flow !== 'paused') return;
+    if (this.skill || this.fallS || this.picking || this.putting) return;
+    if (index < 0 || index >= this.cargo.length) return;
+    const [o] = this.cargo.splice(index, 1);
+    if (o.sp === 'fragile') {
+      this.audio.playShatter();
+      this.addLog(`Peti ${o.n} [RAPUH] pecah saat dibuang.`);
+    } else {
+      this.crates.dropNear(Math.max(0, this.idx - 1), o, 0.8);
+      this.addLog(`Peti ${o.n} dibuang ke bawah.`);
+    }
+    this.audio.playWoodTap(0.6);
+    this.hudDirty = true;
+  }
+
   private beginStep(d: 1 | -1, dur: number): void {
     this.from = this.idx;
     this.idx += d;
@@ -901,6 +1122,7 @@ export class GameSimulation {
 
   public step(d: 1 | -1, fresh = true): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
+    if (this.skill) return; // terpeleset: hanya tombol aksi (skill check) yang bekerja
     if (this.danger) {
       // Hanya tekanan baru pada naik yang dihitung. Menahan tombol tidak.
       if (d > 0 && fresh) this.startClimb();
@@ -933,7 +1155,8 @@ export class GameSimulation {
       this.putting ||
       this.fallS ||
       this.danger ||
-      this.climb
+      this.climb ||
+      this.skill
     ) {
       return;
     }
@@ -993,6 +1216,10 @@ export class GameSimulation {
 
   public doAction(): void {
     if (this.flow !== 'playing') return;
+    if (this.skill) {
+      this.pressSkill();
+      return;
+    }
     if (this.stationHere() && (this.load > 0 || (!this.adjCrate() && !this.adjOil()))) {
       this.doPut();
     } else if (this.adjOil() && (!this.adjCrate() || this.load >= MAX_LOAD)) {
@@ -1138,7 +1365,7 @@ export class GameSimulation {
     this.addLog(`Kotak ${c.name}${spTag} diperoleh. Total ${this.cargo.length}/${MAX_LOAD}`);
     if (this.cargo.length === BASE_LOAD + 1 && !this.passedBaseLoadLogged) {
       this.passedBaseLoadLogged = true;
-      this.addLog('Beban melewati sepuluh. Punggungmu mulai goyah.');
+      this.addLog('Beban berat: lantai licin dan angin jadi lebih sulit ditahan.');
     }
     if (this.cargo.length === MAX_LOAD - 2) this.addLog('Mendekati batas beban.');
     if (this.cargo.length === MAX_LOAD) this.addLog('Beban penuh.');
@@ -1254,9 +1481,7 @@ export class GameSimulation {
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
         this.oilDepletedThisLeg = true;
         this.addLog(
-          this.balK() > 0
-            ? 'MINYAK HABIS! Gelap memicu oleng lebih berat hingga POS / botol minyak!'
-            : 'MINYAK HABIS! Gelap dan langkah melambat hingga POS / botol minyak!',
+          'MINYAK HABIS! Gelap dan langkah melambat hingga POS / botol minyak!',
         );
         this.hudDirty = true;
       }
@@ -1316,58 +1541,16 @@ export class GameSimulation {
     return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
-  private windForce(): number {
-    const k = this.balK();
-    return (0.9 + 1.5 * k) * (1 + 0.1 * getAltitudeTier(this.idx)) * (1 - 0.08 * this.upgrades.bal);
-  }
-
   private updateWind(dt: number): void {
-    const tier = getAltitudeTier(this.idx);
-    this.windCd = Math.max(0, this.windCd - dt);
-    if (
-      !this.wind &&
-      this.windCd <= 0 &&
-      this.idx >= 4 &&
-      !this.stationHere() &&
-      !this.fallS
-    ) {
-      const pAng = ((stepAngle(this.idx) % TAU) + TAU) % TAU;
-      const pY = (this.idx + 1) * STEP_H;
-      for (const chunk of this.world.chunks.values()) {
-        for (const win of chunk.windows) {
-          const wAng = ((win.ang % TAU) + TAU) % TAU;
-          let dAng = Math.abs(pAng - wAng);
-          if (dAng > Math.PI) dAng = TAU - dAng;
-          if (dAng < 0.48 && Math.abs(pY - (win.wy + 2.5)) < 2.6) {
-            const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
-            const [cdLo, cdHi] = WIND_COOLDOWN[Math.min(3, tier)];
-            this.wind = {
-              dir,
-              timer: 2.3 + Math.random() * 1.4,
-              force: this.windForce(),
-            };
-            this.windCd = cdLo + Math.random() * (cdHi - cdLo);
-            this.audio.playWind();
-            this.addLog(`Angin jendela menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}!`);
-            this.hudDirty = true;
-            break;
-          }
-        }
-        if (this.wind) break;
-      }
-    }
-
     if (this.wind) {
       this.wind.timer -= dt;
-      // Angin hanya mendorong keseimbangan di zona B (k > 0). Di zona A hanya kosmetik.
-      if (this.balK() > 0 && !this.fallS && !this.danger && !this.climb) {
-        this.wind.force = this.windForce();
-        this.bal.v += this.wind.dir * this.wind.force * dt;
-      }
       if (this.wind.timer <= 0) {
         this.wind = null;
+        this.windCd = WIND_COOLDOWN_SEC; // jeda minimum sebelum angin berikutnya
         this.hudDirty = true;
       }
+    } else {
+      this.windCd = Math.max(0, this.windCd - dt);
     }
   }
 
@@ -1705,6 +1888,7 @@ export class GameSimulation {
 
     this.updateOil(dt);
     this.updateWind(dt);
+    this.updateSkill(dt);
     this.updateFragile(dt);
 
     const prevWarn = !this.fallS && Math.abs(this.bal.b) > 0.3 && this.load > 0;
@@ -1813,8 +1997,10 @@ export class GameSimulation {
         !this.danger &&
         !this.climb &&
         !this.picking,
-    );
-    const actLabel = stn
+    ) || Boolean(this.skill && this.flow === 'playing');
+    const actLabel = this.skill
+      ? 'TEKAN!'
+      : stn
       ? this.load > 0
         ? 'TARUH & REKAP (E)'
         : 'POS / KONTRAK (U)'
@@ -1825,14 +2011,17 @@ export class GameSimulation {
     let hazardBannerText: string | null = null;
     let hazardBannerCrit = false;
     if (this.flow === 'playing') {
-      if (this.wind) {
+      if (this.skillBanner) {
+        hazardBannerText = this.skillBanner.text;
+      } else if (this.skill) {
+        const kind = this.skill.source === 'wind' ? 'ANGIN' : 'LANTAI LICIN';
+        hazardBannerText = `${kind}! TEKAN SAAT JARUM DI ZONA PUTIH`;
+        hazardBannerCrit = true;
+      } else if (this.wind) {
         const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
-        hazardBannerText =
-          balanceActive
-            ? `ANGIN JENDELA KE ${windDirTxt} — TAHAN PENYEIMBANG!`
-            : `ANGIN JENDELA KE ${windDirTxt}`;
+        hazardBannerText = `ANGIN KE ${windDirTxt}`;
       } else if (currentHazard === 'moss') {
-        hazardBannerText = 'LUMUT LICIN DI ANAK TANGGA!';
+        hazardBannerText = 'LANTAI LICIN DI ANAK TANGGA!';
       } else if (this.oil <= 0) {
         hazardBannerText = balanceActive
           ? `MINYAK HABIS! GELAP TOTAL & BEBAN OLENG LEBIH BERAT!${this.oilHintText()}`
@@ -1868,6 +2057,9 @@ export class GameSimulation {
       maxLoad: MAX_LOAD,
       weightKg: Math.round(this.totalWeight() * 3),
       balanceActive,
+      skillActive: Boolean(this.skill),
+      cargoView: this.cargo.map((o) => ({ n: o.n, t: o.t, r: o.r, q: o.q, sp: o.sp })),
+      cargoSorted: this.isCargoSorted(),
       balanceAbs: absBal,
       balanceDir,
       warning,

@@ -110,7 +110,7 @@ export interface UpgradeSpec {
 
 export type CrateSpecialType = 'fragile' | 'vib';
 
-export type StairHazardType = 'fragile' | 'moss';
+export type StairHazardType = 'fragile' | 'moss' | 'wind';
 
 // Status batu rapuh. Disimpan di simulasi (bukan di chunk) supaya selamat dari rebuild chunk.
 export interface FragileStone {
@@ -285,7 +285,27 @@ export interface CrateTipData {
   screenY: number;
 }
 
+export interface CargoView {
+  n: string;
+  t: number;
+  r: number;
+  q: number;
+  sp: CrateSpecialType | null;
+}
+
+export interface SkillOverlay {
+  phase: 'lead' | 'sweep' | 'gap';
+  angle: number; // 0..180
+  sweetStart: number;
+  sweetEnd: number;
+  results: ('hit' | 'miss')[];
+  attempts: number;
+  flash: 'hit' | 'miss' | null;
+  sorted: boolean;
+}
+
 export interface OverlayFrameData {
+  skill: SkillOverlay | null;
   heroX: number;
   heroY: number;
   facing: number;
@@ -342,6 +362,9 @@ export interface HudSnapshot {
   maxLoad: number;
   weightKg: number;
   balanceActive: boolean;
+  skillActive: boolean;
+  cargoView: CargoView[]; // dari bawah (0) ke atas
+  cargoSorted: boolean;
   balanceAbs: number;
   balanceDir: 'left' | 'right' | null;
   warning: boolean;

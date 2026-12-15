@@ -46,6 +46,9 @@ function createInitialHud(): HudSnapshot {
     maxLoad: 16,
     weightKg: 0,
     balanceActive: false,
+    skillActive: false,
+    cargoView: [],
+    cargoSorted: true,
     balanceAbs: 0,
     balanceDir: null,
     warning: false,
@@ -176,6 +179,12 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud());
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [invOpen, setInvOpen] = useState(false);
+  const skillElRef = useRef<HTMLDivElement | null>(null);
+  const skillNeedleRef = useRef<SVGLineElement | null>(null);
+  const skillSweetRef = useRef<SVGPathElement | null>(null);
+  const skillDotsRef = useRef<(SVGCircleElement | null)[]>([]);
+  const skillCacheRef = useRef({ visible: false, sweet: '', dots: '', flash: '', left: -9999, top: -9999 });
   const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements'>('catalog');
   const [pickupToasts, setPickupToasts] = useState<ActivePickupToast[]>([]);
   // Antrean toast achievement: hanya satu yang tampil, sisanya menunggu.
@@ -191,6 +200,8 @@ export default function App() {
   hudRef.current = hud;
   const catalogOpenRef = useRef(catalogOpen);
   catalogOpenRef.current = catalogOpen;
+  const invOpenRef = useRef(invOpen);
+  invOpenRef.current = invOpen;
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
@@ -305,6 +316,67 @@ export default function App() {
 
   const handleOverlayFrame = useCallback((overlay: OverlayFrameData) => {
     const currentHud = hudRef.current;
+
+    // Indikator keseimbangan setengah lingkaran di atas kepala (hanya saat skill check aktif).
+    {
+      const sc = skillCacheRef.current;
+      const sk = overlay.skill;
+      const el = skillElRef.current;
+      if (el) {
+        const show = Boolean(sk) && currentHud.flow === 'playing';
+        if (show !== sc.visible) {
+          sc.visible = show;
+          el.classList.toggle('hide', !show);
+        }
+        if (show && sk) {
+          const vwNow = window.innerWidth;
+          const left = clamp(overlay.heroX, 96, Math.max(96, vwNow - 96));
+          const top = Math.max(120, overlay.heroY - 70);
+          if (left !== sc.left || top !== sc.top) {
+            sc.left = left;
+            sc.top = top;
+            el.style.left = `${left}px`;
+            el.style.top = `${top}px`;
+          }
+          const R = 70;
+          const pt = (deg: number) => {
+            const r = (deg * Math.PI) / 180;
+            return [80 - R * Math.cos(r), 80 - R * Math.sin(r)] as const;
+          };
+          const needle = skillNeedleRef.current;
+          if (needle) {
+            const [nx, ny] = pt(sk.angle);
+            needle.setAttribute('x2', nx.toFixed(1));
+            needle.setAttribute('y2', ny.toFixed(1));
+            needle.style.visibility = sk.phase === 'sweep' ? 'visible' : 'hidden';
+          }
+          const sweet = skillSweetRef.current;
+          const key = `${sk.phase}|${sk.sweetStart.toFixed(1)}|${sk.sweetEnd.toFixed(1)}`;
+          if (sweet && sc.sweet !== key) {
+            sc.sweet = key;
+            if (sk.phase === 'sweep') {
+              const [x1, y1] = pt(sk.sweetStart);
+              const [x2, y2] = pt(sk.sweetEnd);
+              sweet.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+              sweet.style.visibility = 'visible';
+            } else {
+              sweet.style.visibility = 'hidden';
+            }
+          }
+          const dk = `${sk.results.join(',')}|${sk.flash ?? ''}`;
+          if (sc.dots !== dk) {
+            sc.dots = dk;
+            for (let i = 0; i < sk.attempts; i++) {
+              const c = skillDotsRef.current[i];
+              if (c) c.setAttribute('class', `sk-dot ${sk.results[i] ?? ''}`);
+            }
+            el.classList.toggle('flash-hit', sk.flash === 'hit');
+            el.classList.toggle('flash-miss', sk.flash === 'miss');
+          }
+        }
+      }
+    }
+
     const isPlaying = currentHud.flow === 'playing';
     const cache = overlayCacheRef.current;
     const vw = window.innerWidth;
@@ -752,6 +824,13 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       const inRangeInput = target?.tagName === 'INPUT';
 
+      if (invOpenRef.current && (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'KeyI')) {
+        e.preventDefault();
+        setInvOpen(false);
+        if (hudRef.current.flow === 'paused') engineRef.current?.resume();
+        return;
+      }
+
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (inRangeInput) target?.blur();
         if (catalogOpenRef.current) {
@@ -781,6 +860,12 @@ export default function App() {
       }
 
       if (hudRef.current.flow === 'gameover') return;
+
+      if (e.code === 'KeyI' && !e.repeat && !inRangeInput && !catalogOpenRef.current) {
+        e.preventDefault();
+        openInventoryRef.current();
+        return;
+      }
 
       if (e.code === 'KeyU' && !e.repeat) {
         e.preventDefault();
@@ -936,6 +1021,28 @@ export default function App() {
     engineRef.current?.setSfxVolume(parseFloat(e.target.value));
   };
 
+  const openInventory = useCallback(() => {
+    const h = hudRef.current;
+    if (h.flow !== 'playing' || h.skillActive) return;
+    engineRef.current?.togglePause();
+    setInvOpen(true);
+  }, []);
+
+  const openInventoryRef = useRef(openInventory);
+  openInventoryRef.current = openInventory;
+
+  const closeInventory = useCallback(() => {
+    setInvOpen(false);
+    if (hudRef.current.flow === 'paused') engineRef.current?.resume();
+  }, []);
+
+  // Tutup inventory bila jeda berakhir dari luar (mis. kalah). prevFlow mencegah menutup saat baru dibuka.
+  const prevFlowRef = useRef(hud.flow);
+  useEffect(() => {
+    if (invOpen && prevFlowRef.current === 'paused' && hud.flow !== 'paused') setInvOpen(false);
+    prevFlowRef.current = hud.flow;
+  }, [hud.flow, invOpen]);
+
   const handleBuyUpgrade = (key: UpgradeKey) => {
     engineRef.current?.unlockAudio();
     engineRef.current?.buyUpgrade(key);
@@ -1012,6 +1119,18 @@ export default function App() {
             {hud.flow === 'paused' ? '▶' : 'II'}
           </button>
         )}
+        {hud.flow === 'playing' && (
+          <button
+            id="bInv"
+            type="button"
+            onClick={openInventory}
+            disabled={hud.skillActive}
+            aria-label="Buka inventory peti"
+            title="Inventory (I)"
+          >
+            PETI
+          </button>
+        )}
         <button
           id="bMute"
           type="button"
@@ -1056,7 +1175,7 @@ export default function App() {
       {/* Balance gauge (top left) */}
       <div
         id="gauge"
-        className={`${hud.load > 0 && hud.balanceActive ? '' : 'hide'} ${hud.warning ? 'warn' : ''}`.trim()}
+        className={`${showPlay && hud.load > 0 ? '' : 'hide'} gauge-load`.trim()}
       >
         <div className="gl">
           <svg viewBox="0 0 13 12" shapeRendering="crispEdges" aria-hidden="true">
@@ -1067,10 +1186,6 @@ export default function App() {
           <span id="lc">
             {hud.load}/{hud.maxLoad} · {hud.weightKg}kg
           </span>
-        </div>
-        <div className="gb">
-          <i />
-          <b ref={gmRef} id="gm" />
         </div>
       </div>
 
@@ -1280,36 +1395,7 @@ export default function App() {
 
       {/* Multi-touch movement & balance buttons */}
       <div id="ctl">
-        <div className="g">
-          <button
-            ref={bLRef}
-            id="bL"
-            type="button"
-            className={needLeft ? 'need' : ''}
-            aria-label="Geser beban ke kiri"
-            title="Geser kiri (← / A)"
-            onPointerDown={handleControlDown('left')}
-            onPointerUp={handleControlRelease('left')}
-            onPointerCancel={handleControlRelease('left')}
-            onLostPointerCapture={handleControlRelease('left')}
-          >
-            ◀
-          </button>
-          <button
-            ref={bRRef}
-            id="bR"
-            type="button"
-            className={needRight ? 'need' : ''}
-            aria-label="Geser beban ke kanan"
-            title="Geser kanan (→ / D)"
-            onPointerDown={handleControlDown('right')}
-            onPointerUp={handleControlRelease('right')}
-            onPointerCancel={handleControlRelease('right')}
-            onLostPointerCapture={handleControlRelease('right')}
-          >
-            ▶
-          </button>
-        </div>
+        <div className="g" aria-hidden="true" />
         <div className="g">
           <button
             ref={bDownRef}
@@ -1341,8 +1427,30 @@ export default function App() {
       </div>
 
       {/* Control hint */}
+      {/* Indikator keseimbangan: setengah lingkaran di atas kepala (diperbarui lewat ref, bukan state) */}
+      <div id="skillMeter" ref={skillElRef} className="hide" aria-hidden="true">
+        <svg viewBox="0 0 160 100" width="160" height="100">
+          <path className="sk-arc" d="M 10 80 A 70 70 0 0 1 150 80" />
+          <path ref={skillSweetRef} className="sk-sweet" d="M 80 10 A 70 70 0 0 1 81 10" />
+          <line ref={skillNeedleRef} className="sk-needle" x1="80" y1="80" x2="10" y2="80" />
+          <circle cx="80" cy="80" r="4" className="sk-hub" />
+          {[0, 1, 2].map((i) => (
+            <circle
+              key={i}
+              ref={(el) => {
+                skillDotsRef.current[i] = el;
+              }}
+              className="sk-dot"
+              cx={62 + i * 18}
+              cy={94}
+              r={5}
+            />
+          ))}
+        </svg>
+      </div>
+
       <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
-        ▲▼ jalan · ◀▶ seimbangkan · Tekan E saat nama peti muncul untuk ambil
+        ▲▼ jalan · E ambil peti · I inventory · saat terpeleset tekan E/TEKAN tepat di zona putih
       </div>
 
       {/* Title screen overlay */}
@@ -1387,7 +1495,54 @@ export default function App() {
       )}
 
       {/* Pause modal */}
-      {hud.flow === 'paused' && !catalogOpen && (
+      {invOpen && hud.flow === 'paused' && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inventory peti">
+          <div className="pause-box inv-box" onPointerDown={(e) => e.stopPropagation()}>
+            <h2>INVENTORY ({hud.cargoView.length}/{hud.maxLoad})</h2>
+            <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
+              {hud.cargoSorted
+                ? 'RAPI: zona skill check lebih lebar, jarum lebih lambat'
+                : 'BERANTAKAN: zona sempit, jarum lebih cepat'}
+            </div>
+            <div className="inv-list">
+              {hud.cargoView.length === 0 && <small>Tidak membawa peti.</small>}
+              {hud.cargoView
+                .map((c, i) => ({ c, i }))
+                .reverse()
+                .map(({ c, i }) => (
+                  <div className="inv-row" key={`${i}-${c.n}`}>
+                    <span>
+                      {i === hud.cargoView.length - 1 ? '▲ ' : ''}
+                      {c.n}
+                      {c.sp && <em className="recap-sp">{c.sp === 'fragile' ? ' RAPUH' : ' GETAR'}</em>}{' '}
+                      <small>
+                        {'★'.repeat(Math.max(1, c.r))} {['kecil', 'sedang', 'besar'][c.t] ?? ''}
+                      </small>
+                    </span>
+                    <button type="button" onClick={() => engineRef.current?.discardCargo(i)}>
+                      BUANG
+                    </button>
+                  </div>
+                ))}
+              <small>Urutan dari atas tumpukan ke bawah. Peti yang dibuang jatuh ke anak tangga di bawah.</small>
+            </div>
+            <div className="pause-actions">
+              <button
+                type="button"
+                disabled={hud.cargoView.length < 2 || hud.cargoSorted}
+                onClick={() => engineRef.current?.sortCargo()}
+              >
+                RAPIKAN (besar di bawah)
+              </button>
+              <button type="button" className="primary" onClick={closeInventory}>
+                TUTUP
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hud.flow === 'paused' && !catalogOpen && !invOpen && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Jeda">
           <div className="pause-box" onPointerDown={(e) => e.stopPropagation()}>
             <h2>JEDA</h2>

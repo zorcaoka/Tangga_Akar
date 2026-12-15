@@ -22,10 +22,10 @@ export const DT = TAU / SPT;
 export const CHUNK_H = STEP_H * SPT;
 export const WALL_R = 20;
 export const PATH_R = 3.45;
-export const STATION_INTERVAL = 30;
+export const STATION_INTERVAL = 50; // pos setiap 50 anak tangga
 export const CRATE_BASE_SIZE = 0.38;
 export const BASE_LOAD = 10; // Sampai 10 peti: zona A, keseimbangan mati
-export const MAX_LOAD = 16; // 11-16 peti: zona B, keseimbangan aktif
+export const MAX_LOAD = 16; // batas peti; di atas BASE_LOAD hanya skill check lebih berat, keserakahan, dan langkah lebih lambat
 export const MAX_UPGRADE_LEVEL = 5;
 
 // Lantern oil & cracked stair balancing constants
@@ -153,13 +153,13 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
-  { key: 'bal', name: 'Keseimbangan', description: 'Beban lebih stabil, lumut dan angin lebih jinak' },
+  { key: 'bal', name: 'Keseimbangan', description: 'Zona putih skill check lebih lebar saat terpeleset' },
   { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah lebih cepat' },
-  { key: 'grip', name: 'Refleks', description: 'Geser beban lebih kuat & cepat' },
+  { key: 'grip', name: 'Refleks', description: 'Jarum skill check bergerak lebih lambat' },
 ];
 
 export const STORY_LINES: Record<number, string> = {
-  1: 'Dekati peti hingga namanya muncul, lalu tekan E untuk mengambil. Bawa sebanyak yang kuat kau seimbangkan.',
+  1: 'Dekati peti hingga namanya muncul, lalu tekan E untuk mengambil. Bawa sebanyak yang kuat kau pikul.',
   12: 'Beban di punggung mulai terasa.',
   33: 'Tiga puluh tiga langkah. Hati-hati: batu bisa roboh dan lumut licin.',
   60: 'Jamur-jamur pucat tumbuh di mana cahaya tak pernah singgah. Angin makin ganas.',
@@ -237,13 +237,9 @@ export const rollCrateSpecial = (k: number, r: number): CrateSpecialType | null 
 export const getAltitudeTier = (k: number): number =>
   Math.min(3, Math.max(0, Math.ceil(k / 30) - 1));
 
-// Intensitas keseimbangan 0..1. 0 = zona A (mati). Hanya peti ekstra di atas BASE_LOAD yang dihitung;
-// berat peti dan peti getar menambah sedikit.
-export const balanceK = (count: number, totalWeight: number, vibCount: number): number => {
-  if (count <= BASE_LOAD) return 0;
-  const extra = (count - BASE_LOAD) / (MAX_LOAD - BASE_LOAD);
-  return clamp(extra + 0.03 * (totalWeight - count) + 0.06 * vibCount, 0, 1);
-};
+// Keseimbangan pasif DIHAPUS (keputusan pembuat game): oleng tidak lagi muncul hanya karena membawa
+// banyak peti. Keseimbangan sekarang hanya diuji lewat skill check saat Lantai Licin atau Angin.
+export const balanceK = (_count: number, _totalWeight: number, _vibCount: number): number => 0;
 
 // Pelambatan langkah dari beban: kecil di zona A, sedikit lebih besar per peti di zona B.
 export const loadSlow = (count: number): number =>
@@ -270,16 +266,71 @@ const isFragileRaw = (k: number, seed: number): boolean => {
   return !isFragileRaw(k - 1, seed);
 };
 
-export const stairHazardType = (k: number, seed: number): StairHazardType | null => {
-  if (k <= 20 || k % STATION_INTERVAL === 0) return null;
-  if (isFragileRaw(k, seed)) return 'fragile';
-  if (k <= 30) return null;
-  const r = hash3(k, 17, seed);
-  const mossProb = k >= 91 ? 0.135 : k >= 61 ? 0.105 : 0.08;
-  const pF = fragileProb(k);
-  if (r >= pF && r < pF + mossProb) return 'moss';
-  return null;
+// ---- Hazard RNG (Lantai Licin dan Angin) ----
+export const HAZARD_GRACE_STEPS = 10; // tidak ada hazard licin/angin sampai anak tangga ini
+export const HAZARD_P_BASE = 0.08; // peluang dasar per anak tangga
+export const HAZARD_P_GROWTH = 0.03; // tambahan peluang per HAZARD_GROWTH_EVERY anak tangga
+export const HAZARD_GROWTH_EVERY = 20;
+export const HAZARD_PRE_POS_STEPS = 3; // tangga sebelum pos yang peluangnya dikali
+export const HAZARD_PRE_POS_MULT = 2;
+export const HAZARD_P_MAX = 0.45;
+
+export const hazardProb = (k: number): number => {
+  if (k <= HAZARD_GRACE_STEPS) return 0;
+  const m = k % STATION_INTERVAL;
+  const prePos = m >= STATION_INTERVAL - HAZARD_PRE_POS_STEPS;
+  const base = HAZARD_P_BASE + HAZARD_P_GROWTH * Math.floor(k / HAZARD_GROWTH_EVERY);
+  return Math.min(HAZARD_P_MAX, base * (prePos ? HAZARD_PRE_POS_MULT : 1));
 };
+
+// Batu rapuh tetap seperti sebelumnya. Lumut/angin lama diganti RNG hazardProb: separuh tangga
+// bertanda 'wind' (embusan, tanpa mesh), separuh 'moss' (lantai licin). Tangga pos tidak pernah berhazard.
+// Saat angin masih dalam jeda, tangga 'wind' berperilaku sebagai lantai licin (diputuskan di simulasi).
+export const stairHazardType = (k: number, seed: number): StairHazardType | null => {
+  if (k <= 0 || k % STATION_INTERVAL === 0) return null;
+  if (isFragileRaw(k, seed)) return 'fragile';
+  if (hash3(k, 23, seed) >= hazardProb(k)) return null;
+  return hash3(k, 29, seed) < 0.5 ? 'wind' : 'moss';
+};
+
+// ---- Skill check keseimbangan (setengah lingkaran, jarum, sweet spot) ----
+export const SKILL_ARC = 180;
+export const SKILL_ATTEMPTS = 3;
+export const SKILL_HITS_NEEDED = 2;
+export const SKILL_LEAD_IN = 0.5; // detik sebelum jarum pertama
+export const SKILL_GAP = 0.35; // jeda pendek antar percobaan (detik)
+export const SKILL_RESULT_FLASH = 0.25;
+export const SKILL_STABILIZE = 2.0; // detik kebal hazard setelah lolos
+export const SKILL_SORTED = { base: 48, penalty: 1.2, min: 26, omegaMult: 1 } as const;
+export const SKILL_UNSORTED = { base: 28, penalty: 1.8, min: 14, omegaMult: 1.35 } as const;
+export const SKILL_OMEGA_BASE = 150; // derajat per detik
+export const SKILL_OMEGA_PER_BOX = 3.5;
+// Upgrade lama dipakai ulang secara kecil (nama jelas, bisa disetel): Keseimbangan melebarkan sweet spot,
+// Refleks memperlambat jarum.
+export const SKILL_BAL_WIDEN_PER_LEVEL = 1.5;
+export const SKILL_GRIP_SLOW_PER_LEVEL = 0.03;
+
+export const skillSweetWidth = (boxes: number, sorted: boolean, balLevel: number): number => {
+  const p = sorted ? SKILL_SORTED : SKILL_UNSORTED;
+  return Math.max(p.min, p.base - boxes * p.penalty) + SKILL_BAL_WIDEN_PER_LEVEL * balLevel;
+};
+
+export const skillOmega = (boxes: number, sorted: boolean, gripLevel: number): number => {
+  const p = sorted ? SKILL_SORTED : SKILL_UNSORTED;
+  return (SKILL_OMEGA_BASE * p.omegaMult + boxes * SKILL_OMEGA_PER_BOX) * (1 - SKILL_GRIP_SLOW_PER_LEVEL * gripLevel);
+};
+
+// ---- Angin ----
+export const WIND_DUR_MIN = 4;
+export const WIND_DUR_MAX = 8;
+export const WIND_COOLDOWN_SEC = 12; // jeda minimum setelah angin selesai
+
+// ---- Ledge grab ----
+export const LEDGE_WINDOW_BASE = 1.35;
+export const LEDGE_WINDOW_PER_BOX = 0.03;
+export const LEDGE_WINDOW_MIN = 0.75;
+export const ledgeWindow = (boxes: number): number =>
+  Math.max(LEDGE_WINDOW_MIN, LEDGE_WINDOW_BASE - boxes * LEDGE_WINDOW_PER_BOX);
 
 // Nama zona untuk banner di tangga 31, 61, 91 (indeks = getAltitudeTier).
 export const ZONE_NAMES = ['Akar Dangkal', 'Hutan Jamur', 'Akar Berbisik', 'Menara Tua'];

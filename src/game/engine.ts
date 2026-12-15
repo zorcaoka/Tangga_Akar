@@ -541,7 +541,7 @@ void main(){
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
         quals: this.sim.cargo.map((o) => o.q),
         weight: this.sim.totalWeight(),
-        tilt: this.sim.fallS ? 0 : this.sim.bal.b * facing,
+        tilt: this.sim.fallS ? 0 : this.sim.bal.b * facing + this.sim.slipTilt,
         fall: this.sim.fallS
           ? {
               mode: this.sim.fallS.dir,
@@ -707,6 +707,7 @@ void main(){
     const nearTip = tips[0] ?? null;
 
     return {
+      skill: this.sim.skillView(),
       heroX: this.heroScr.x,
       heroY: this.heroScr.y,
       facing: this.sim.facing,
@@ -953,6 +954,14 @@ void main(){
   public toggleContract(): void {
     this.sim.toggleContract();
     this.pushHudIfNeeded();
+  }
+
+  public sortCargo(): void {
+    this.sim.sortCargo();
+  }
+
+  public discardCargo(index: number): void {
+    this.sim.discardCargo(index);
   }
 
   public sellStack(key: string, all = false): void {
