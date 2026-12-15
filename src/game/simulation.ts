@@ -7,6 +7,13 @@ import {
   DANGER_WINDOW,
   DANGER_WINDOW_DARK,
   CONSUMABLE_BY_ID,
+  CRAFT_MATERIALS,
+  GLOVES_OMEGA_CUT,
+  LANTERN_DRAIN_MULT,
+  MAT_MAX,
+  PERMANENTS,
+  PORTAL_ENABLED,
+  RECIPES,
   EDGE_TEETER_DUR,
   OIL_BOTTLE_AMOUNT,
   SPIKES_CHARGES,
@@ -207,6 +214,8 @@ export class GameSimulation {
   public pts: number; // koin (hanya dari menjual bahan)
   public inventory: Record<string, InvStack>;
   public items: Record<string, number>;
+  public mats: Record<string, number>;
+  public crafted: string[];
   public spikeCharges = 0;
   public upgrades: UpgradeLevels;
   public audioSettings: AudioSettings;
@@ -265,6 +274,8 @@ export class GameSimulation {
     this.pts = saved.pts;
     this.inventory = { ...saved.inventory };
     this.items = { ...saved.items };
+    this.mats = { ...saved.mats };
+    this.crafted = [...saved.crafted];
     this.upgrades = { ...saved.upgrades };
     this.audioSettings = { ...saved.audio };
     this.catalog = { ...saved.catalog };
@@ -288,6 +299,8 @@ export class GameSimulation {
       pts: this.pts,
       inventory: { ...this.inventory },
       items: { ...this.items },
+      mats: { ...this.mats },
+      crafted: [...this.crafted],
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: { ...this.catalog },
@@ -416,6 +429,125 @@ export class GameSimulation {
     else delete next[id];
     this.items = next;
     this.save();
+    this.hudDirty = true;
+  }
+
+  // ---- Rumah dan craft (tahap D) ----
+  public buyMaterial(name: string): void {
+    const spec = CRAFT_MATERIALS.find((m) => m.name === name);
+    if (!spec || this.flow !== 'station') return;
+    const have = this.mats[name] ?? 0;
+    if (have >= MAT_MAX) {
+      this.addLog(`${name} sudah penuh (${MAT_MAX}).`);
+      return;
+    }
+    if (this.pts < spec.price) {
+      this.addLog(`Koin tidak cukup untuk ${name} (● ${spec.price}).`);
+      return;
+    }
+    this.pts -= spec.price;
+    this.mats = { ...this.mats, [name]: have + 1 };
+    this.save();
+    this.audio.playWoodTap(0.9);
+    this.addLog(`Beli ${name}: -● ${spec.price}`);
+    this.hudDirty = true;
+  }
+
+  public usePortal(): void {
+    if (this.flow !== 'station' || !this.stationHere() || !PORTAL_ENABLED) return;
+    if ((this.items.portal ?? 0) <= 0) {
+      this.addLog('Kamu tidak membawa portal pulang.');
+      return;
+    }
+    const next = { ...this.items };
+    if (next.portal > 1) next.portal--;
+    else delete next.portal;
+    this.items = next;
+    this.flow = 'home';
+    this.oil = 100;
+    this.dizzy = 0;
+    this.recap = null;
+    this.save();
+    this.audio.playScrape();
+    this.addLog('Portal terbuka. Kamu pulang ke Rumah.');
+    this.hudDirty = true;
+  }
+
+  public leaveHome(): void {
+    if (this.flow !== 'home') return;
+    this.flow = 'station';
+    this.recap = null;
+    this.audio.playWoodTap(0.7);
+    this.addLog(`Kembali ke POS ${this.idx}.`);
+    this.hudDirty = true;
+  }
+
+  // Jumlah bahan (artefak di gudang atau bahan craft) menurut nama.
+  public countMaterial(name: string): number {
+    let n = this.mats[name] ?? 0;
+    for (const st of Object.values(this.inventory)) if (st.n === name) n += st.c;
+    return n;
+  }
+
+  public craft(id: string): void {
+    if (this.flow !== 'home') return;
+    const rc = RECIPES.find((r) => r.id === id);
+    if (!rc) return;
+    const isPerm = PERMANENTS.some((p) => p.id === rc.out);
+    if (isPerm && this.crafted.includes(rc.out)) {
+      this.addLog('Kamu sudah memilikinya.');
+      return;
+    }
+    if (!isPerm) {
+      const spec = CONSUMABLE_BY_ID[rc.out as ConsumableId];
+      if ((this.items[rc.out] ?? 0) + rc.qty > spec.max) {
+        this.addLog(`${spec.name} sudah penuh (${spec.max}).`);
+        return;
+      }
+    }
+    for (const nd of rc.needs) {
+      if (this.countMaterial(nd.name) < nd.n) {
+        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
+        return;
+      }
+    }
+    // Pakai bahan craft dulu, lalu tumpukan gudang bernilai terendah.
+    const mats = { ...this.mats };
+    const inv = { ...this.inventory };
+    for (const nd of rc.needs) {
+      let left = nd.n;
+      const fromMat = Math.min(left, mats[nd.name] ?? 0);
+      if (fromMat > 0) {
+        mats[nd.name] -= fromMat;
+        if (mats[nd.name] <= 0) delete mats[nd.name];
+        left -= fromMat;
+      }
+      if (left > 0) {
+        const stacks = Object.entries(inv)
+          .filter(([, st]) => st.n === nd.name)
+          .sort((a, b) => this.stackUnitValue(a[1]) - this.stackUnitValue(b[1]));
+        for (const [key, st] of stacks) {
+          if (left <= 0) break;
+          const take = Math.min(left, st.c);
+          left -= take;
+          if (st.c - take > 0) inv[key] = { ...st, c: st.c - take };
+          else delete inv[key];
+        }
+      }
+    }
+    this.mats = mats;
+    this.inventory = inv;
+    if (isPerm) {
+      this.crafted = [...this.crafted, rc.out];
+    } else {
+      this.items = { ...this.items, [rc.out]: (this.items[rc.out] ?? 0) + rc.qty };
+    }
+    this.save();
+    this.audio.playThud();
+    const nm = isPerm
+      ? (PERMANENTS.find((p) => p.id === rc.out)?.name ?? rc.out)
+      : CONSUMABLE_BY_ID[rc.out as ConsumableId].name;
+    this.addLog(`Berhasil membuat ${nm}!`);
     this.hudDirty = true;
   }
 
@@ -1204,7 +1336,9 @@ export class GameSimulation {
         skillSweetWidth(n, sorted, this.upgrades.bal, this.idx) *
           (source !== 'jump' && this.spikeCharges > 0 ? 1 + SPIKES_WIDTH_BONUS : 1),
       ),
-      omega: skillOmega(n, sorted, this.upgrades.grip, this.idx),
+      omega:
+        skillOmega(n, sorted, this.upgrades.grip, this.idx) *
+        (this.crafted.includes('gloves') ? 1 - GLOVES_OMEGA_CUT : 1),
       sorted,
       results: [],
       flash: null,
@@ -1762,7 +1896,7 @@ export class GameSimulation {
         (this.prog < 1 ? OIL_DRAIN_MOVE : OIL_DRAIN_IDLE) * (1 + OIL_DRAIN_PER_CRATE * this.load) +
         (this.wind ? 0.55 : 0) +
         tier * 0.12;
-      this.oil = Math.max(0, this.oil - drain * dt);
+      this.oil = Math.max(0, this.oil - drain * (this.crafted.includes('lantern') ? LANTERN_DRAIN_MULT : 1) * dt);
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
         this.oilDepletedThisLeg = true;
         this.addLog(
@@ -2392,6 +2526,8 @@ export class GameSimulation {
       pts: this.pts,
       inventory: this.inventoryView(),
       items: { ...this.items },
+      mats: { ...this.mats },
+      crafted: [...this.crafted],
       spikeCharges: this.spikeCharges,
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },

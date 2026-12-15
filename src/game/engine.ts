@@ -1042,6 +1042,26 @@ void main(){
     this.sim.sellAll();
   }
 
+  public buyMaterial(name: string): void {
+    this.sim.buyMaterial(name);
+    this.pushHudIfNeeded();
+  }
+
+  public usePortal(): void {
+    this.sim.usePortal();
+    this.pushHudIfNeeded();
+  }
+
+  public leaveHome(): void {
+    this.sim.leaveHome();
+    this.pushHudIfNeeded();
+  }
+
+  public craft(id: string): void {
+    this.sim.craft(id);
+    this.pushHudIfNeeded();
+  }
+
   public buyItem(id: ConsumableId): void {
     this.sim.buyItem(id);
     this.pushHudIfNeeded();

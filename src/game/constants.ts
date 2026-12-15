@@ -466,7 +466,7 @@ export interface ConsumableSpec {
 export const OIL_BOTTLE_AMOUNT = 45; // +% minyak lentera per botol cadangan
 export const SPIKES_CHARGES = 3; // jumlah skill check yang dibantu satu pasang sepatu berpaku
 export const SPIKES_WIDTH_BONUS = 0.4; // zona putih +40% selama sepatu berpaku aktif
-export const PORTAL_ENABLED = false; // aktif setelah Rumah (tahap D) tersedia
+export const PORTAL_ENABLED = true;
 export const CONSUMABLES: readonly ConsumableSpec[] = [
   {
     id: 'oil',
@@ -495,7 +495,7 @@ export const CONSUMABLES: readonly ConsumableSpec[] = [
   {
     id: 'portal',
     name: 'Portal Pulang',
-    desc: 'Sekali pakai, hanya di pos kelipatan 50. Membawamu pulang ke Rumah. Segera hadir bersama Rumah.',
+    desc: 'Sekali pakai, hanya di pos kelipatan 50. Membawamu ke Rumah yang tenang; setelahnya kamu kembali ke pos yang sama.',
     price: 150,
     max: 1,
     enabled: PORTAL_ENABLED,
@@ -504,3 +504,62 @@ export const CONSUMABLES: readonly ConsumableSpec[] = [
 export const CONSUMABLE_BY_ID: Record<ConsumableId, ConsumableSpec> = Object.fromEntries(
   CONSUMABLES.map((c) => [c.id, c]),
 ) as Record<ConsumableId, ConsumableSpec>;
+
+// ---- Rumah dan craft (tahap D) ----
+export const MAT_MAX = 9; // batas jumlah tiap bahan craft yang dibawa
+export interface CraftMaterialSpec {
+  readonly name: string;
+  readonly desc: string;
+  readonly price: number; // koin di shop pos
+}
+export const CRAFT_MATERIALS: readonly CraftMaterialSpec[] = [
+  { name: 'Botol Kaca', desc: 'Botol kosong bertutup gabus. Bahan dasar wadah minyak.', price: 8 },
+  { name: 'Tali Rami', desc: 'Tali kasar dari serat rami. Kuat ditarik.', price: 10 },
+  { name: 'Paku Besi', desc: 'Paku tebal untuk sol sepatu. Berkarat tapi tajam.', price: 12 },
+  { name: 'Serbuk Cahaya', desc: 'Debu berpendar redup. Terlalu mahal untuk dipakai sembarangan.', price: 30 },
+];
+export type PermanentId = 'lantern' | 'gloves';
+export interface PermanentSpec {
+  readonly id: PermanentId;
+  readonly name: string;
+  readonly desc: string;
+}
+export const LANTERN_DRAIN_MULT = 0.8; // Lentera Hemat: minyak terpakai 20% lebih lambat
+export const GLOVES_OMEGA_CUT = 0.08; // Sarung Karet: jarum skill check 8% lebih lambat
+export const PERMANENTS: readonly PermanentSpec[] = [
+  { id: 'lantern', name: 'Lentera Hemat', desc: 'Permanen. Minyak lentera terpakai 20% lebih lambat.' },
+  { id: 'gloves', name: 'Sarung Karet', desc: 'Permanen. Jarum skill check bergerak 8% lebih lambat.' },
+];
+export interface RecipeNeed {
+  readonly name: string; // nama bahan artefak ATAU bahan craft
+  readonly n: number;
+}
+export interface RecipeSpec {
+  readonly id: string;
+  readonly out: ConsumableId | PermanentId;
+  readonly qty: number;
+  readonly needs: readonly RecipeNeed[];
+}
+export const RECIPES: readonly RecipeSpec[] = [
+  { id: 'r_oil', out: 'oil', qty: 1, needs: [{ name: 'Botol Kaca', n: 1 }, { name: 'Getah Pohon Tua', n: 1 }] },
+  { id: 'r_rope', out: 'rope', qty: 1, needs: [{ name: 'Tali Rami', n: 2 }, { name: 'Akar Berbisik', n: 1 }] },
+  { id: 'r_spikes', out: 'spikes', qty: 1, needs: [{ name: 'Paku Besi', n: 2 }, { name: 'Kulit Kadal', n: 1 }] },
+  {
+    id: 'r_portal',
+    out: 'portal',
+    qty: 1,
+    needs: [{ name: 'Serbuk Cahaya', n: 1 }, { name: 'Debu Bulan', n: 1 }, { name: 'Lonceng Retak', n: 1 }],
+  },
+  {
+    id: 'r_lantern',
+    out: 'lantern',
+    qty: 1,
+    needs: [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }, { name: 'Botol Kaca', n: 1 }],
+  },
+  {
+    id: 'r_gloves',
+    out: 'gloves',
+    qty: 1,
+    needs: [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Getah Pohon Tua', n: 2 }, { name: 'Tali Rami', n: 2 }],
+  },
+];

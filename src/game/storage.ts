@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CONSUMABLES, MAX_UPGRADE_LEVEL, clamp } from './constants';
+import { ACHIEVEMENTS, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
@@ -37,6 +37,8 @@ export function createDefaultSave(): SaveDataV2 {
     pts: 0,
     inventory: {},
     items: {},
+    mats: {},
+    crafted: [],
     upgrades: { bal: 0, str: 0, grip: 0 },
     audio: { muted: false, sfxVolume: 0.72 },
     catalog: {},
@@ -53,6 +55,22 @@ function sanitizeItems(raw: unknown): Record<string, number> {
     if (n > 0) out[spec.id] = clamp(n, 0, spec.max);
   }
   return out;
+}
+
+function sanitizeMats(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const spec of CRAFT_MATERIALS) {
+    const n = Math.floor(Number((raw as Record<string, unknown>)[spec.name]) || 0);
+    if (n > 0) out[spec.name] = clamp(n, 0, MAT_MAX);
+  }
+  return out;
+}
+
+function sanitizeCrafted(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ok = new Set(PERMANENTS.map((p) => p.id as string));
+  return [...new Set(raw.filter((x): x is string => typeof x === 'string' && ok.has(x)))];
 }
 
 function sanitizeUpgrades(raw: Partial<UpgradeLevels> | null | undefined): UpgradeLevels {
@@ -153,6 +171,8 @@ export function loadSaveData(): SaveDataV2 {
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
           inventory: sanitizeInventory((parsed as Partial<SaveDataV2>).inventory),
           items: sanitizeItems((parsed as Partial<SaveDataV2>).items),
+          mats: sanitizeMats((parsed as Partial<SaveDataV2>).mats),
+          crafted: sanitizeCrafted((parsed as Partial<SaveDataV2>).crafted),
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),
@@ -183,6 +203,8 @@ export function loadSaveData(): SaveDataV2 {
           pts: Math.max(0, Math.floor(Number(parsed.pts) || 0)),
           inventory: {},
           items: {},
+          mats: {},
+          crafted: [],
           upgrades: sanitizeUpgrades(parsed.upgrades),
           audio: {
             muted: Boolean(parsed.audio?.muted),

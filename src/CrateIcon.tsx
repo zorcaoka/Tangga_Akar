@@ -399,6 +399,64 @@ const GLYPHS: Record<string, string[]> = {
   ".XX.XXXX.XX.",
   "..XX....XX..",
   "...XXXXXX..."
+ ],
+ "Botol Kaca": [
+  "....XXXX....",
+  "....X..X....",
+  "....X..X....",
+  "...XX..XX...",
+  "..XX....XX..",
+  "..X......X..",
+  "..X......X..",
+  "..X......X..",
+  "..XXXXXXXX.."
+ ],
+ "Tali Rami": [
+  "XX.XX.XX.XX.",
+  ".XX.XX.XX.XX",
+  "XX.XX.XX.XX.",
+  ".XX.XX.XX.XX"
+ ],
+ "Paku Besi": [
+  ".XXXXXX.",
+  "...XX...",
+  "...XX...",
+  "...XX...",
+  "...XX...",
+  "...XX...",
+  "....X..."
+ ],
+ "Serbuk Cahaya": [
+  ".....X......",
+  ".....X......",
+  "...X.X.X....",
+  "....XXX.....",
+  "XXXXXXXXXXX.",
+  "....XXX.....",
+  "...X.X.X....",
+  ".....X......",
+  ".....X......"
+ ],
+ "Lentera Hemat": [
+  "....XXXX....",
+  "...XXXXXX...",
+  "...X....X...",
+  "..XX.XX.XX..",
+  "..X..XX..X..",
+  "..XX.XX.XX..",
+  "...X....X...",
+  "...XXXXXX..."
+ ],
+ "Sarung Karet": [
+  "..X.X.X.....",
+  "..X.X.X.....",
+  ".XXXXXXX....",
+  ".XXXXXXXX...",
+  "XXXXXXXXXX..",
+  "XXXXXXXXX...",
+  ".XXXXXXX....",
+  "..XXXXX.....",
+  "..XXXXX....."
  ]
 };
 

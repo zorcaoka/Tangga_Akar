@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type GameFlowState = 'title' | 'playing' | 'paused' | 'station' | 'gameover';
+export type GameFlowState = 'title' | 'playing' | 'paused' | 'station' | 'home' | 'gameover';
 
 export type UpgradeKey = 'bal' | 'str' | 'grip';
 
@@ -88,6 +88,8 @@ export interface SaveDataV2 {
   pts: number; // KOIN. Nama field dipertahankan agar save lama (poin) otomatis jadi koin 1:1.
   inventory: Record<string, InvStack>;
   items: Record<string, number>; // item pakai-habis yang dibawa (id -> jumlah)
+  mats: Record<string, number>; // bahan craft dari shop (nama -> jumlah)
+  crafted: string[]; // item permanen hasil craft
   upgrades: UpgradeLevels;
   audio: AudioSettings;
   catalog: Record<string, CatalogEntry>;
@@ -365,6 +367,8 @@ export interface HudSnapshot {
   pts: number;
   inventory: InvStackView[];
   items: Record<string, number>;
+  mats: Record<string, number>;
+  crafted: string[];
   spikeCharges: number;
   upgrades: UpgradeLevels;
   audio: AudioSettings;

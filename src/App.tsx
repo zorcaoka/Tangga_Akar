@@ -11,6 +11,11 @@ import {
   CONSUMABLE_BY_ID,
   CRATE_TIERS,
   type ConsumableId,
+  type PermanentId,
+  CRAFT_MATERIALS,
+  MAT_MAX,
+  PERMANENTS,
+  RECIPES,
   ITEM_DESC,
   RARITY_NAMES,
   SPECIAL_INFO,
@@ -38,6 +43,7 @@ const ITEM_ICON: Record<ConsumableId, string> = {
   spikes: 'Sepatu Berpaku',
   portal: 'Portal Pulang',
 };
+const PERM_ICON: Record<PermanentId, string> = { lantern: 'Lentera Hemat', gloves: 'Sarung Karet' };
 
 function createInitialHud(): HudSnapshot {
   const saved = loadSaveData();
@@ -55,6 +61,8 @@ function createInitialHud(): HudSnapshot {
     pts: saved.pts,
     inventory: [],
     items: {},
+    mats: {},
+    crafted: [],
     spikeCharges: 0,
     upgrades: { ...saved.upgrades },
     audio: { ...saved.audio },
@@ -209,6 +217,8 @@ export default function App() {
   const invLongRef = useRef(false);
   const invTimerRef = useRef(0);
   const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop' | 'upgrade'>('gudang');
+  const [homeTab, setHomeTab] = useState<'craft' | 'simpan'>('craft');
+  const [homeSel, setHomeSel] = useState<string | null>(null);
   const [shopSel, setShopSel] = useState<ConsumableId | null>(null);
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
@@ -2030,6 +2040,32 @@ export default function App() {
                     </div>
                   );
                 })}
+                <div className="stockHead">
+                  <span>BAHAN CRAFT (untuk Rumah)</span>
+                </div>
+                {CRAFT_MATERIALS.map((m) => {
+                  const have = hud.mats[m.name] ?? 0;
+                  return (
+                    <div className="stockItem" key={m.name}>
+                      <div className="row stock">
+                        <div className="stockInfoBtn">
+                          <ItemIcon name={m.name} size={26} />
+                          <span>
+                            {m.name} <em>{have}/{MAT_MAX}</em>
+                            <small>{m.desc}</small>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={have >= MAT_MAX || hud.pts < m.price}
+                          onClick={() => engineRef.current?.buyMaterial(m.name)}
+                        >
+                          {have >= MAT_MAX ? 'PENUH' : `BELI ● ${m.price}`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -2059,6 +2095,11 @@ export default function App() {
             )}
 
             <div className="station-footer">
+              {hud.stationHere && (hud.items.portal ?? 0) > 0 && (
+                <button type="button" className="portal-btn" onClick={() => engineRef.current?.usePortal()}>
+                  PAKAI PORTAL PULANG ×{hud.items.portal}
+                </button>
+              )}
               {stTab === 'shop' && (() => {
                 const c = CONSUMABLES.find((x) => x.id === shopSel);
                 return (
@@ -2112,6 +2153,106 @@ export default function App() {
                 LANJUT
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rumah: hub tenang dan tempat craft (tahap D) */}
+      {hud.flow === 'home' && (
+        <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="home-box">
+            <h2>RUMAH</h2>
+            <p className="home-sub">Tenang. Tidak ada bahaya di sini. Lentera terisi penuh.</p>
+            <div className="st-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
+                CRAFT
+              </button>
+              <button type="button" role="tab" aria-selected={homeTab === 'simpan'} className={homeTab === 'simpan' ? 'on' : ''} onClick={() => setHomeTab('simpan')}>
+                SIMPANAN
+              </button>
+            </div>
+            {homeTab === 'craft' ? (
+              <div className="home-list">
+                {RECIPES.map((r) => {
+                  const perm = PERMANENTS.find((p) => p.id === r.out);
+                  const cons = perm ? null : CONSUMABLE_BY_ID[r.out as ConsumableId];
+                  const nm = perm ? perm.name : (cons as (typeof CONSUMABLES)[number]).name;
+                  const icon = perm ? PERM_ICON[perm.id] : ITEM_ICON[r.out as ConsumableId];
+                  const owned = perm ? hud.crafted.includes(perm.id) : false;
+                  const haveN = (name: string) =>
+                    (hud.mats[name] ?? 0) + hud.inventory.reduce((a, s) => a + (s.n === name ? s.c : 0), 0);
+                  const okNeeds = r.needs.every((nd) => haveN(nd.name) >= nd.n);
+                  const full = cons ? (hud.items[cons.id] ?? 0) + r.qty > cons.max : false;
+                  return (
+                    <div className={`home-recipe${homeSel === r.id ? ' sel' : ''}`} key={r.id}>
+                      <button type="button" className="home-rhead" onClick={() => setHomeSel(homeSel === r.id ? null : r.id)}>
+                        <ItemIcon name={icon} size={30} />
+                        <span>
+                          <b>{nm}</b>
+                          <small>
+                            {perm ? (owned ? 'DIMILIKI' : 'PERMANEN') : `×${r.qty} · dibawa ${hud.items[cons!.id] ?? 0}/${cons!.max}`}
+                          </small>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="home-make"
+                        disabled={owned || !okNeeds || full}
+                        onClick={() => engineRef.current?.craft(r.id)}
+                      >
+                        {owned ? 'ADA' : full ? 'PENUH' : okNeeds ? 'BUAT' : 'KURANG'}
+                      </button>
+                      {homeSel === r.id && (
+                        <div className="home-detail">
+                          <span>{perm ? perm.desc : cons!.desc}</span>
+                          <ul>
+                            {r.needs.map((nd) => {
+                              const h = haveN(nd.name);
+                              return (
+                                <li key={nd.name} className={h >= nd.n ? 'ok' : 'no'}>
+                                  <ItemIcon name={nd.name} size={16} /> {nd.name} {h}/{nd.n} {h >= nd.n ? '✓' : ''}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="home-list">
+                <div className="stockHead">
+                  <span>BAHAN CRAFT</span>
+                </div>
+                {CRAFT_MATERIALS.map((m) => (
+                  <div className="home-row" key={m.name}>
+                    <ItemIcon name={m.name} size={22} /> {m.name} <em>×{hud.mats[m.name] ?? 0}</em>
+                  </div>
+                ))}
+                <div className="stockHead">
+                  <span>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</span>
+                </div>
+                {hud.inventory.length === 0 && <small>Gudang kosong.</small>}
+                {hud.inventory.map((s) => (
+                  <div className="home-row" key={s.key}>
+                    <ItemIcon name={s.n} tier={s.t} sp={s.sp} size={22} /> {s.n} <em>×{s.c}</em> <small>{'★'.repeat(s.r)}</small>
+                  </div>
+                ))}
+                <div className="stockHead">
+                  <span>PERMANEN</span>
+                </div>
+                {PERMANENTS.map((p) => (
+                  <div className="home-row" key={p.id}>
+                    <ItemIcon name={PERM_ICON[p.id]} size={22} /> {p.name} <em>{hud.crafted.includes(p.id) ? '✓' : '—'}</em>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button type="button" className="home-back" onClick={() => engineRef.current?.leaveHome()}>
+              KEMBALI KE POS {hud.idx}
+            </button>
           </div>
         </div>
       )}

@@ -2314,3 +2314,27 @@ body,
 #quick .qslot:disabled{opacity:.4}
 #upShop .stockHead{display:flex;justify-content:space-between;margin-bottom:4px}
 .st-tabs button{font-size:11px;letter-spacing:.03em}
+
+/* ---- Rumah (palet terang, tetap 1-bit) ---- */
+#home{position:fixed;inset:0;z-index:30;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;padding:10px;overflow-y:auto}
+#home .home-box{width:min(440px,100%);max-height:100dvh;display:flex;flex-direction:column;gap:8px;font-family:inherit}
+#home h2{margin:0;font-size:22px;letter-spacing:.12em}
+#home .home-sub{margin:0;font-size:13px}
+#home .st-tabs button{background:#fff;color:#000;border:2px solid #000}
+#home .st-tabs button.on{background:#000;color:#fff}
+#home .home-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:56dvh}
+#home .home-recipe{display:grid;grid-template-columns:1fr auto;gap:4px;border:2px solid #000;padding:4px}
+#home .home-recipe.sel{background:#eee}
+#home .home-rhead{display:flex;align-items:center;gap:8px;background:transparent;color:#000;border:0;text-align:left;font-family:inherit;font-size:14px;min-height:44px}
+#home .home-rhead small{display:block;font-size:12px}
+#home .crate-icon{filter:invert(1)}
+#home .home-make{min-width:84px;background:#000;color:#fff;border:2px solid #000;font-family:inherit;font-size:13px}
+#home .home-make:disabled{background:#fff;color:#777;border-style:dashed}
+#home .home-detail{grid-column:1/-1;font-size:13px;border-top:1px dashed #000;padding-top:4px}
+#home .home-detail ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+#home .home-detail li.no{opacity:.6}
+#home .home-row{display:flex;align-items:center;gap:6px;font-size:14px;border-bottom:1px dotted #000;padding:2px 0}
+#home .stockHead{display:flex;justify-content:space-between;font-size:13px;border-bottom:2px solid #000}
+#home .home-back{min-height:48px;background:#000;color:#fff;border:2px solid #000;font-family:inherit;font-size:14px}
+.portal-btn{grid-column:1/-1;min-height:40px}
+#home .home-detail li{display:flex;align-items:center;gap:6px}
