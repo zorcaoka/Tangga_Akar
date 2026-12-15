@@ -2281,3 +2281,26 @@ body,
 .inv-actions button{flex:1;font-size:12px;padding:6px 4px}
 .inv-box .inv-list{max-height:34vh;max-height:34dvh}
 .pause-box .pause-actions.inv-actions{display:flex;flex-direction:row;gap:6px}
+
+/* ---- Inventory: gaya 1-bit retro, mengikuti mockup opsi 1 ---- */
+.pause-box.inv-box{padding:8px 10px;border-width:2px;font-size:13px}
+.inv-box .inv-head{border-bottom:1px solid #fff;padding-bottom:4px;margin-bottom:4px}
+.inv-box .inv-head h2{font-size:14px;letter-spacing:.05em}
+.inv-box .inv-slots{display:flex;justify-content:space-between;font-size:12px;margin:0 0 4px;letter-spacing:0}
+.inv-box .inv-state{border:1px solid #fff;border-style:solid;padding:3px 6px;font-size:12px;margin:0 0 4px;letter-spacing:.03em}
+.inv-box .inv-list{border:0;gap:0}
+.inv-box .inv-item,.inv-box .inv-item[class*="rar"]{border-left:0}
+.inv-box .inv-row{display:flex;align-items:center;gap:6px;min-height:30px;padding:2px 4px;border:0;border-bottom:1px dotted #555;font-size:13px}
+.inv-box .inv-row .inv-chk{white-space:pre;font-size:12px;width:26px;flex:none}
+.inv-box .inv-row .inv-main{flex:1;display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-box .inv-row .inv-main small{display:inline;font-size:12px;opacity:1}
+.inv-box .inv-row .inv-val{font-size:13px}
+.inv-box .inv-panel{border-width:1px;min-height:104px;margin-top:4px;padding:5px 7px}
+.inv-box .inv-panel b{font-size:13px;letter-spacing:.03em}
+.inv-box .inv-trash{min-height:30px;min-width:0;padding:2px 8px;border-width:1px;font-size:12px}
+.inv-box .inv-actions{border-top:1px solid #fff;margin-top:6px;padding-top:4px;gap:0}
+.inv-box .inv-actions button{border:0;background:transparent;color:#fff;font-size:12px;min-height:34px;white-space:nowrap}
+.inv-box .inv-actions button.primary{background:transparent;color:#fff}
+.inv-box .inv-actions button:disabled{opacity:.35}
+.inv-box .inv-actions button+button{border-left:1px solid #fff}
+.inv-box .inv-row .inv-main b,.inv-box .inv-row .inv-main small{display:inline !important}

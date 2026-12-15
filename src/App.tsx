@@ -1625,11 +1625,11 @@ export default function App() {
                 <span className="inv-coin">● {hud.pts}</span>
               </div>
               <div className="inv-slots" aria-hidden="true">
-                {'■'.repeat(n)}
-                {'□'.repeat(Math.max(0, hud.maxLoad - n))}
+                <span>Slot: {'■'.repeat(n)}{'□'.repeat(Math.max(0, hud.maxLoad - n))}</span>
+                <span>{n}/{hud.maxLoad}</span>
               </div>
               <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
-                {hud.cargoSorted ? 'RAPI: zona lebar, jarum lambat' : 'BERANTAKAN: zona sempit, jarum cepat'}
+                {hud.cargoSorted ? '✔ RAPI: ZONA LEBAR, JARUM LAMBAT' : '⚠ BERANTAKAN: ZONA SEMPIT, JARUM CEPAT'}
               </div>
               <div className="inv-list" role="listbox" aria-label="Isi tumpukan, dari atas ke bawah">
                 {n === 0 && <small>Tidak membawa peti.</small>}
@@ -1654,14 +1654,12 @@ export default function App() {
                           onContextMenu={(e) => e.preventDefault()}
                           onClick={() => tapRow(i)}
                         >
-                          {invMode && <span className="inv-chk">{mark ? '■' : '□'}</span>}
-                          <ItemIcon name={c.n} tier={c.t} sp={c.sp} size={28} />
+                          <span className="inv-chk">
+                            {invMode ? (mark ? '[✓]' : '[ ]') : open ? '[▶]' : i === n - 1 ? '[▲]' : '   '}
+                          </span>
+                          <ItemIcon name={c.n} tier={c.t} sp={c.sp} size={20} />
                           <span className="inv-main">
-                            <b>
-                              {i === n - 1 ? '▲ ' : ''}
-                              {c.n}
-                            </b>
-                            <small>{'★'.repeat(r)}</small>
+                            <b>{c.n}</b> <small>{'★'.repeat(r)}</small>
                           </span>
                           <span className="inv-val">● {cratePrice({ t: c.t, q: c.q, r: c.r, sp: c.sp })}</span>
                         </button>
@@ -1705,7 +1703,7 @@ export default function App() {
                 return (
                   <div className="inv-panel">
                     <b>
-                      {c.n} [{RARITY_NAMES[r - 1].toUpperCase()}]
+                      {c.n.toUpperCase()} [{RARITY_NAMES[r - 1].toUpperCase()}]
                     </b>
                     <small>
                       Ukuran {CRATE_TIERS[c.t]?.label} · kondisi {qualityLabel(c.q)} ({Math.round(c.q * 100)}%)
@@ -1715,7 +1713,7 @@ export default function App() {
                       {c.sp ? ` ${SPECIAL_INFO[c.sp]}` : ''}
                     </small>
                     <div className="inv-dfoot">
-                      <span>Nilai jual ● {val(c)}</span>
+                      <span>Nilai jual: ● {val(c)}</span>
                       <button
                         type="button"
                         className={`inv-trash${invConfirm ? ' danger' : ''}`}
@@ -1723,7 +1721,7 @@ export default function App() {
                         onClick={askDel}
                       >
                         <TrashIcon size={20} />
-                        <b>{invConfirm ? 'YAKIN?' : 'BUANG'}</b>
+                        <b>{invConfirm ? "YAKIN?" : "BUANG"}</b>
                       </button>
                     </div>
                   </div>
@@ -1744,17 +1742,17 @@ export default function App() {
                     }
                   }}
                 >
-                  {invMode ? 'BATAL' : 'PILIH BANYAK'}
+                  {invMode ? '[ BATAL ]' : '[ PILIH BANYAK ]'}
                 </button>
                 <button
                   type="button"
                   disabled={n < 2 || hud.cargoSorted}
                   onClick={() => engineRef.current?.sortCargo()}
                 >
-                  RAPIKAN
+                  [ RAPIKAN ]
                 </button>
                 <button type="button" className="primary" onClick={closeInventory}>
-                  TUTUP
+                  [ TUTUP ]
                 </button>
               </div>
             </div>
