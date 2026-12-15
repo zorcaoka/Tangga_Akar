@@ -17,7 +17,7 @@ import {
   qualityLabel,
   upgradeCost,
 } from './game/constants';
-import { CrateIcon, TrashIcon } from './CrateIcon';
+import { ItemIcon, TrashIcon } from './CrateIcon';
 import { GameEngine } from './game/engine';
 import { loadSaveData } from './game/storage';
 import type {
@@ -1677,7 +1677,7 @@ export default function App() {
                           onClick={() => tapRow(i)}
                         >
                           {invMode && <span className="inv-chk">{mark ? '■' : '□'}</span>}
-                          <CrateIcon tier={c.t} sp={c.sp} size={26} />
+                          <ItemIcon name={c.n} tier={c.t} sp={c.sp} size={28} />
                           <span className="inv-main">
                             <b>
                               {i === n - 1 ? '▲ ' : ''}
@@ -1843,7 +1843,7 @@ export default function App() {
                           className={`rc-row${shown(i) ? ' in' : ' wait'}`}
                         >
                           <span className="rc-name">
-                            <CrateIcon tier={Math.max(0, CRATE_TIERS.findIndex((t) => t.label === row.tierLabel))} sp={row.special} size={22} />
+                            <ItemIcon name={row.name} tier={Math.max(0, CRATE_TIERS.findIndex((t) => t.label === row.tierLabel))} sp={row.special} size={24} />
                             {row.name}
                             {row.special && (
                               <em className="recap-sp">
@@ -1932,7 +1932,7 @@ export default function App() {
                       aria-expanded={stockOpen === st.key}
                       onClick={() => setStockOpen(stockOpen === st.key ? null : st.key)}
                     >
-                      <CrateIcon tier={st.t} sp={st.sp} size={28} />
+                      <ItemIcon name={st.n} tier={st.t} sp={st.sp} size={30} />
                       <span>
                         {st.n} <em>×{st.c}</em>
                         <small>{'★'.repeat(st.r)}</small>
@@ -2067,7 +2067,7 @@ export default function App() {
                   <div className="catalog-detail">
                     {it && known ? (
                       <>
-                        <CrateIcon tier={Math.min(2, Math.floor((it.rarity - 1) / 2))} size={40} />
+                        <ItemIcon name={it.name} size={44} />
                         <div>
                           <b>{it.name}</b>
                           <small>{'★'.repeat(it.rarity)} {RARITY_NAMES[it.rarity - 1]}</small>
@@ -2100,6 +2100,9 @@ export default function App() {
                         <span className="ci-count">
                           {unlocked ? `×${entry!.count}` : '---'}
                         </span>
+                      </div>
+                      <div className="ci-icon">
+                        <ItemIcon name={unlocked ? item.name : '?'} size={32} />
                       </div>
                       <div className="ci-name">{unlocked ? item.name : '???'}</div>
                       {unlocked && (entry!.fragile || entry!.vib) && (

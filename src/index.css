@@ -2269,3 +2269,5 @@ body,
 .stockItem.sel .row.stock{background:#fff;color:#000}
 .stockItem.sel .row.stock .crate-icon{filter:invert(1)}
 #upg .box .station-footer .catalog-btn,#upg .box .station-footer .cl{font-size:12px;min-height:44px;margin:0}
+.ci-icon{display:flex;justify-content:center;margin:2px 0}
+.catalog-item.locked .ci-icon{opacity:.45}
