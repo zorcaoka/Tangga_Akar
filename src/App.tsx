@@ -1562,7 +1562,7 @@ export default function App() {
                   setCatalogOpen(true);
                 }}
               >
-                KOLEKSI ({discoveredCount}/25) &amp; REKOR ({hud.achievements.length}/{ACHIEVEMENTS.length})
+                KOLEKSI {discoveredCount}/25 · REKOR {hud.achievements.length}/{ACHIEVEMENTS.length}
               </button>
             </div>
           </div>
@@ -1793,9 +1793,11 @@ export default function App() {
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2 id="upT">{hud.recap ? 'REKAP POS' : 'POS'}</h2>
-            <div className="pt" id="upPts">
-              Koin: ● {hud.pts}
+            <div className="st-head">
+              <h2 id="upT">{hud.recap ? 'REKAP POS' : 'POS'}</h2>
+              <div className="pt" id="upPts">
+                Koin: ● {hud.pts}
+              </div>
             </div>
             <div className="st-tabs" role="tablist">
               {hud.recap && (
@@ -1911,7 +1913,7 @@ export default function App() {
             {stTab === 'gudang' && (
             <div id="upStock">
               <div className="stockHead">
-                <span>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</span>
+                <span>{hud.inventory.reduce((a, s) => a + s.c, 0)} ITEM</span>
                 <button
                   type="button"
                   disabled={hud.inventory.length === 0}
@@ -1922,7 +1924,7 @@ export default function App() {
               </div>
               {hud.inventory.length === 0 && <small>Gudang kosong. Setor peti di pos untuk mengisinya.</small>}
               {hud.inventory.map((st) => (
-                <div className="stockItem" key={st.key}>
+                <div className={`stockItem${stockOpen === st.key ? ' sel' : ''}`} key={st.key}>
                   <div className="row stock">
                     <button
                       type="button"
@@ -1940,15 +1942,6 @@ export default function App() {
                       JUAL ● {st.unitValue}
                     </button>
                   </div>
-                  {stockOpen === st.key && (
-                    <p className="stockDesc">
-                      <b>{RARITY_NAMES[Math.min(5, Math.max(1, st.r)) - 1]}</b> · {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
-                      {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
-                      <br />
-                      {ITEM_DESC[st.n] ?? 'Artefak tanpa catatan.'}
-                      {st.sp ? ` ${SPECIAL_INFO[st.sp]}` : ''}
-                    </p>
-                  )}
                 </div>
               ))}
             </div>
@@ -1980,12 +1973,32 @@ export default function App() {
             )}
 
             <div className="station-footer">
+              {stTab === 'gudang' && (() => {
+                const st = hud.inventory.find((x) => x.key === stockOpen);
+                return (
+                  <div className="st-inspect" aria-live="polite">
+                    {st ? (
+                      <>
+                        <b>INSPEKSI: {st.n}</b>
+                        <span>
+                          {RARITY_NAMES[Math.min(5, Math.max(1, st.r)) - 1]} · {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
+                          {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
+                        </span>
+                        <span>{ITEM_DESC[st.n] ?? 'Artefak tanpa catatan.'}</span>
+                        {st.sp && <span>{SPECIAL_INFO[st.sp]}</span>}
+                      </>
+                    ) : (
+                      <span>Ketuk satu bahan untuk memeriksanya.</span>
+                    )}
+                  </div>
+                );
+              })()}
               <button
                 type="button"
                 className="catalog-btn"
                 onClick={() => setCatalogOpen(true)}
               >
-                KOLEKSI ({discoveredCount}/25) &amp; REKOR ({hud.achievements.length}/{ACHIEVEMENTS.length})
+                KOLEKSI {discoveredCount}/25 · REKOR {hud.achievements.length}/{ACHIEVEMENTS.length}
               </button>
               <button
                 type="button"

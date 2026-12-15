@@ -2258,3 +2258,14 @@ body,
 .inv-box .inv-list{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .inv-box .inv-list{max-height:50vh;max-height:50dvh}
 .inv-box .inv-item{flex:0 0 auto}
+
+/* ---- Rekap pos: split HUD (panel inspeksi di bawah) ---- */
+.st-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.st-head h2{margin:0}
+.st-head .pt{margin:0;white-space:nowrap}
+#upg .box .station-footer{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.st-inspect{grid-column:1/-1;border:2px solid #fff;padding:6px 8px;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.3;min-height:84px;background:#000}
+.st-inspect b{letter-spacing:.06em}
+.stockItem.sel .row.stock{background:#fff;color:#000}
+.stockItem.sel .row.stock .crate-icon{filter:invert(1)}
+#upg .box .station-footer .catalog-btn,#upg .box .station-footer .cl{font-size:12px;min-height:44px;margin:0}
