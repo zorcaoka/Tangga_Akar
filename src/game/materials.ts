@@ -8,6 +8,8 @@ export interface WorldMaterials {
   moss: THREE.MeshStandardMaterial;
   wall: THREE.MeshStandardMaterial;
   shroom: THREE.MeshStandardMaterial;
+  vine: THREE.MeshStandardMaterial;
+  glow: THREE.MeshBasicMaterial;
   win: THREE.MeshBasicMaterial;
   cyc: THREE.MeshBasicMaterial;
   claw: THREE.MeshStandardMaterial;
@@ -64,6 +66,17 @@ export function createWorldMaterials(
     emissive: 0x181818,
   });
 
+  // Tanaman menggantung / lumut tebal: abu gelap, kasar.
+  const vine = new THREE.MeshStandardMaterial({
+    color: 0x6e6e6e,
+    roughness: 1,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+
+  // Tanaman berpendar: tidak terpengaruh cahaya (selalu terang), berdenyut lewat warna di engine.
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
   const win = new THREE.MeshBasicMaterial({
     map: textures.windowPane,
     fog: false,
@@ -97,6 +110,8 @@ export function createWorldMaterials(
     moss,
     wall,
     shroom,
+    vine,
+    glow,
     win,
     cyc,
     claw,
@@ -109,6 +124,8 @@ export function createWorldMaterials(
     moss,
     wall,
     shroom,
+    vine,
+    glow,
     win,
     cyc,
     claw,

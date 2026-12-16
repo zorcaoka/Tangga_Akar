@@ -174,6 +174,112 @@ function shroomCluster(
   }
 }
 
+// ---- Ornamen hutan berpendar ----
+// Lumut: gundukan pipih menghadap arah `dir` (keluar dari permukaan).
+function mossLump(list: THREE.BufferGeometry[], pos: THREE.Vector3, dir: THREE.Vector3, r: number, seed: number): void {
+  const g = new THREE.IcosahedronGeometry(r, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = [Math.round(p.getX(i) * 40), Math.round(p.getY(i) * 40), Math.round(p.getZ(i) * 40)];
+    const f = 1 + (hash3(k[0], k[1], k[2] + seed) - 0.5) * 0.35;
+    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.38, p.getZ(i) * f);
+  }
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  g.applyMatrix4(new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)));
+  list.push(g);
+}
+
+// Helai daun: kerucut pipih dengan ujung menunjuk `dir`.
+function leafBlade(list: THREE.BufferGeometry[], pos: THREE.Vector3, dir: THREE.Vector3, len: number, w: number): void {
+  const g = new THREE.ConeGeometry(w, len, 4);
+  g.scale(1, 1, 0.22);
+  g.translate(0, len / 2, 0);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  g.applyMatrix4(new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)));
+  list.push(g);
+}
+
+function bulb(list: THREE.BufferGeometry[], pos: THREE.Vector3, r: number): void {
+  const g = new THREE.IcosahedronGeometry(r, 0);
+  g.translate(pos.x, pos.y, pos.z);
+  list.push(g);
+}
+
+// Tanaman menggantung (atau akar bila tebal): jatuh dari `anchor` dengan goyangan, berdaun, kadang beraksen manik berpendar.
+function hangingPlant(
+  stemList: THREE.BufferGeometry[],
+  leafList: THREE.BufferGeometry[],
+  glowList: THREE.BufferGeometry[],
+  anchor: THREE.Vector3,
+  len: number,
+  thick: number,
+  rng: () => number,
+  leaves: boolean,
+  beads: boolean,
+): void {
+  const pts: THREE.Vector3[] = [anchor.clone()];
+  const sx = (rng() - 0.5) * 0.5;
+  const sz = (rng() - 0.5) * 0.5;
+  for (let s = 1; s <= 4; s++) {
+    const t = s / 4;
+    pts.push(
+      new THREE.Vector3(
+        anchor.x + sx * Math.sin(t * 2.4) * len * 0.35,
+        anchor.y - len * t,
+        anchor.z + sz * Math.sin(t * 2.4) * len * 0.35,
+      ),
+    );
+  }
+  stemList.push(taperTube(pts, thick, thick * 0.25, 10, 4, 0.15));
+  for (let s = 1; s < pts.length; s++) {
+    const p = pts[s];
+    if (leaves && rng() < 0.85) {
+      const side = new THREE.Vector3(rng() - 0.5, -0.25, rng() - 0.5);
+      leafBlade(leafList, p, side, 0.28 + rng() * 0.32, 0.07 + rng() * 0.05);
+      if (rng() < 0.5) leafBlade(leafList, p, side.clone().multiplyScalar(-1).setY(-0.35), 0.22 + rng() * 0.25, 0.06);
+    }
+    if (beads && rng() < 0.7) bulb(glowList, p, 0.05 + rng() * 0.05);
+  }
+  if (beads) bulb(glowList, pts[pts.length - 1], 0.08 + rng() * 0.05);
+}
+
+// Tanaman berpendar tumbuh: beberapa tangkai melengkung dengan bola cahaya di ujung dan daun kecil.
+function glowPlant(
+  stemList: THREE.BufferGeometry[],
+  leafList: THREE.BufferGeometry[],
+  glowList: THREE.BufferGeometry[],
+  base: THREE.Vector3,
+  dir: THREE.Vector3,
+  rng: () => number,
+  scale: number,
+): void {
+  const up = dir.clone().normalize();
+  const side = new THREE.Vector3(-up.z, 0, up.x);
+  if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+  side.normalize();
+  const n = 3 + ((rng() * 3) | 0);
+  for (let i = 0; i < n; i++) {
+    const h = (0.5 + rng() * 0.8) * scale;
+    const bend = (rng() - 0.5) * 0.9 * scale;
+    const a = new THREE.Vector3((rng() - 0.5) * 0.25, 0, (rng() - 0.5) * 0.25);
+    const p0 = base.clone().add(a);
+    const p1 = p0.clone().addScaledVector(up, h * 0.5).addScaledVector(side, bend * 0.4);
+    const p2 = p0.clone().addScaledVector(up, h).addScaledVector(side, bend);
+    const p3 = p2.clone().addScaledVector(up, h * 0.12).addScaledVector(side, bend * 0.25).setY(p2.y - 0.1 * scale);
+    stemList.push(taperTube([p0, p1, p2, p3], 0.03 * scale, 0.012, 8, 4));
+    bulb(glowList, p3, (0.07 + rng() * 0.07) * scale);
+    if (rng() < 0.7) leafBlade(leafList, p1, side.clone().multiplyScalar(rng() < 0.5 ? 1 : -1).addScaledVector(up, 0.5), (0.25 + rng() * 0.25) * scale, 0.06 * scale);
+  }
+  // Sedikit bunga kecil di sekitar pangkal
+  for (let i = 0; i < 2; i++) {
+    bulb(
+      glowList,
+      base.clone().addScaledVector(side, (rng() - 0.5) * 0.4 * scale).addScaledVector(up, 0.06 * scale),
+      0.04 + rng() * 0.03,
+    );
+  }
+}
+
 function mergeNormalized(geometries: THREE.BufferGeometry[], keepUv: boolean): THREE.BufferGeometry | null {
   if (!geometries.length) return null;
   const prepared = geometries.map((g) => {
@@ -345,6 +451,56 @@ export class WorldManager {
       shroomCluster(shG, p, p.clone().setY(0).normalize(), rng, 3 + ((rng() * 4) | 0), 1);
     }
 
+    // Ornamen hutan berpendar (rng terpisah agar dekor lama tidak berubah): lumut, tanaman dan akar
+    // menggantung, serta tanaman berpendar ala hutan bercahaya.
+    const orn = rngFor(c * 57 + 11);
+    const vineG: THREE.BufferGeometry[] = [];
+    const glowG: THREE.BufferGeometry[] = [];
+    for (let i = c * SPT; i < (c + 1) * SPT; i++) {
+      if (isGapStep(i)) continue;
+      const a = stepAngle(i);
+      const top = (i + 1) * STEP_H;
+      // Lumut di permukaan tangga (dekat batang, jauh dari jalur peti).
+      if (orn() < 0.5) {
+        const p = polar(1.9 + orn() * 2.7, a + (orn() - 0.5) * DT * 0.7, top + 0.01);
+        mossLump(mossG, p, new THREE.Vector3(0, 1, 0), 0.22 + orn() * 0.4, i);
+      }
+      // Tanaman dan akar menggantung dari bawah tangga.
+      if (orn() < 0.4) {
+        const p = polar(2.4 + orn() * 3.2, a + (orn() - 0.5) * DT * 0.8, top - 0.58);
+        hangingPlant(vineG, vineG, glowG, p, 1.0 + orn() * 2.6, 0.035 + orn() * 0.02, orn, true, orn() < 0.35);
+      }
+      if (orn() < 0.28) {
+        const p = polar(3.0 + orn() * 2.6, a + (orn() - 0.5) * DT * 0.6, top - 0.55);
+        hangingPlant(barkG, vineG, glowG, p, 2.0 + orn() * 3.4, 0.07 + orn() * 0.06, orn, false, false);
+      }
+      // Tanaman berpendar tumbuh di dekat batang pohon.
+      if (orn() < 0.3) {
+        const p = polar(1.95 + orn() * 0.7, a + (orn() - 0.5) * DT * 0.7, top + 0.02);
+        glowPlant(vineG, vineG, glowG, p, new THREE.Vector3(0, 1, 0), orn, 0.7 + orn() * 0.5);
+      }
+    }
+    // Lumut tebal dan tanaman berpendar di batang pohon, menjuntai dari dinding.
+    for (let k = 0; k < 7; k++) {
+      const y = y0 + orn() * CHUNK_H;
+      const a = orn() * TAU;
+      const p = polar(trunkRadius(y) * 0.99, a, y);
+      mossLump(mossG, p, p.clone().setY(0), 0.5 + orn() * 0.8, k + c * 7);
+    }
+    for (let k = 0; k < 5; k++) {
+      const y = y0 + orn() * CHUNK_H;
+      const a = orn() * TAU;
+      const p = polar(trunkRadius(y) * 0.97, a, y);
+      const out = p.clone().setY(0).normalize();
+      glowPlant(vineG, vineG, glowG, p, out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.35, 0)), orn, 0.8 + orn() * 0.6);
+    }
+    for (let k = 0; k < 6; k++) {
+      // Sulur panjang dari atas chunk, tersangkut di batang.
+      const a = orn() * TAU;
+      const p = polar(trunkRadius(y1) * 1.04, a, y1 - 0.1);
+      hangingPlant(vineG, vineG, glowG, p, 3 + orn() * 4, 0.05 + orn() * 0.03, orn, true, orn() < 0.5);
+    }
+
     // Base floor, giant roots, and scatter rocks for chunk 0
     if (c === 0) {
       const ground = new THREE.CircleGeometry(WALL_R, 48);
@@ -408,6 +564,15 @@ export class WorldManager {
       mm.receiveShadow = true;
       grp.add(mm);
     }
+
+    const vineM = mergeNormalized(vineG, false);
+    if (vineM) {
+      const vm = new THREE.Mesh(vineM, this.materials.vine);
+      vm.receiveShadow = true;
+      grp.add(vm);
+    }
+    const glowM = mergeNormalized(glowG, false);
+    if (glowM) grp.add(new THREE.Mesh(glowM, this.materials.glow));
 
     const shM = mergeNormalized(shG, false);
     if (shM) {

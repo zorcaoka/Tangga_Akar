@@ -992,6 +992,7 @@ void main(){
 
     if (isPlaying || isStation) {
       this.elapsed += activeDt;
+      this.materials.glow.color.setScalar(0.82 + 0.18 * Math.sin(this.elapsed * 2.2));
       this.accumulator += activeDt;
       while (this.accumulator >= FIXED_DT) {
         this.sim.fixedUpdate(FIXED_DT);
