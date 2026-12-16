@@ -4,7 +4,6 @@ import { TAU, rngFor } from './constants';
 export interface SharedTextures {
   bark: THREE.CanvasTexture;
   stone: THREE.CanvasTexture;
-  crack: THREE.CanvasTexture;
   brick: THREE.CanvasTexture;
   windowPane: THREE.CanvasTexture;
   crate: THREE.CanvasTexture;
@@ -95,31 +94,6 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
         for (let k = 0; k < 5; k++) {
           x += (r0() - 0.5) * 30;
           y += (r0() - 0.5) * 30;
-          g.lineTo(x, y);
-        }
-        g.stroke();
-      }
-    },
-    [1, 1],
-    aniso,
-  );
-
-  const crack = createCanvasTexture(
-    128,
-    128,
-    (g, w, h) => {
-      g.fillStyle = '#626262';
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#080808';
-      for (let i = 0; i < 10; i++) {
-        g.lineWidth = 2 + (i % 3);
-        g.beginPath();
-        let x = r0() * w;
-        let y = r0() * h;
-        g.moveTo(x, y);
-        for (let k = 0; k < 6; k++) {
-          x += (r0() - 0.5) * 38;
-          y += (r0() - 0.5) * 38;
           g.lineTo(x, y);
         }
         g.stroke();
@@ -292,11 +266,10 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
     aniso,
   );
 
-  const all = [bark, stone, crack, brick, windowPane, crate, glow, halo, shadowBack, stationSign];
+  const all = [bark, stone, brick, windowPane, crate, glow, halo, shadowBack, stationSign];
   return {
     bark,
     stone,
-    crack,
     brick,
     windowPane,
     crate,

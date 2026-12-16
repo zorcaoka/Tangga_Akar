@@ -168,26 +168,14 @@ export function DevPanel({
             <button type="button" onClick={() => engine?.dev('fall')}>
               Jatuh
             </button>
-            <button type="button" onClick={() => engine?.dev('fallPit')}>
-              Jatuh ke lubang
+            <button type="button" onClick={() => engine?.dev('lavaClose')}>
+              Dekatkan lava
             </button>
-            <button type="button" onClick={() => engine?.dev('edge')}>
-              Tepi runtuh
+            <button type="button" onClick={() => engine?.dev('lavaSurge')}>
+              Lava +8 tangga
             </button>
-            <button type="button" onClick={() => engine?.dev('danger')}>
-              Tanda bahaya
-            </button>
-            <button type="button" onClick={() => engine?.dev('barrel')}>
-              Tong menggelinding
-            </button>
-            <button type="button" onClick={() => engine?.dev('jump')}>
-              Lompat
-            </button>
-            <button type="button" onClick={() => engine?.dev('skillWind')}>
-              Skill angin
-            </button>
-            <button type="button" onClick={() => engine?.dev('skillJump')}>
-              Skill lompat
+            <button type="button" onClick={() => engine?.dev('lavaReset')}>
+              Turunkan lava
             </button>
             <button type="button" onClick={() => engine?.dev('checkpoint')}>
               Checkpoint

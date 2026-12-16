@@ -2,36 +2,42 @@ import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
   ALL_CATALOG_ITEMS,
+  BAL_LAVA_SLOW_PER_LEVEL,
   BASE_LOAD,
   CRATE_BASE_SIZE,
   CRATE_TIERS,
-  DANGER_WINDOW,
-  DANGER_WINDOW_DARK,
   CONSUMABLES,
   CONSUMABLE_BY_ID,
-  BARREL_CLEAR_HEIGHT,
-  BARREL_HIT_RADIUS,
-  BARREL_SPAWN_AHEAD,
-  BARREL_SPEED,
-  JUMP_COOLDOWN,
-  JUMP_DURATION,
-  JUMP_HEIGHT,
   CRAFT_MATERIALS,
   DEV_ARTIFACT_GRANT_COUNT,
-  DEV_EDGE_SEARCH_MAX,
   DEV_RESCUE_MIN_OFFSET,
-  GLOVES_OMEGA_CUT,
+  GLOVES_SPEED_MULT,
+  GRIP_SPEED_PER_LEVEL,
   LANTERN_DRAIN_MULT,
+  LAVA_ALT_SCALE_DIV,
+  LAVA_BASE_SPEED,
+  LAVA_BURN_JUMP_STEPS,
+  LAVA_CLOSE_STEPS,
+  LAVA_CRIT_STEPS,
+  LAVA_MAX_SPEED,
+  LAVA_POST_HIT_GAP,
+  LAVA_RESCUE_SAFE_GAP,
+  LAVA_RETURN_SAFE_STEPS,
+  LAVA_ROPE_JUMP_STEPS,
+  LAVA_RUBBER_DIST,
+  LAVA_RUBBER_MAX_BONUS,
+  LAVA_SPEED_PER_TIER,
+  LAVA_START_GRACE_SEC,
+  LAVA_START_STEP,
   MAT_MAX,
   PERMANENTS,
   PORTAL_ENABLED,
   RECIPES,
   SKILL_COSTS,
   type RecipeNeed,
-  EDGE_TEETER_DUR,
   OIL_BOTTLE_AMOUNT,
-  SPIKES_CHARGES,
-  SPIKES_WIDTH_BONUS,
+  SPIKES_BOOST_SEC,
+  SPIKES_SPEED_MULT,
   type ConsumableId,
   RESCUE_CARRY_DUR,
   RESCUE_LIFT_DUR,
@@ -39,23 +45,6 @@ import {
   RESCUE_REACH_DUR,
   RESCUE_RELEASE_DUR,
   RESCUE_STABLE_AFTER,
-  SKILL_ARC,
-  SKILL_PASSES_TO_MISS,
-  SKILL_ATTEMPTS,
-  SKILL_GAP,
-  SKILL_HITS_NEEDED,
-  SKILL_LEAD_IN,
-  SKILL_RESULT_FLASH,
-  SKILL_STABILIZE,
-  WIND_COOLDOWN_SEC,
-  WIND_DUR_MAX,
-  WIND_DUR_MIN,
-  ledgeWindow,
-  skillOmega,
-  skillSweetWidth,
-  FRAGILE_COLLAPSE_DELAY,
-  FRAGILE_CRACK_SHAKE,
-  HANG_CLIMB_DURATION,
   HITSTOP_GAMEOVER_MS,
   HITSTOP_LAND_MS,
   MAX_LOAD,
@@ -64,14 +53,12 @@ import {
   OIL_DRAIN_MOVE,
   OIL_DRAIN_PER_CRATE,
   OIL_PICKUP_AMOUNT,
-  PIT_FALL_MIN_SLIDE,
   RUN_FALL_LIMIT,
   SPT,
   STATION_INTERVAL,
   STEP_DIST,
   STEP_H,
   STORY_LINES,
-  TAU,
   ZONE_NAMES,
   balanceK,
   clamp,
@@ -87,8 +74,6 @@ import {
   rollCrateSpecial,
   rewardMaterialRarity,
   rollRarity,
-  stairHazardType,
-  stepAngle,
 } from './constants';
 import type { CrateManager } from './crates';
 import type { CyclopsWatcher } from './environment';
@@ -105,7 +90,6 @@ import type {
   CatalogEntry,
   ContractHudStatus,
   FallState,
-  FragileStone,
   GameFlowState,
   GameOverStats,
   HudSnapshot,
@@ -117,8 +101,6 @@ import type {
   PuttingState,
   RecapResult,
   RecapRow,
-  SkillOverlay,
-  StairHazardType,
   StationContract,
   UpgradeKey,
   UpgradeLevels,
@@ -126,15 +108,6 @@ import type {
   WorldOilPickup,
 } from './types';
 import type { WorldManager } from './world';
-
-// Jeda antar angin (detik, acak seragam) per zona: Akar Dangkal, Hutan Jamur, Akar Berbisik, Menara Tua.
-
-interface ActiveWind {
-  dir: -1 | 1;
-  timer: number;
-  force: number;
-}
-
 
 export interface PendingPickupRaw {
   id: number;
@@ -145,24 +118,10 @@ export interface PendingPickupRaw {
   worldZ: number;
 }
 
-interface SkillState {
-  source: 'wind' | 'jump';
-  total: number; // jumlah percobaan
-  need: number; // hit minimum untuk lolos
-  pass: number; // sapuan jarum yang sudah lewat tanpa ditekan pada percobaan ini
-  attempt: number;
-  phase: 'lead' | 'sweep' | 'gap';
-  t: number;
-  angle: number;
-  dir: 1 | -1;
-  center: number;
-  width: number;
-  omega: number;
-  sorted: boolean;
-  results: ('hit' | 'miss')[];
-  flash: 'hit' | 'miss' | null;
-  flashT: number;
-}
+let globalLogId = 1;
+let globalPickupEventSeq = 0;
+let globalPointsEventSeq = 0;
+let globalAchievementEventSeq = 0;
 
 export class GameSimulation {
   public flow: GameFlowState = 'title';
@@ -186,31 +145,24 @@ export class GameSimulation {
 
   public oil = 100;
   public oilDepletedThisLeg = false;
-  public wind: ActiveWind | null = null;
-  private windCd = 4;
-  // Skill check keseimbangan (hanya dipicu Lantai Licin atau Angin).
-  public skill: SkillState | null = null;
-  // Tepi lubang: teeter (animasi hampir jatuh, menahan pemain) lalu ready (boleh lompat lewat skill check 1x).
-  public edge: { phase: 'teeter' | 'ready'; t: number } | null = null;
+  public lavaStep = LAVA_START_STEP;
+  public lavaActive = false;
+  private lavaWaitTimer = LAVA_START_GRACE_SEC;
+  private lavaHitCooldown = 0;
+  private lavaRumbleTimer = 0;
+  private prevLavaGapBucket = -1;
+  private prevLavaClose = false;
+  private prevLavaCrit = false;
+  public gameOverReason: 'lava' | 'fall' = 'fall';
+
   // Checkpoint: pos terakhir yang pernah dikunjungi. Jatuh ke-4 diselamatkan tangan Cyclops ke sini.
   public checkpointIdx = 0;
   public rescue: RescueState | null = null;
-  public slipTilt = 0; // kemiringan sprite saat terpeleset
-  private stableT = 0; // kebal hazard setelah lolos skill check
-  // Tong menggelinding: pos dalam satuan anak tangga (turun). jumpT < 0 = tidak sedang melompat.
-  public barrel: { pos: number; hit: boolean; passed: boolean; roll: number } | null = null;
-  public jumpT = -1;
-  private jumpCd = 0;
+  private stableT = 0;
   private skillBanner: { text: string; t: number } | null = null;
   private loadTip = false; // tooltip beban: muncul saat mengambil peti, hilang saat berjalan lagi
-  // Batu rapuh, lubang, danger (Bagian 9). Status disimpan di sini agar selamat dari rebuild chunk.
   public runSeed = 0;
-  public readonly fragile = new Map<number, FragileStone>();
-  public danger: { t: number; win: number } | null = null;
-  public climb: { to: number } | null = null;
   public runFalls = 0;
-  private dangerSeq = 0;
-  private pendingSlip = false;
   private zoneSeen = new Set<number>();
   private simTime = 0;
   private oilPanicTimer = 0;
@@ -234,7 +186,7 @@ export class GameSimulation {
   public items: Record<string, number>;
   public mats: Record<string, number>;
   public crafted: string[];
-  public spikeCharges = 0;
+  public spikeTimer = 0;
   public upgrades: UpgradeLevels;
   public audioSettings: AudioSettings;
   public catalog: Record<string, CatalogEntry>;
@@ -253,18 +205,14 @@ export class GameSimulation {
   private hintTimer = 0;
   private crateSpawnTimer = 9;
   private pickSeen = false;
-  private nextLogId = 1;
   private logTimers = new Map<number, number>();
   private hudDirty = true;
   private prevOilWarn = false;
   private prevOilEmpty = false;
   private prevBalAbsBucket = 0;
   private prevHazardSig = '';
-  private pickupEventSeq = 0;
   private pendingPickupRaw: PendingPickupRaw | null = null;
-  private pointsEventSeq = 0;
   private pendingPointsDelta = 0;
-  private achievementEventSeq = 0;
   private pendingAchievementEvents: AchievementEvent[] = [];
 
   private readonly audio: AudioEngine;
@@ -302,11 +250,6 @@ export class GameSimulation {
     this.audio.setSettings(this.audioSettings);
 
     this.newRunSeed();
-    this.crates.hazard = {
-      isPit: (k) => this.isPit(k),
-      isFragile: (k) => this.hazardAt(k) === 'fragile',
-    };
-    this.crates.onCrateLand = (k) => this.onCrateLanded(k);
   }
 
   private save(): void {
@@ -411,10 +354,10 @@ export class GameSimulation {
   }
 
   public useItem(id: ConsumableId): void {
-    if (this.flow !== 'playing' || this.skill || this.fallS || this.rescue || this.picking || this.putting) return;
+    if (this.flow !== 'playing' || this.fallS || this.rescue || this.picking || this.putting) return;
     const have = this.items[id] ?? 0;
     if (id === 'rope') {
-      this.addLog(have > 0 ? 'Tali pengaman aktif otomatis saat kamu hampir jatuh.' : 'Kamu tidak membawa tali pengaman.');
+      this.addLog(have > 0 ? 'Tali pengaman aktif otomatis saat lava atau jatuh mengancam.' : 'Kamu tidak membawa tali pengaman.');
       return;
     }
     if (have <= 0) {
@@ -431,13 +374,13 @@ export class GameSimulation {
       this.audio.playOilPickup();
       this.addLog(`Botol minyak dipakai (+${OIL_BOTTLE_AMOUNT}%).`);
     } else if (id === 'spikes') {
-      if (this.spikeCharges > 0) {
-        this.addLog('Sepatu berpaku sudah terpasang.');
+      if (this.spikeTimer > 0) {
+        this.addLog('Sepatu berpaku masih aktif.');
         return;
       }
-      this.spikeCharges = SPIKES_CHARGES;
+      this.spikeTimer = SPIKES_BOOST_SEC;
       this.audio.playWoodTap(0.8);
-      this.addLog(`Sepatu berpaku terpasang untuk ${SPIKES_CHARGES} skill check.`);
+      this.addLog(`Sepatu berpaku aktif (${SPIKES_BOOST_SEC}d): langkah naik lebih cepat!`);
     } else {
       return;
     }
@@ -487,7 +430,7 @@ export class GameSimulation {
     this.recap = null;
     this.save();
     this.audio.playScrape();
-    this.addLog('Portal terbuka. Kamu pulang ke Rumah.');
+    this.addLog('Portal terbuka. Kamu pulang ke Rumah — lava terhenti sementara.');
     this.hudDirty = true;
   }
 
@@ -495,8 +438,11 @@ export class GameSimulation {
     if (this.flow !== 'home') return;
     this.flow = 'station';
     this.recap = null;
+    this.lavaActive = true;
+    this.lavaStep = Math.min(this.lavaStep, this.idx - LAVA_RETURN_SAFE_STEPS);
+    this.lavaHitCooldown = 1.0;
     this.audio.playWoodTap(0.7);
-    this.addLog(`Kembali ke POS ${this.idx}.`);
+    this.addLog(`Kembali ke POS ${this.idx} — lava kembali mengejar dari bawah!`);
     this.hudDirty = true;
   }
 
@@ -630,7 +576,7 @@ export class GameSimulation {
   public consumePendingPointsGain(): PointsFeedbackEvent | null {
     if (this.pendingPointsDelta <= 0) return null;
     const ev: PointsFeedbackEvent = {
-      id: ++this.pointsEventSeq,
+      id: ++globalPointsEventSeq,
       delta: this.pendingPointsDelta,
     };
     this.pendingPointsDelta = 0;
@@ -656,7 +602,7 @@ export class GameSimulation {
         // Hadiah hanya diberikan sekali: id yang sudah ada di owned tidak pernah diproses ulang.
         const mat = this.grantRewardMaterial(spec.reward);
         this.pendingAchievementEvents.push({
-          id: ++this.achievementEventSeq,
+          id: ++globalAchievementEventSeq,
           title: spec.title,
           reward: spec.reward,
           material: mat,
@@ -713,27 +659,14 @@ export class GameSimulation {
     return this.cargo.length;
   }
 
-  // Peringatan dini: tangga di depan (idx+1) berhazard tong/angin. Angin saat jeda tidak berefek.
-  private aheadHazardText(): string | null {
-    const ht = this.hazardAt(this.idx + 1);
-    if (ht === 'barrel') return '▲ TONG MENGGELINDING DI DEPAN';
-    if (ht === 'wind' && this.windCd <= 0 && !this.wind) return '▲ ANGIN KENCANG DI DEPAN';
-    return null;
+  public get lavaY(): number {
+    return (this.lavaStep + 1) * STEP_H;
   }
 
-  public skillView(): SkillOverlay | null {
-    const sk = this.skill;
-    if (!sk) return null;
-    return {
-      phase: sk.phase,
-      angle: sk.angle,
-      sweetStart: sk.center - sk.width / 2,
-      sweetEnd: sk.center + sk.width / 2,
-      results: sk.results,
-      attempts: sk.total,
-      flash: sk.flash,
-      sorted: sk.sorted,
-    };
+  public getLavaGapSteps(): number {
+    const effStep =
+      this.from >= 0 ? this.from + (this.idx - this.from) * this.prog : this.idx;
+    return effStep - this.lavaStep;
   }
 
   public totalWeight(): number {
@@ -759,7 +692,11 @@ export class GameSimulation {
       loadSlow(this.load) * (1 - 0.12 * this.upgrades.str) +
       0.3 * this.dizzy +
       (this.oil <= 0 ? 0.18 : 0);
-    return Math.min(slow, 1.8);
+    const speedBonus =
+      (1 - GRIP_SPEED_PER_LEVEL * this.upgrades.grip) *
+      (this.crafted.includes('gloves') ? GLOVES_SPEED_MULT : 1) *
+      (this.spikeTimer > 0 ? SPIKES_SPEED_MULT : 1);
+    return clamp(slow * speedBonus, 0.45, 1.8);
   }
 
   public getEstStepDur(): number {
@@ -770,11 +707,6 @@ export class GameSimulation {
     if (
       this.flow !== 'playing' ||
       this.fallS ||
-      this.climb ||
-      this.danger ||
-      this.edge ||
-      this.skill ||
-      this.pendingSlip ||
       this.picking ||
       this.putting
     ) {
@@ -783,7 +715,7 @@ export class GameSimulation {
     const nextDir = this.queuedDir !== 0 ? this.queuedDir : this.holdDir;
     if (nextDir !== this.moveDir) return false;
     const nextIdx = this.idx + nextDir;
-    return nextIdx >= 0 && !this.isPit(nextIdx);
+    return nextIdx >= 0;
   }
 
   public stationHere(): boolean {
@@ -838,7 +770,7 @@ export class GameSimulation {
   }
 
   public addLog(text: string): void {
-    const id = this.nextLogId++;
+    const id = globalLogId++;
     const next = [...this.logs, { id, text }];
     while (next.length > 3) {
       const removed = next.shift();
@@ -914,28 +846,25 @@ export class GameSimulation {
     this.putting = null;
     this.recap = null;
     this.oil = 100;
-    this.spikeCharges = 0;
+    this.spikeTimer = 0;
     this.oilDepletedThisLeg = false;
     this.oilPanicTimer = 0;
-    this.wind = null;
-    this.windCd = 4;
-    this.barrel = null;
-    this.jumpT = -1;
-    this.jumpCd = 0;
-    this.skill = null;
-    this.edge = null;
+    this.lavaStep = LAVA_START_STEP;
+    this.lavaActive = false;
+    this.lavaWaitTimer = LAVA_START_GRACE_SEC;
+    this.lavaHitCooldown = 0;
+    this.lavaRumbleTimer = 0;
+    this.prevLavaGapBucket = -1;
+    this.prevLavaClose = false;
+    this.prevLavaCrit = false;
+    this.gameOverReason = 'fall';
     this.loadTip = false;
     this.rescue = null;
     this.checkpointIdx = 0;
     this.world.clearCheckpoints();
-    this.slipTilt = 0;
     this.stableT = 0;
     this.skillBanner = null;
-    this.fragile.clear();
-    this.danger = null;
-    this.climb = null;
     this.runFalls = 0;
-    this.pendingSlip = false;
     this.zoneSeen.clear();
     this.newRunSeed();
     this.maxStepSession = 0;
@@ -966,9 +895,10 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  public triggerGameOver(): void {
+  public triggerGameOver(reason: 'lava' | 'fall' = 'fall'): void {
     if (this.flow === 'gameover') return;
     this.clearInputs();
+    this.gameOverReason = reason;
     this.flow = 'gameover';
     this.autoPaused = false;
     this.recap = null;
@@ -1018,111 +948,14 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  // ===== Batu rapuh, lubang, danger (Bagian 9) =====
+  // ===== Hazard RNG seed & slide limit =====
   private newRunSeed(): void {
     this.runSeed = Math.floor(Math.random() * 1000000) + 1;
-    this.world.bindRun(this.runSeed, this.fragile);
   }
 
-  public hazardAt(k: number): StairHazardType | null {
-    return stairHazardType(k, this.runSeed);
-  }
-
-  public isPit(k: number): boolean {
-    return this.fragile.get(k)?.collapsed === true;
-  }
-
-  private getFragile(k: number): FragileStone | null {
-    if (this.hazardAt(k) !== 'fragile') return null;
-    let fs = this.fragile.get(k);
-    if (!fs) {
-      fs = { hits: 0, collapsed: false, leaveTimer: -1, shake: 0, fall: 0 };
-      this.fragile.set(k, fs);
-    }
-    return fs;
-  }
-
-  private playerOn(k: number): boolean {
-    return this.idx === k || (this.prog < 1 && this.from === k);
-  }
-
-  // Jumlah anak tangga yang bisa dituruni (maks n) tanpa melewati lubang atau dasar tangga.
+  // Jumlah anak tangga yang bisa dituruni (maks n) sampai dasar tangga.
   private slideLimit(n: number): number {
-    let s = 0;
-    for (let j = 1; j <= n; j++) {
-      const t = this.idx - j;
-      if (t < 0 || this.isPit(t)) break;
-      s = j;
-    }
-    return s;
-  }
-
-  // Satu injakan: pijakan karakter mendarat, tergelincir lumut mendarat, mendarat setelah naik, atau peti mendarat.
-  private stompFragile(k: number): void {
-    const fs = this.getFragile(k);
-    if (!fs || fs.collapsed || fs.hits >= 2) return;
-    fs.hits = fs.hits === 0 ? 1 : 2;
-    this.world.setHazardLook(k, true);
-    if (fs.hits === 1) {
-      this.audio.playNoise(0.1, 0.3, 'lowpass', 260, 1.1);
-    } else {
-      fs.shake = FRAGILE_CRACK_SHAKE;
-      this.audio.playNoise(0.18, 0.5, 'lowpass', 210, 1.3);
-    }
-  }
-
-  private onCrateLanded(k: number): void {
-    const fs = this.getFragile(k);
-    if (fs && !fs.collapsed) this.stompFragile(k);
-  }
-
-  private collapseStone(k: number, fs: FragileStone): void {
-    fs.collapsed = true;
-    fs.fall = 0.7;
-    fs.shake = 0;
-    const cr = this.crates.crates.get(k);
-    if (cr && this.picking?.cr !== cr) {
-      this.crates.removeCrate(cr);
-    }
-    if (Math.abs(k - this.idx) < 14) {
-      this.audio.playShatter();
-      this.addTrauma(0.08);
-    }
-    this.hudDirty = true;
-  }
-
-  private updateFragile(dt: number): void {
-    for (const [k, fs] of this.fragile) {
-      const hm = this.world.getHazardMesh(k);
-      if (fs.collapsed) {
-        if (fs.fall > 0) {
-          fs.fall = Math.max(0, fs.fall - dt);
-          if (hm) {
-            const u = 1 - fs.fall / 0.7;
-            hm.mesh.position.y = -3.2 * u * u;
-            if (fs.fall <= 0) hm.mesh.visible = false;
-          }
-        }
-        continue;
-      }
-      if (fs.shake > 0) {
-        fs.shake = Math.max(0, fs.shake - dt);
-        if (hm) {
-          const f = fs.shake / FRAGILE_CRACK_SHAKE;
-          hm.mesh.position.y = Math.sin(this.simTime * 62) * 0.02 * f - (1 - f) * 0.05;
-        }
-      }
-      if (fs.hits >= 2) {
-        if (this.playerOn(k)) {
-          fs.leaveTimer = -1;
-        } else if (fs.leaveTimer < 0) {
-          fs.leaveTimer = FRAGILE_COLLAPSE_DELAY;
-        } else {
-          fs.leaveTimer -= dt;
-          if (fs.leaveTimer <= 0) this.collapseStone(k, fs);
-        }
-      }
-    }
+    return Math.min(n, Math.max(0, this.idx));
   }
 
   // ---- Checkpoint dan penyelamatan Cyclops ----
@@ -1180,23 +1013,20 @@ export class GameSimulation {
       this.rescueNext('lift', RESCUE_LIFT_DUR);
     } else if (r.stage === 'lift') {
       this.rescueNext('carry', RESCUE_CARRY_DUR);
-      // Pindahkan pemain ke checkpoint saat layar gelap.
+      // Pindahkan pemain ke checkpoint aman di atas lava saat layar gelap.
+      const safeTo = Math.max(r.to, Math.ceil(this.lavaStep) + LAVA_RESCUE_SAFE_GAP);
+      r.to = safeTo;
       this.fallS = null;
-      this.danger = null;
-      this.climb = null;
-      this.edge = null;
-      this.skill = null;
-      this.wind = null;
       this.picking = null;
       this.putting = null;
-      this.slipTilt = 0;
-      this.idx = r.to;
-      this.from = r.to;
+      this.idx = safeTo;
+      this.from = safeTo;
       this.prog = 1;
       this.moveDir = 1;
       this.stepId++;
       this.stepContIn = false;
-      this.world.ensureChunks(r.to);
+      this.world.ensureChunks(safeTo);
+      this.lavaStep = Math.min(this.lavaStep, safeTo - LAVA_RESCUE_SAFE_GAP);
       this.bal.b = 0;
       this.bal.v = 0;
       this.bal.fail = 0;
@@ -1212,92 +1042,9 @@ export class GameSimulation {
     } else {
       this.rescue = null;
       this.stableT = RESCUE_STABLE_AFTER;
-      this.addLog('Kamu pusing... jalan pelan-pelan. Tangga terakhir yang aman ada di sini.');
+      this.addLog('Kamu pusing... jalan pelan-pelan. Terus naik dari lava!');
       this.hudDirty = true;
     }
-  }
-
-  private startEdge(): void {
-    this.edge = { phase: 'teeter', t: 0 };
-    this.moveDir = 1;
-    this.queuedDir = 0;
-    this.holdDir = 0;
-    this.inL = false;
-    this.inR = false;
-    this.audio.playNoise(0.12, 0.35, 'bandpass', 700, 1.4);
-    this.addLog('Tangga di depan sudah runtuh! Kamu nyaris terjatuh.');
-    this.hudDirty = true;
-  }
-
-  private startJumpCheck(): void {
-    this.edge = null;
-    this.startSkill('jump');
-    this.hudDirty = true;
-  }
-
-  private updateEdge(dt: number): void {
-    const e = this.edge;
-    if (!e) return;
-    if (this.fallS || this.skill || this.flow !== 'playing') {
-      this.edge = null;
-      return;
-    }
-    if (!this.isPit(this.idx + 1)) {
-      this.edge = null;
-      return;
-    }
-    e.t += dt;
-    if (e.phase === 'teeter') {
-      // Goyang ke depan seperti mau jatuh, makin reda; sprite tetap berdiri di tangga terakhir.
-      const k = 1 - e.t / EDGE_TEETER_DUR;
-      this.slipTilt = (0.35 + Math.sin(e.t * 16) * 0.35) * Math.max(0, k);
-      if (e.t >= EDGE_TEETER_DUR) {
-        e.phase = 'ready';
-        this.hudDirty = true;
-      }
-    } else {
-      this.slipTilt = 0.12;
-    }
-  }
-
-  private startDanger(): void {
-    // Jendela tepi makin singkat dengan beban (ledgeWindow). Gelap total memperpendek dengan rasio lama.
-    const win = ledgeWindow(this.load) * (this.oil <= 0 ? DANGER_WINDOW_DARK / DANGER_WINDOW : 1);
-    this.danger = { t: 0, win };
-    this.dangerSeq++;
-    this.moveDir = 1;
-    this.queuedDir = 0;
-    this.inL = false;
-    this.inR = false;
-    this.audio.playNoise(0.12, 0.35, 'bandpass', 700, 1.4);
-    this.hudDirty = true;
-  }
-
-  private startClimb(): void {
-    this.danger = null;
-    const to = this.idx + 2;
-    if (this.isPit(to)) {
-      this.triggerFall(true);
-      return;
-    }
-    this.climb = { to };
-    this.from = this.idx;
-    this.idx = to;
-    this.prog = 0;
-    this.moveDir = 1;
-    this.stepId++;
-    this.stepContIn = false;
-    this.stepDur = HANG_CLIMB_DURATION;
-    this.queuedDir = 0;
-    this.world.ensureChunks(to);
-    this.audio.playScrape();
-    this.noteZone();
-    this.noteAdvance();
-    this.hudDirty = true;
-  }
-
-  private blockPitStep(): void {
-    this.audio.playNoise(0.1, 0.32, 'bandpass', 1100, 1.2);
   }
 
   private noteZone(): void {
@@ -1321,114 +1068,6 @@ export class GameSimulation {
     }
   }
 
-  private checkStepHazard(k: number): void {
-    const ht = this.hazardAt(k);
-    if (!ht) return;
-    if (ht === 'fragile') {
-      this.stompFragile(k);
-      return;
-    }
-    this.triggerHazard(ht);
-  }
-
-  // ---- Hazard dan skill check keseimbangan ----
-  private triggerHazard(ht: 'barrel' | 'wind'): void {
-    if (this.rescue || this.skill || this.stableT > 0 || this.fallS || this.danger || this.climb) return;
-    if (ht === 'barrel') {
-      if (this.barrel) return;
-      this.barrel = { pos: this.idx + BARREL_SPAWN_AHEAD, hit: false, passed: false, roll: 0 };
-      this.audio.playScrape();
-      this.addLog('Tong menggelinding dari atas! Lompat!');
-      this.hudDirty = true;
-      return;
-    }
-    // Angin masih dalam jeda: tangga ini tidak berefek.
-    if (this.windCd > 0 || this.wind) return;
-    const sk = this.startSkill('wind');
-    const dir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
-    const est =
-      SKILL_LEAD_IN +
-      SKILL_ATTEMPTS * SKILL_PASSES_TO_MISS * (SKILL_ARC / sk.omega) +
-      (SKILL_ATTEMPTS - 1) * SKILL_GAP +
-      0.4;
-    const dur = WIND_DUR_MIN + Math.random() * (WIND_DUR_MAX - WIND_DUR_MIN);
-    this.wind = { dir, timer: Math.max(dur, est), force: 1 };
-    this.audio.playWind();
-    this.addLog(`Angin menerpa ke ${dir > 0 ? 'KANAN' : 'KIRI'}! Kamu terpeleset!`);
-    this.hudDirty = true;
-  }
-
-  // ---- Lompat dan tong ----
-  public jump(): void {
-    if (this.flow !== 'playing' || this.jumpT >= 0 || this.jumpCd > 0) return;
-    if (this.fallS || this.rescue || this.skill || this.picking || this.putting) return;
-    if (this.climb || this.danger || this.edge) return;
-    this.jumpT = 0;
-    this.audio.playWoodTap(0.35);
-    this.hudDirty = true;
-  }
-
-  // Tinggi pemain di atas pijakan (unit dunia).
-  public jumpHeight(): number {
-    if (this.jumpT < 0) return 0;
-    const u = Math.min(1, this.jumpT / JUMP_DURATION);
-    return JUMP_HEIGHT * 4 * u * (1 - u);
-  }
-
-  public jumpProgress(): number | null {
-    return this.jumpT < 0 ? null : Math.min(1, this.jumpT / JUMP_DURATION);
-  }
-
-  private playerPos(): number {
-    return this.prog < 1 ? this.from + (this.idx - this.from) * this.prog : this.idx;
-  }
-
-  private barrelThreat(): boolean {
-    const b = this.barrel;
-    return Boolean(b && !b.hit && b.pos > this.playerPos() - BARREL_HIT_RADIUS);
-  }
-
-  private updateJumpBarrel(dt: number): void {
-    if (this.jumpCd > 0) this.jumpCd = Math.max(0, this.jumpCd - dt);
-    if (this.fallS || this.rescue) {
-      this.jumpT = -1;
-      this.barrel = null;
-    }
-    if (this.jumpT >= 0) {
-      this.jumpT += dt;
-      if (this.jumpT >= JUMP_DURATION) {
-        this.jumpT = -1;
-        this.jumpCd = JUMP_COOLDOWN;
-        this.audio.playWoodTap(0.5);
-        this.hudDirty = true;
-      }
-    }
-    const b = this.barrel;
-    if (!b) return;
-    const prevPos = b.pos;
-    b.pos -= BARREL_SPEED * dt;
-    b.roll += (prevPos - b.pos) * 2.2;
-    const pp = this.playerPos();
-    if (!b.hit && !b.passed) {
-      if (Math.abs(b.pos - pp) < BARREL_HIT_RADIUS && this.jumpHeight() < BARREL_CLEAR_HEIGHT) {
-        b.hit = true;
-        this.addLog('Tertabrak tong!');
-        this.triggerFall();
-        return;
-      }
-      if (b.pos < pp - BARREL_HIT_RADIUS) {
-        b.passed = true;
-        this.addLog('Melompati tong!');
-        this.audio.playWoodTap(0.8);
-        this.hudDirty = true;
-      }
-    }
-    if (b.pos < pp - 9 || b.pos < -2) {
-      this.barrel = null;
-      this.hudDirty = true;
-    }
-  }
-
   // Peti tersusun dari bawah (indeks 0) ke atas. Rapi = ukuran besar di bawah, kecil di atas.
   public isCargoSorted(): boolean {
     for (let i = 1; i < this.cargo.length; i++) {
@@ -1437,163 +1076,10 @@ export class GameSimulation {
     return true;
   }
 
-  private startSkill(source: 'wind' | 'jump'): SkillState {
-    const n = this.cargo.length;
-    const sorted = this.isCargoSorted();
-    const sk: SkillState = {
-      source,
-      total: source === 'jump' ? 1 : SKILL_ATTEMPTS,
-      need: source === 'jump' ? 1 : SKILL_HITS_NEEDED,
-      pass: 0,
-      attempt: 0,
-      phase: 'lead',
-      t: 0,
-      angle: 0,
-      dir: 1,
-      center: 90,
-      width: Math.min(
-        100,
-        skillSweetWidth(n, sorted, this.upgrades.bal, this.idx) *
-          (source !== 'jump' && this.spikeCharges > 0 ? 1 + SPIKES_WIDTH_BONUS : 1),
-      ),
-      omega:
-        skillOmega(n, sorted, this.upgrades.grip, this.idx) *
-        (this.crafted.includes('gloves') ? 1 - GLOVES_OMEGA_CUT : 1),
-      sorted,
-      results: [],
-      flash: null,
-      flashT: 0,
-    };
-    if (source !== 'jump' && this.spikeCharges > 0) {
-      this.spikeCharges--;
-      this.hudDirty = true;
-    }
-    this.skill = sk;
-    this.clearInputs();
-    this.queuedDir = 0;
-    this.holdDir = 0;
-    this.skillBanner = null;
-    return sk;
-  }
-
-  private beginSweep(sk: SkillState): void {
-    sk.phase = 'sweep';
-    sk.t = 0;
-    sk.pass = 0;
-    sk.dir = sk.attempt % 2 === 0 ? 1 : -1;
-    sk.angle = sk.dir > 0 ? 0 : SKILL_ARC;
-    const margin = Math.min(25, SKILL_ARC / 2 - sk.width / 2);
-    const lo = sk.width / 2 + margin;
-    const hi = SKILL_ARC - sk.width / 2 - margin;
-    sk.center = lo + Math.random() * Math.max(0, hi - lo);
-  }
-
-  public pressSkill(): void {
-    const sk = this.skill;
-    if (!sk || sk.phase !== 'sweep') return;
-    const hit = Math.abs(sk.angle - sk.center) <= sk.width / 2;
-    this.resolveSkill(sk, hit ? 'hit' : 'miss');
-  }
-
-  private resolveSkill(sk: SkillState, res: 'hit' | 'miss'): void {
-    sk.results.push(res);
-    sk.flash = res;
-    sk.flashT = SKILL_RESULT_FLASH;
-    if (res === 'hit') this.audio.playWoodTap(0.95);
-    else this.audio.playScrape();
-    const hits = sk.results.filter((r) => r === 'hit').length;
-    const misses = sk.results.length - hits;
-    if (misses > sk.total - sk.need) {
-      this.failSkill(sk);
-      return;
-    }
-    if (sk.results.length >= sk.total) {
-      this.winSkill(sk, hits);
-      return;
-    }
-    sk.attempt++;
-    sk.phase = 'gap';
-    sk.t = 0;
-    this.hudDirty = true;
-  }
-
-  private winSkill(sk: SkillState, hits: number): void {
-    this.skill = null;
-    this.slipTilt = 0;
-    if (sk.source === 'jump') {
-      this.skillBanner = { text: 'LOMPAT!', t: 1.0 };
-      this.addLog('Kamu melompati lubang!');
-      this.startClimb();
-      return;
-    }
-    this.stableT = SKILL_STABILIZE;
-    const perfect = hits >= sk.total;
-    this.skillBanner = { text: perfect ? 'PERFECT!' : 'SEIMBANG!', t: 1.6 };
-    this.addLog(perfect ? 'PERFECT! Keseimbangan pulih sempurna.' : 'Keseimbangan pulih.');
-    this.hudDirty = true;
-  }
-
-  private failSkill(sk: SkillState): void {
-    this.skill = null;
-    this.slipTilt = 0;
-    if (sk.source === 'jump') {
-      this.addLog('Lompatan gagal!');
-      this.triggerFall(true);
-      return;
-    }
-    this.addLog('Gagal menyeimbangkan diri!');
-    this.triggerFall();
-  }
-
-  private updateSkill(dt: number): void {
-    if (this.stableT > 0) {
-      this.stableT = Math.max(0, this.stableT - dt);
-    }
-    if (this.skillBanner) {
-      this.skillBanner.t -= dt;
-      if (this.skillBanner.t <= 0) {
-        this.skillBanner = null;
-        this.hudDirty = true;
-      }
-    }
-    const sk = this.skill;
-    if (!sk) {
-      this.slipTilt *= Math.exp(-dt * 8);
-      return;
-    }
-    if (this.fallS) {
-      this.skill = null;
-      return;
-    }
-    if (sk.flashT > 0) {
-      sk.flashT -= dt;
-      if (sk.flashT <= 0) sk.flash = null;
-    }
-    const misses = sk.results.filter((r) => r === 'miss').length;
-    this.slipTilt = Math.sin(this.simTime * 11) * (0.45 + 0.2 * misses);
-    sk.t += dt;
-    if (sk.phase === 'lead') {
-      if (sk.t >= SKILL_LEAD_IN) this.beginSweep(sk);
-    } else if (sk.phase === 'gap') {
-      if (sk.t >= SKILL_GAP) this.beginSweep(sk);
-    } else {
-      sk.angle += sk.dir * sk.omega * dt;
-      if (sk.angle < 0 || sk.angle > SKILL_ARC) {
-        sk.angle = clamp(sk.angle, 0, SKILL_ARC);
-        sk.pass++;
-        if (sk.pass >= SKILL_PASSES_TO_MISS) {
-          this.resolveSkill(sk, 'miss');
-        } else {
-          sk.dir = sk.dir > 0 ? -1 : 1; // sapuan kedua: jarum berbalik, belum dihitung meleset
-        }
-      }
-    }
-  }
-
   // ---- Inventory: sortir dan buang ----
   public sortCargo(): void {
     if (this.flow !== 'playing' && this.flow !== 'paused') return;
-    if (this.skill || this.fallS || this.rescue) return;
+    if (this.fallS || this.rescue) return;
     // Terbesar di bawah (indeks 0), terkecil di atas. Urutan stabil untuk ukuran yang sama.
     this.cargo = this.cargo
       .map((o, i) => ({ o, i }))
@@ -1607,7 +1093,7 @@ export class GameSimulation {
   // index = posisi dari bawah (0) ke atas. Peti jatuh ke anak tangga di bawah dan bisa diambil lagi.
   public discardCargo(index: number): void {
     if (this.flow !== 'playing' && this.flow !== 'paused') return;
-    if (this.skill || this.fallS || this.rescue || this.picking || this.putting) return;
+    if (this.fallS || this.rescue || this.picking || this.putting) return;
     if (index < 0 || index >= this.cargo.length) return;
     const [o] = this.cargo.splice(index, 1);
     if (o.sp === 'fragile') {
@@ -1636,7 +1122,6 @@ export class GameSimulation {
     this.world.ensureChunks(this.idx);
     this.audio.playStep();
     this.applyStepImpulse(d);
-    this.checkStepHazard(this.idx);
     this.noteZone();
     if (this.idx > this.maxStepSession) {
       this.maxStepSession = this.idx;
@@ -1648,39 +1133,14 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  public step(d: 1 | -1, fresh = true, cont = false): void {
-    if (this.flow !== 'playing' || this.fallS || this.picking || this.putting || this.climb) return;
+  public step(d: 1 | -1, _fresh = true, cont = false): void {
+    if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
     if (this.rescue) return;
-    if (this.skill) return; // terpeleset: hanya tombol aksi (skill check) yang bekerja
-    if (this.edge) {
-      if (d > 0) {
-        // Masih mau lewat: setelah animasi hampir jatuh selesai, muncul skill check lompat (1x).
-        if (fresh && this.edge.phase === 'ready') this.startJumpCheck();
-        return;
-      }
-      this.edge = null; // mundur dari tepi
-    }
-    if (this.danger) {
-      // Hanya tekanan baru pada naik yang dihitung. Menahan tombol tidak.
-      if (d > 0 && fresh) this.startClimb();
-      return;
-    }
-    if (this.jumpT >= 0) return; // sedang di udara
-    // Saat tong mendekat, tekan naik (↑) = lompat.
-    if (d > 0 && fresh && this.barrelThreat()) {
-      this.jump();
-      return;
-    }
     if (this.prog < 1) {
       this.queuedDir = d;
       return;
     }
     if (this.idx + d < 0) return;
-    if (this.isPit(this.idx + d)) {
-      if (d > 0) this.startEdge();
-      else if (fresh) this.blockPitStep();
-      return;
-    }
 
     const cr = this.crates.crates.get(this.idx + d);
     if (cr && !cr.fall) {
@@ -1697,9 +1157,6 @@ export class GameSimulation {
       this.picking ||
       this.putting ||
       this.fallS ||
-      this.danger ||
-      this.climb ||
-      this.skill ||
       this.rescue
     ) {
       return;
@@ -1744,8 +1201,6 @@ export class GameSimulation {
       this.picking ||
       this.putting ||
       this.fallS ||
-      this.danger ||
-      this.climb ||
       !this.stationHere()
     ) {
       return;
@@ -1760,10 +1215,6 @@ export class GameSimulation {
 
   public doAction(): void {
     if (this.flow !== 'playing' || this.rescue) return;
-    if (this.skill) {
-      this.pressSkill();
-      return;
-    }
     if (this.stationHere() && (this.load > 0 || (!this.adjCrate() && !this.adjOil()))) {
       this.doPut();
     } else if (this.adjOil() && (!this.adjCrate() || this.load >= MAX_LOAD)) {
@@ -1901,7 +1352,7 @@ export class GameSimulation {
     const c = this.picking.cr;
     const halfH = (CRATE_BASE_SIZE * CRATE_TIERS[c.tier].scale) / 2;
     this.pendingPickupRaw = {
-      id: ++this.pickupEventSeq,
+      id: ++globalPickupEventSeq,
       name: c.name,
       stars: c.rar,
       worldX: c.mesh.position.x,
@@ -1919,7 +1370,7 @@ export class GameSimulation {
     this.addLog(`Kotak ${c.name}${spTag} diperoleh. Total ${this.cargo.length}/${MAX_LOAD}`);
     if (this.cargo.length === BASE_LOAD + 1 && !this.passedBaseLoadLogged) {
       this.passedBaseLoadLogged = true;
-      this.addLog('Beban berat: lantai licin dan angin jadi lebih sulit ditahan.');
+      this.addLog('Beban berat: langkah mendaki lebih lambat di hadapan lava.');
     }
     if (this.cargo.length === MAX_LOAD - 2) this.addLog('Mendekati batas beban.');
     if (this.cargo.length === MAX_LOAD) this.addLog('Beban penuh.');
@@ -2029,7 +1480,6 @@ export class GameSimulation {
       const tier = getAltitudeTier(this.idx);
       const drain =
         (this.prog < 1 ? OIL_DRAIN_MOVE : OIL_DRAIN_IDLE) * (1 + OIL_DRAIN_PER_CRATE * this.load) +
-        (this.wind ? 0.55 : 0) +
         tier * 0.12;
       this.oil = Math.max(0, this.oil - drain * (this.crafted.includes('lantern') ? LANTERN_DRAIN_MULT : 1) * dt);
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
@@ -2071,7 +1521,7 @@ export class GameSimulation {
     for (const off of offsets) {
       const ok = this.idx + off;
       if (ok < 4 || ok % STATION_INTERVAL === 0) continue;
-      if (this.crates.crates.has(ok) || this.isPit(ok)) continue;
+      if (this.crates.crates.has(ok)) continue;
       if (this.crates.addOilPickup(ok, `dark:${ok}:${this.stepId}`)) {
         this.addLog('GELAP TOTAL! Cari botol minyak yang berpendar samar.');
         return;
@@ -2095,21 +1545,172 @@ export class GameSimulation {
     return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
-  private updateWind(dt: number): void {
-    if (this.wind) {
-      this.wind.timer -= dt;
-      if (this.wind.timer <= 0) {
-        this.wind = null;
-        this.windCd = WIND_COOLDOWN_SEC; // jeda minimum sebelum angin berikutnya
+  private updateLava(dt: number): void {
+    if (!this.lavaActive) {
+      this.lavaWaitTimer -= dt;
+      if (this.idx >= 1 || this.lavaWaitTimer <= 0) {
+        this.lavaActive = true;
+        this.addLog('Awas! Lava mulai naik dari dasar menara!');
         this.hudDirty = true;
+      } else {
+        return;
+      }
+    }
+
+    if (this.lavaHitCooldown > 0) {
+      this.lavaHitCooldown = Math.max(0, this.lavaHitCooldown - dt);
+    }
+
+    if (this.rescue) return;
+
+    const tier = getAltitudeTier(this.idx);
+    const base = Math.min(
+      LAVA_MAX_SPEED,
+      LAVA_BASE_SPEED + tier * LAVA_SPEED_PER_TIER + this.idx / LAVA_ALT_SCALE_DIV,
+    );
+    const balSlow = Math.max(0.75, 1 - BAL_LAVA_SLOW_PER_LEVEL * this.upgrades.bal);
+    const gap = this.idx - this.lavaStep;
+    const rubberBonus =
+      gap > LAVA_RUBBER_DIST
+        ? Math.min(LAVA_RUBBER_MAX_BONUS, (gap - LAVA_RUBBER_DIST) * 0.025)
+        : 0;
+    const speed = base * balSlow + rubberBonus;
+    this.lavaStep += speed * dt;
+
+    const currGap = this.getLavaGapSteps();
+    const close = currGap <= LAVA_CLOSE_STEPS;
+    const crit = currGap <= LAVA_CRIT_STEPS;
+
+    if (crit && this.flow === 'playing') {
+      this.lavaRumbleTimer -= dt;
+      if (this.lavaRumbleTimer <= 0) {
+        this.lavaRumbleTimer = 1.6 + Math.random() * 1.1;
+        this.audio.playLavaRumble();
       }
     } else {
-      this.windCd = Math.max(0, this.windCd - dt);
+      this.lavaRumbleTimer = Math.min(this.lavaRumbleTimer, 0.4);
+    }
+
+    const gapBucket = Math.round(currGap * 2);
+    if (
+      gapBucket !== this.prevLavaGapBucket ||
+      close !== this.prevLavaClose ||
+      crit !== this.prevLavaCrit
+    ) {
+      this.prevLavaGapBucket = gapBucket;
+      this.prevLavaClose = close;
+      this.prevLavaCrit = crit;
+      this.hudDirty = true;
+    }
+
+    if (this.lavaHitCooldown <= 0 && currGap <= 0.15) {
+      this.onLavaCatch();
     }
   }
 
+  private advanceStepsForced(jumpSteps: number): void {
+    const oldIdx = this.idx;
+    this.idx += jumpSteps;
+    this.from = this.idx;
+    this.prog = 1;
+    this.moveDir = 1;
+    this.stepId++;
+    this.stepContIn = false;
+    this.world.ensureChunks(this.idx);
+    for (let s = oldIdx + 1; s <= this.idx; s++) {
+      if (s > 0 && s % STATION_INTERVAL === 0) {
+        this.activateCheckpoint(s);
+      }
+    }
+    this.noteZone();
+    this.noteAdvance();
+  }
+
+  private onLavaCatch(): void {
+    if (this.picking) {
+      this.picking.cr.mesh.visible = true;
+      this.picking = null;
+    }
+    this.putting = null;
+    this.fallS = null;
+    if (this.flow === 'station') {
+      this.flow = 'playing';
+      this.recap = null;
+    }
+
+    if ((this.items.rope ?? 0) > 0) {
+      const left = this.items.rope - 1;
+      const next = { ...this.items };
+      if (left > 0) next.rope = left;
+      else delete next.rope;
+      this.items = next;
+      this.clearInputs();
+      this.advanceStepsForced(LAVA_ROPE_JUMP_STEPS);
+      this.lavaStep = Math.min(this.lavaStep, this.idx - LAVA_POST_HIT_GAP);
+      this.lavaHitCooldown = 2.4;
+      this.skillBanner = { text: 'TALI MENARIKMU DARI LAVA!', t: 1.8 };
+      this.addTrauma(0.35);
+      this.flashKey++;
+      this.audio.playThud();
+      this.addLog('Tali pengaman menarikmu naik menjauhi lava! (habis dipakai)');
+      this.save();
+      this.hudDirty = true;
+      return;
+    }
+
+    this.legFalls++;
+    this.runFalls++;
+    if (this.runFalls >= RUN_FALL_LIMIT) {
+      this.audio.playLavaBurn();
+      this.triggerGameOver('lava');
+      return;
+    }
+
+    this.clearInputs();
+    const dropCount = Math.min(2, this.cargo.length);
+    if (dropCount > 0) {
+      const rawLost = this.cargo.splice(this.cargo.length - dropCount, dropCount);
+      let shattered = 0;
+      let dropped = 0;
+      for (let j = 0; j < rawLost.length; j++) {
+        const o = rawLost[j];
+        if (o.sp === 'fragile') {
+          shattered++;
+          this.audio.playShatter();
+        } else {
+          dropped++;
+          this.crates.dropNear(this.idx + LAVA_BURN_JUMP_STEPS + 2 + j, {
+            t: o.t,
+            q: Math.max(0.3, +(o.q * 0.7).toFixed(2)),
+            r: o.r,
+            n: o.n,
+            sp: o.sp,
+          }, 0.8);
+        }
+      }
+      if (shattered > 0) this.addLog(`${shattered} peti RAPUH pecah terkena panas!`);
+      if (dropped > 0) this.addLog(`${dropped} peti terlempar ke atas.`);
+    }
+
+    this.advanceStepsForced(LAVA_BURN_JUMP_STEPS);
+    this.lavaStep = Math.min(this.lavaStep, this.idx - LAVA_POST_HIT_GAP);
+    this.lavaHitCooldown = 2.2;
+    this.hit = 1;
+    this.dizzy = 0.65;
+    this.bal.b = 0;
+    this.bal.v = 0;
+    this.bal.fail = 0;
+    this.addTrauma(0.65);
+    this.addHitStop(HITSTOP_LAND_MS);
+    this.flashKey++;
+    this.audio.playLavaBurn();
+    this.skillBanner = { text: 'TERBAKAR LAVA! CEPAT NAIK!', t: 2.0 };
+    this.addLog('Terbakar lava! Kamu melompat naik menyelamatkan diri!');
+    this.hudDirty = true;
+  }
+
   private updateBalance(dt: number): void {
-    if (this.fallS || this.danger || this.climb) return;
+    if (this.fallS) return;
     const k = this.balK();
     if (this.load <= 0 || k <= 0) {
       // Zona A (1-10 peti) atau tanpa beban: keseimbangan mati, b dikunci kembali ke 0.
@@ -2153,26 +1754,18 @@ export class GameSimulation {
   }
 
   // Tali pengaman: menahan satu jatuh. Pemain kembali ke posisi aman tanpa menambah hitungan jatuh.
-  private tryRopeSave(pit: boolean): boolean {
+  private tryRopeSave(): boolean {
     if ((this.items.rope ?? 0) <= 0) return false;
     const left = this.items.rope - 1;
     const next = { ...this.items };
     if (left > 0) next.rope = left;
     else delete next.rope;
     this.items = next;
-    this.skill = null;
-    this.danger = null;
-    this.pendingSlip = false;
-    this.slipTilt = 0;
     this.clearInputs();
-    if (pit) {
-      this.edge = { phase: 'ready', t: EDGE_TEETER_DUR };
-    } else {
-      this.stableT = SKILL_STABILIZE;
-      this.bal.b = 0;
-      this.bal.v = 0;
-      this.bal.fail = 0;
-    }
+    this.stableT = 2.0;
+    this.bal.b = 0;
+    this.bal.v = 0;
+    this.bal.fail = 0;
     this.skillBanner = { text: 'TALI MENAHANMU!', t: 1.6 };
     this.addTrauma(0.2);
     this.audio.playThud();
@@ -2182,19 +1775,15 @@ export class GameSimulation {
     return true;
   }
 
-  private triggerFall(pit = false): void {
-    if (this.tryRopeSave(pit)) return;
+  private triggerFall(): void {
+    if (this.tryRopeSave()) return;
     this.legFalls++;
     this.runFalls++;
-    this.danger = null;
-    this.pendingSlip = false;
     const weightScale = 1 + Math.min(0.6, this.totalWeight() * 0.04);
     this.addTrauma(0.35 * weightScale);
-    const fd = pit ? -1 : Math.sign(this.bal.b * this.facing) || 1;
-    // Jumlah anak tangga yang dituruni saat jatuh: 1 + floor(4k), maks 5. Jatuh ke lubang minimal 2.
-    let slideCount = clamp(1 + Math.floor(4 * this.balK()), 1, 5);
-    if (pit) slideCount = Math.max(PIT_FALL_MIN_SLIDE, slideCount);
-    // Meluncur berhenti tepat di atas lubang terdekat di bawah pemain.
+    const fd = Math.sign(this.bal.b * this.facing) || 1;
+    // Jumlah anak tangga yang dituruni saat jatuh: 1 + floor(4k), maks 5.
+    const slideCount = clamp(1 + Math.floor(4 * this.balK()), 1, 5);
     const planned = this.slideLimit(slideCount);
     this.fallS = {
       t: 0,
@@ -2215,11 +1804,9 @@ export class GameSimulation {
     };
     this.clearInputs();
     this.addLog(
-      pit
-        ? 'Kakimu terperosok ke lubang!'
-        : planned > 0
-          ? `Oleng! ${fd > 0 ? 'Terjerembap ke depan' : 'Terjengkang ke belakang'}...`
-          : 'Oleng! Terjatuh di tempat!',
+      planned > 0
+        ? `Oleng! ${fd > 0 ? 'Terjerembap ke depan' : 'Terjengkang ke belakang'}...`
+        : 'Oleng! Terjatuh di tempat!',
     );
     this.hudDirty = true;
   }
@@ -2348,7 +1935,7 @@ export class GameSimulation {
   }
 
   public fixedUpdate(dt: number): void {
-    if (this.flow !== 'playing') return;
+    if (this.flow !== 'playing' && this.flow !== 'station') return;
     this.simTime += dt;
 
     if (this.storyTimer > 0) {
@@ -2380,6 +1967,28 @@ export class GameSimulation {
       if (changed) this.hudDirty = true;
     }
 
+    if (this.stableT > 0) {
+      this.stableT = Math.max(0, this.stableT - dt);
+    }
+    if (this.skillBanner) {
+      this.skillBanner.t -= dt;
+      if (this.skillBanner.t <= 0) {
+        this.skillBanner = null;
+        this.hudDirty = true;
+      }
+    }
+    if (this.spikeTimer > 0) {
+      const prevSec = Math.ceil(this.spikeTimer);
+      this.spikeTimer = Math.max(0, this.spikeTimer - dt);
+      if (Math.ceil(this.spikeTimer) !== prevSec) {
+        this.hudDirty = true;
+      }
+    }
+
+    // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Rumah).
+    this.updateLava(dt);
+    if (this.flow !== 'playing') return;
+
     this.hit = Math.max(0, this.hit - dt * 3);
 
     if (this.rescue) {
@@ -2397,46 +2006,6 @@ export class GameSimulation {
         this.hudDirty = true;
       } else {
         this.prog = nextProg;
-      }
-    }
-
-    if (this.climb && this.prog >= 1) {
-      this.climb = null;
-      this.stompFragile(this.idx);
-      this.hudDirty = true;
-    }
-
-    if (this.danger) {
-      this.danger.t += dt;
-      if (this.danger.t >= this.danger.win) {
-        this.triggerFall(true);
-      }
-    }
-
-    // Tergelincir lumut di zona A: mundur satu anak tangga setelah langkah selesai.
-    if (
-      this.pendingSlip &&
-      this.prog >= 1 &&
-      !this.fallS &&
-      !this.picking &&
-      !this.putting &&
-      !this.danger &&
-      !this.climb
-    ) {
-      this.pendingSlip = false;
-      const to = this.idx - 1;
-      if (to >= 0 && !this.isPit(to)) {
-        this.queuedDir = 0;
-        this.from = this.idx;
-        this.idx = to;
-        this.prog = 0;
-        this.moveDir = -1;
-        this.stepId++;
-        this.stepContIn = false;
-        this.stepDur = 0.34;
-        this.audio.playScrape();
-        this.stompFragile(to);
-        this.hudDirty = true;
       }
     }
 
@@ -2476,7 +2045,7 @@ export class GameSimulation {
       }
     }
 
-    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS && !this.danger && !this.climb) {
+    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS) {
       const nextDir = this.queuedDir !== 0 ? this.queuedDir : this.holdDir;
       if (nextDir !== 0) {
         if (this.queuedDir !== 0) this.queuedDir = 0;
@@ -2486,11 +2055,7 @@ export class GameSimulation {
           cont &&
           stepOverTime > 0 &&
           this.prog === 0 &&
-          !this.skill &&
-          !this.edge &&
-          !this.danger &&
           !this.fallS &&
-          !this.climb &&
           this.flow === 'playing'
         ) {
           this.prog = Math.min(1, stepOverTime / this.stepDur);
@@ -2499,11 +2064,6 @@ export class GameSimulation {
     }
 
     this.updateOil(dt);
-    this.updateWind(dt);
-    this.updateJumpBarrel(dt);
-    this.updateSkill(dt);
-    this.updateEdge(dt);
-    this.updateFragile(dt);
 
     const prevWarn = !this.fallS && Math.abs(this.bal.b) > 0.3 && this.load > 0;
     const prevDir = this.bal.b > 0 ? 'right' : 'left';
@@ -2523,9 +2083,8 @@ export class GameSimulation {
 
     this.updateFall(dt);
 
-    // Track active hazard banner changes
-    const ht = this.hazardAt(this.idx);
-    const sig = `${this.wind?.dir ?? 0}|${ht ?? ''}|${this.oil <= 0 ? 1 : 0}|${
+    const currGap = this.getLavaGapSteps();
+    const sig = `${currGap <= LAVA_CRIT_STEPS ? 2 : currGap <= LAVA_CLOSE_STEPS ? 1 : 0}|${this.oil <= 0 ? 1 : 0}|${
       this.oil <= 0 ? (this.nearestOilOffset() ?? 'x') : ''
     }`;
     if (sig !== this.prevHazardSig) {
@@ -2608,19 +2167,19 @@ export class GameSimulation {
         this.prog >= 1 &&
         !this.putting &&
         !this.fallS &&
-        !this.danger &&
-        !this.climb &&
         !this.picking,
-    ) || Boolean(this.skill && this.flow === 'playing');
-    const actLabel = this.skill
-      ? 'TEKAN!'
-      : stn
+    );
+    const actLabel = stn
       ? this.load > 0
         ? 'TARUH & REKAP (E)'
         : 'POS / KONTRAK (U)'
       : 'POS (U)';
 
-    const currentHazard = this.hazardAt(this.idx);
+    const lavaGapSteps = Math.max(0, +this.getLavaGapSteps().toFixed(1));
+    const lavaDistMeters = +(lavaGapSteps * STEP_H).toFixed(1);
+    const lavaClose = this.lavaActive && lavaGapSteps <= LAVA_CLOSE_STEPS;
+    const lavaCritical = this.lavaActive && lavaGapSteps <= LAVA_CRIT_STEPS;
+    const lavaPaused = this.flow === 'home';
 
     let hazardBannerText: string | null = null;
     let hazardBannerCrit = false;
@@ -2636,30 +2195,12 @@ export class GameSimulation {
         hazardBannerText = txt[this.rescue.stage] || null;
       } else if (this.skillBanner) {
         hazardBannerText = this.skillBanner.text;
-      } else if (this.skill) {
-        const kind =
-          this.skill.source === 'wind' ? 'ANGIN' : 'LOMPAT';
-        hazardBannerText =
-          this.skill.phase === 'lead'
-            ? this.skill.source === 'jump'
-              ? 'BERSIAP LOMPAT!'
-              : `AWAS! ${kind}!`
-            : `${kind}! TEKAN SAAT JARUM DI ZONA PUTIH`;
         hazardBannerCrit = true;
-      } else if (this.edge) {
-        hazardBannerText =
-          this.edge.phase === 'teeter'
-            ? 'TANGGA RUNTUH! HAMPIR JATUH!'
-            : 'LUBANG DI DEPAN: TEKAN ▲ LAGI UNTUK LOMPAT (1x CEK) · ▼ MUNDUR';
-        hazardBannerCrit = this.edge.phase === 'teeter';
-      } else if (this.barrelThreat()) {
-        hazardBannerText = 'TONG MENGGELINDING! LOMPAT: ▲ / GESER ATAS';
+      } else if (lavaCritical) {
+        hazardBannerText = `LAVA MENDEKAT! ${Math.ceil(lavaGapSteps)} TANGGA LAGI!`;
         hazardBannerCrit = true;
-      } else if (this.wind) {
-        const windDirTxt = this.wind.dir > 0 ? 'KANAN ▶' : 'KIRI ◀';
-        hazardBannerText = `ANGIN KE ${windDirTxt}`;
-      } else if (this.stableT <= 0 && this.prog >= 1 && this.aheadHazardText()) {
-        hazardBannerText = this.aheadHazardText();
+      } else if (lavaClose) {
+        hazardBannerText = `AWAS LAVA DARI BAWAH (${Math.ceil(lavaGapSteps)} TANGGA)`;
       } else if (this.oil <= 0) {
         hazardBannerText = balanceActive
           ? `MINYAK HABIS! GELAP TOTAL & BEBAN OLENG LEBIH BERAT!${this.oilHintText()}`
@@ -2689,7 +2230,7 @@ export class GameSimulation {
       items: { ...this.items },
       mats: { ...this.mats },
       crafted: [...this.crafted],
-      spikeCharges: this.spikeCharges,
+      spikeCharges: Math.ceil(this.spikeTimer),
       upgrades: { ...this.upgrades },
       audio: { ...this.audioSettings },
       catalog: this.catalog,
@@ -2699,7 +2240,6 @@ export class GameSimulation {
       maxLoad: MAX_LOAD,
       weightKg: Math.round(this.totalWeight() * 3),
       balanceActive,
-      skillActive: Boolean(this.skill),
       showLoadTip: this.loadTip,
       rescueStage: this.rescue ? this.rescue.stage : null,
       rescueFade: this.rescueFadeOn(),
@@ -2717,11 +2257,15 @@ export class GameSimulation {
       dizzy: this.dizzy > 0.25,
       oilWarn: this.oil > 0 && this.oil <= 25,
       oilEmpty: this.oil <= 0,
-      windDir: this.wind ? this.wind.dir : null,
-      currentHazard,
+      lavaActive: this.lavaActive,
+      lavaGapSteps,
+      lavaDistMeters,
+      lavaClose,
+      lavaCritical,
+      lavaPaused,
+      gameOverReason: this.gameOverReason,
       runFalls: this.runFalls,
       fallLimit: RUN_FALL_LIMIT,
-      danger: this.danger ? { win: this.danger.win, seq: this.dangerSeq } : null,
       hazardBannerText,
       hazardBannerCrit,
       stationHere: stn,
@@ -2745,21 +2289,11 @@ export class GameSimulation {
   }
 
   private stopDevScenes(): void {
-    this.skill = null;
-    this.edge = null;
-    this.danger = null;
-    this.climb = null;
     this.rescue = null;
     this.fallS = null;
-    this.wind = null;
-    this.windCd = 0;
-    this.barrel = null;
-    this.jumpT = -1;
     this.picking = null;
     this.putting = null;
     this.stableT = 0;
-    this.pendingSlip = false;
-    this.slipTilt = 0;
     this.dizzy = 0;
     this.skillBanner = null;
     this.prog = 1;
@@ -2793,6 +2327,9 @@ export class GameSimulation {
         this.prog = 1;
         this.moveDir = 1;
         this.stepId++;
+        this.lavaStep = Math.max(LAVA_START_STEP, target - 20);
+        this.lavaActive = target > 0;
+        this.lavaHitCooldown = 0;
         this.world.ensureChunks(target);
         break;
       }
@@ -2827,7 +2364,7 @@ export class GameSimulation {
       }
       case 'gameover': {
         this.stopDevScenes();
-        this.triggerGameOver();
+        this.triggerGameOver('lava');
         break;
       }
       case 'pause': {
@@ -2841,68 +2378,29 @@ export class GameSimulation {
       case 'fall': {
         this.stopDevScenes();
         this.ensurePlayingForDev();
-        this.triggerFall(false);
+        this.triggerFall();
         break;
       }
-      case 'fallPit': {
+      case 'lavaClose': {
         this.stopDevScenes();
         this.ensurePlayingForDev();
-        this.triggerFall(true);
+        this.lavaActive = true;
+        this.lavaStep = this.idx - 6.5;
+        this.lavaHitCooldown = 0;
+        this.addLog('DEV: Lava didekatkan!');
         break;
       }
-      case 'edge': {
-        this.stopDevScenes();
+      case 'lavaSurge': {
         this.ensurePlayingForDev();
-        const searchFrom = Math.max(this.idx + 1, 21);
-        let pitK = -1;
-        for (let k = searchFrom; k <= searchFrom + DEV_EDGE_SEARCH_MAX; k++) {
-          const fs = this.getFragile(k);
-          if (fs) {
-            if (!fs.collapsed) this.collapseStone(k, fs);
-            pitK = k;
-            break;
-          }
-        }
-        if (pitK > 0) {
-          this.idx = pitK - 1;
-          this.from = pitK - 1;
-          this.prog = 1;
-          this.moveDir = 1;
-          this.stepId++;
-          this.world.ensureChunks(pitK - 1);
-          this.startEdge();
-        }
+        this.lavaActive = true;
+        this.lavaStep += 8;
+        this.addLog('DEV: Lava naik +8 tangga!');
         break;
       }
-      case 'danger': {
-        this.stopDevScenes();
-        this.ensurePlayingForDev();
-        this.startDanger();
-        break;
-      }
-      case 'barrel': {
-        this.stopDevScenes();
-        this.ensurePlayingForDev();
-        this.triggerHazard('barrel');
-        break;
-      }
-      case 'jump': {
-        this.ensurePlayingForDev();
-        this.jump();
-        break;
-      }
-      case 'skillWind': {
-        this.stopDevScenes();
-        this.ensurePlayingForDev();
-        this.windCd = 0;
-        this.wind = null;
-        this.triggerHazard('wind');
-        break;
-      }
-      case 'skillJump': {
-        this.stopDevScenes();
-        this.ensurePlayingForDev();
-        this.startJumpCheck();
+      case 'lavaReset': {
+        this.lavaStep = Math.max(LAVA_START_STEP, this.idx - 22);
+        this.lavaHitCooldown = 0;
+        this.addLog('DEV: Lava diturunkan ke bawah!');
         break;
       }
       case 'checkpoint': {

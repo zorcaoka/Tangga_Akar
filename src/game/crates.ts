@@ -92,9 +92,6 @@ export class CrateManager {
   private debrisMatrixDirty = false;
   private debrisColorDirty = false;
   private readonly onLanded: () => void;
-  // Diisi simulasi: info lubang dan batu rapuh, serta kabar saat peti jatuh mendarat.
-  public hazard: { isPit(k: number): boolean; isFragile(k: number): boolean } | null = null;
-  public onCrateLand: ((k: number) => void) | null = null;
 
   constructor(scene: THREE.Scene, textures: SharedTextures, onLanded: () => void) {
     this.scene = scene;
@@ -199,8 +196,7 @@ export class CrateManager {
       k < 0 ||
       this.crates.has(k) ||
       this.oilPickups.has(k) ||
-      k % STATION_INTERVAL === 0 ||
-      this.hazard?.isPit(k)
+      k % STATION_INTERVAL === 0
     ) {
       return null;
     }
@@ -285,9 +281,7 @@ export class CrateManager {
       k % STATION_INTERVAL === 0 ||
       this.crates.has(k) ||
       this.oilPickups.has(k) ||
-      this.takenOil.has(id) ||
-      this.hazard?.isPit(k) ||
-      this.hazard?.isFragile(k)
+      this.takenOil.has(id)
     ) {
       return null;
     }
@@ -357,7 +351,6 @@ export class CrateManager {
           kk % STATION_INTERVAL !== 0 &&
           !this.crates.has(kk) &&
           !this.oilPickups.has(kk) &&
-          !this.hazard?.isPit(kk) &&
           this.addCrate(kk, null, fallH, item.t, item.q, item.r, item.n, item.sp)
         ) {
           return true;
@@ -400,7 +393,6 @@ export class CrateManager {
           if (Math.abs(c.k - playerIdx) < 7) {
             this.onLanded();
           }
-          this.onCrateLand?.(c.k);
         }
       }
     }

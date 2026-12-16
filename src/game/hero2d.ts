@@ -21,9 +21,8 @@ const GUIDE_DUR_MIN = 1.5;
 const GUIDE_DUR_RANGE = 1.5;
 const TURN_MIN_GAP = 4;
 const TURN_GAP_RANGE = 7;
-const TURN_DUR_MIN = 1.3;
-const TURN_DUR_RANGE = 1.0;
-const TURN_BACK_SCALE = 1.6; // 1 -> -0.6: wajah berbalik ke belakang
+const TURN_DUR_MIN = 1.8;
+const TURN_DUR_RANGE = 0.8;
 
 const buf = new Uint8Array(HERO_W * HERO_H * 4);
 const idb = new Uint16Array(HERO_W * HERO_H);
@@ -908,7 +907,7 @@ export class Hero2D {
     }
     this.blinkT -= dt;
 
-    // Gerakan acak: menoleh ke belakang (kapan saja) dan tangan menyentuh pohon (saat naik).
+    // Gerakan acak: menggeser kepala menoleh ke kanan dan ke kiri (kapan saja) dan tangan menyentuh pohon (saat naik).
     const calmPose = !c.fall && !c.edge && !pk && hit <= 0.05;
     if (this.turnT < 0) {
       this.nextTurn -= dt;
@@ -923,16 +922,25 @@ export class Hero2D {
         this.nextTurn = TURN_MIN_GAP + Math.random() * TURN_GAP_RANGE;
       }
     }
-    const ht =
-      this.turnT < 0
-        ? 0
-        : smoothstep01(Math.min(1, this.turnT / 0.3)) *
-          (1 - smoothstep01((this.turnT - (this.turnDur - 0.3)) / 0.3));
-    const headScaleX = 1 - TURN_BACK_SCALE * ht;
+    let headShift = 0;
+    if (this.turnT >= 0 && this.turnDur > 0) {
+      const u = clamp(this.turnT / this.turnDur, 0, 1);
+      if (u < 0.2) {
+        headShift = smoothstep01(u / 0.2);
+      } else if (u < 0.36) {
+        headShift = 1;
+      } else if (u < 0.64) {
+        headShift = 1 - 2 * smoothstep01((u - 0.36) / 0.28);
+      } else if (u < 0.8) {
+        headShift = -1;
+      } else {
+        headShift = -1 + smoothstep01((u - 0.8) / 0.2);
+      }
+    }
 
     if (this.guideT < 0) {
       if (moving) this.nextGuide -= dt;
-      if (this.nextGuide <= 0 && moving && calmPose && !(c.jump != null)) {
+      if (this.nextGuide <= 0 && moving && calmPose) {
         this.guideT = 0;
         this.guideDur = GUIDE_DUR_MIN + Math.random() * GUIDE_DUR_RANGE;
       }
@@ -948,8 +956,6 @@ export class Hero2D {
         ? 0
         : smoothstep01(Math.min(1, this.guideT / 0.35)) *
           (1 - smoothstep01((this.guideT - (this.guideDur - 0.4)) / 0.4));
-    const jk = c.jump ?? null;
-    const air = jk === null ? 0 : Math.sin(Math.PI * clamp(jk, 0, 1));
 
     // Legs
     const legs: LegPose[] = [
@@ -1165,14 +1171,6 @@ export class Hero2D {
       }
     }
 
-    if (air > 0 && !F && !E) {
-      // Lompat: kedua kaki ditekuk ke atas.
-      for (let i = 0; i < 2; i++) {
-        legs[i].toe[0] += (i ? -5 : 7) * air;
-        legs[i].toe[1] += (i ? 19 : 15) * air;
-        legs[i].pitch += (i ? -0.3 : -0.45) * air;
-      }
-    }
     for (let i = 0; i < 2; i++) {
       const l = legs[i];
       const [ox, oy] = rot(-9.5, 11, -l.pitch);
@@ -1292,13 +1290,14 @@ export class Hero2D {
     const headStab = lean * 0.34 * (1 - fw) * (1 - hb);
     const phi = pa + headStab + headUp * 0.6;
     const headOff = rot(3, 13, phi);
+    const headShiftOff = rot(headShift * 4.5, -Math.abs(headShift) * 0.5, phi);
     const dizzyOff = rot(Math.sin(t * 3.2 + 1) * 3 * dz, 0, pa);
     const hc: [number, number] = [
-      Math.round(neck[0] + headOff[0] + dizzyOff[0]),
-      Math.round(neck[1] + headOff[1] + dizzyOff[1]),
+      Math.round(neck[0] + headOff[0] + headShiftOff[0] + dizzyOff[0]),
+      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1]),
     ];
     const HP = (u: number, v: number): [number, number] => {
-      const [x, y] = rot(u * headScaleX, v, phi);
+      const [x, y] = rot(u, v, phi);
       return [hc[0] + x, hc[1] + y];
     };
 
@@ -1383,12 +1382,6 @@ export class Hero2D {
       const gy = 33 + 3 * Math.sin(t * 1.7 + 1);
       const gp = TP(gx, gy);
       tN = [lerp(tN[0], gp[0], gh), lerp(tN[1], gp[1], gh)];
-    }
-    if (air > 0.01) {
-      tN[0] += 9 * air;
-      tN[1] += 14 * air;
-      tF[0] += 7 * air;
-      tF[1] += 18 * air;
     }
     if (F) {
       tN = [
@@ -1521,7 +1514,7 @@ export class Hero2D {
       dt,
     );
     this.sp.tip.step(
-      -15 - 3.5 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) - headUp * 5,
+      -15 - 3.5 * Math.sin(Math.PI * prog) * (moving ? 1 : 0) - headUp * 5 - headShift * 2.0,
       13 - (moving ? 1.5 : 0) - headUp * 4,
       150,
       11,
@@ -1984,8 +1977,9 @@ export class Hero2D {
 
       // Glowing white eyes inside the shadow (selalu tertransformasi via HP & phi)
       const look = this.act ? env * 1.1 : 0;
-      const eL = HP(5.2, 0.8 + look);
-      const eR = HP(10.6, 0.2 + look);
+      const eyeShift = headShift > 0 ? headShift * 1.3 : headShift * 2.4;
+      const eL = HP(5.2 + eyeShift, 0.8 + look);
+      const eR = HP(10.6 + eyeShift, 0.2 + look);
 
       if (fw > 0.3 || dz > 0.25 || c.pain) {
         for (const ec of [eL, eR]) {

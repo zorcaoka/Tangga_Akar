@@ -11,15 +11,19 @@ import {
   polar,
   rngFor,
   smoothrange,
+  smoothstep01,
   stairPosition,
   stepAngle,
   RESCUE_ARM_THICK,
   RESCUE_HAND_SCALE,
   RESCUE_PALM_BEHIND,
   RESCUE_PALM_OFFSET,
+  WALL_R,
+  trunkRadius,
 } from './constants';
 import { CyclopsArm, type CyclopsHoldPose } from './cyclopsArm';
 import type { WorldMaterials } from './materials';
+import type { SharedTextures } from './textures';
 import type { ChunkData, TowerWindow } from './world';
 
 const CW = 192;
@@ -277,9 +281,8 @@ export class CyclopsWatcher {
     this.texture.needsUpdate = true;
   }
 
-  // Jendela terdekat dari sebuah titik dunia (tanpa syarat terlihat kamera), untuk tangan penyelamat.
-  // Jendela terdekat dari titik p. Jendela di sisi kamera diberi penalti besar supaya lengan tidak
-  // melintang di depan layar dan menutupi pemain.
+  // Jendela terdekat dari titik p. Jendela di sisi seberang batang pohon diberi penalti besar
+  // supaya lengan tidak menembus batang pohon, sambil tetap memilih sisi ruang terbuka kamera.
   private pickWindowNear(
     chunks: Map<number, ChunkData>,
     p: THREE.Vector3,
@@ -287,10 +290,13 @@ export class CyclopsWatcher {
   ): TowerWindow | null {
     let best: TowerWindow | null = null;
     let bestScore = Infinity;
+    const pl = Math.hypot(p.x, p.z) || 1;
+    const px = p.x / pl;
+    const pz = p.z / pl;
     const cl = Math.hypot(camera.position.x, camera.position.z) || 1;
     const cx = camera.position.x / cl;
     const cz = camera.position.z / cl;
-    // Arah kanan layar (sisi ruang terbuka di luar spiral) agar lengan menjulur alami dari sisi kanan-belakang.
+    // Arah kanan layar (sisi ruang terbuka di luar spiral) agar lengan menjulur alami dari sisi kanan.
     const rx = cz;
     const rz = -cx;
     for (const chunk of chunks.values()) {
@@ -299,9 +305,13 @@ export class CyclopsWatcher {
         const wl = Math.hypot(this.cv3.x, this.cv3.z) || 1;
         const wx = this.cv3.x / wl;
         const wz = this.cv3.z / wl;
-        const side = Math.max(0, wx * cx + wz * cz);
+        const sameHemisphere = wx * px + wz * pz;
+        const oppositePenalty = Math.max(0, 0.25 - sameHemisphere) * 42;
+        const camFront = Math.max(0, wx * cx + wz * cz);
+        const camPenalty = camFront * camFront * 6;
         const rightBias = wx * rx + wz * rz;
-        const score = this.cv3.distanceTo(p) + 16 * side - 2.5 * rightBias;
+        const score =
+          this.cv3.distanceTo(p) + oppositePenalty + camPenalty - 2.5 * rightBias;
         if (score < bestScore) {
           bestScore = score;
           best = win;
@@ -504,11 +514,9 @@ export class CyclopsWatcher {
         let da = a1 - a0;
         while (da > Math.PI) da -= TAU;
         while (da < -Math.PI) da += TAU;
-        const camAng = Math.atan2(camera.position.z, camera.position.x);
-        if (Math.cos(a0 + da * 0.5 - camAng) > 0.35) {
-          da = da > 0 ? da - TAU : da + TAU;
-        }
-        polar(lerp(r0, r1, tArc), a0 + da * tArc, lerp(this.winOrigin.y, this.rescue.target.y, tArc), this.grip);
+        const gy = lerp(this.winOrigin.y, this.rescue.target.y, tArc);
+        const arcR = Math.max(lerp(r0, r1, tArc), trunkRadius(gy) + 1.8);
+        polar(arcR, a0 + da * tArc, gy, this.grip);
       }
       this.grip.y += this.rescue.lift + Math.sin(elapsed * 2.4) * 0.04 * grip;
 
@@ -1047,6 +1055,236 @@ export class BatFlock {
   }
 }
 
+const FAIRY_COUNT = 3;
+const FAIRY_TRAIL_COUNT = 5;
+
+interface FairyEntity {
+  g: THREE.Group;
+  core: THREE.Mesh;
+  innerGlow: THREE.Sprite;
+  outerGlow: THREE.Sprite;
+  trails: THREE.Sprite[];
+  trailPos: THREE.Vector3[];
+  active: boolean;
+  wait: number;
+  life: number;
+  maxLife: number;
+  ang: number;
+  rad: number;
+  y: number;
+  dir: 1 | -1;
+  angSpeed: number;
+  radAmp: number;
+  radFreq: number;
+  yDrift: number;
+  yAmp: number;
+  yFreq: number;
+  ph: number;
+  pulseFreq: number;
+  baseScale: number;
+}
+
+export class FairyFlock {
+  private readonly fairies: FairyEntity[] = [];
+  private readonly scene: THREE.Scene;
+  private readonly coreGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  private readonly coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  private readonly diffVec = new THREE.Vector3();
+  private readonly posVec = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, textures: SharedTextures, initialCamY: number) {
+    this.scene = scene;
+    for (let i = 0; i < FAIRY_COUNT; i++) {
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(this.coreGeo, this.coreMat);
+      g.add(core);
+
+      const innerGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: textures.glow,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          transparent: true,
+          opacity: 0.9,
+        }),
+      );
+      innerGlow.scale.setScalar(0.65);
+      g.add(innerGlow);
+
+      const outerGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: textures.glow,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          transparent: true,
+          opacity: 0.48,
+        }),
+      );
+      outerGlow.scale.setScalar(1.45);
+      g.add(outerGlow);
+
+      g.visible = false;
+      scene.add(g);
+
+      const trails: THREE.Sprite[] = [];
+      const trailPos: THREE.Vector3[] = [];
+      for (let j = 0; j < FAIRY_TRAIL_COUNT; j++) {
+        const ts = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: textures.glow,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            fog: false,
+            transparent: true,
+            opacity: 0.55,
+          }),
+        );
+        ts.visible = false;
+        scene.add(ts);
+        trails.push(ts);
+        trailPos.push(new THREE.Vector3(0, initialCamY, 0));
+      }
+
+      this.fairies.push({
+        g,
+        core,
+        innerGlow,
+        outerGlow,
+        trails,
+        trailPos,
+        active: false,
+        wait: 1.4 + i * 2.6 + Math.random() * 2.2,
+        life: 0,
+        maxLife: 0.85,
+        ang: 0,
+        rad: 8,
+        y: initialCamY,
+        dir: 1,
+        angSpeed: 2.8,
+        radAmp: 1.0,
+        radFreq: 7,
+        yDrift: 0,
+        yAmp: 0.6,
+        yFreq: 9,
+        ph: Math.random() * TAU,
+        pulseFreq: 14,
+        baseScale: 0.9 + (i % 2) * 0.18,
+      });
+    }
+  }
+
+  private spawnFairy(f: FairyEntity, camY: number, camera: THREE.PerspectiveCamera): void {
+    const camAz = Math.atan2(camera.position.z, camera.position.x);
+    f.dir = Math.random() < 0.5 ? 1 : -1;
+    f.active = true;
+    f.life = 0;
+    f.maxLife = 0.68 + Math.random() * 0.48;
+    f.ang = camAz - f.dir * (0.85 + Math.random() * 0.35);
+    f.rad = 5.0 + Math.random() * 7.6;
+    f.y = camY - 1.8 + Math.random() * 5.2;
+    f.angSpeed = 2.45 + Math.random() * 1.55;
+    f.radAmp = 0.7 + Math.random() * 1.15;
+    f.radFreq = 6.2 + Math.random() * 4.5;
+    f.yDrift = (Math.random() - 0.5) * 3.6;
+    f.yAmp = 0.35 + Math.random() * 0.8;
+    f.yFreq = 7.5 + Math.random() * 5.5;
+    f.ph = Math.random() * TAU;
+    f.pulseFreq = 12 + Math.random() * 8;
+
+    const rad = f.rad + Math.sin(f.ph) * f.radAmp;
+    const yOsc = Math.sin(f.ph) * f.yAmp;
+    polar(rad, f.ang, f.y + yOsc, this.posVec);
+    f.g.position.copy(this.posVec);
+    this.diffVec.copy(f.g.position).sub(camera.position);
+    if (this.diffVec.length() < 6.2) {
+      f.g.position.copy(camera.position).addScaledVector(this.diffVec.normalize(), 6.2);
+    }
+
+    for (let j = 0; j < FAIRY_TRAIL_COUNT; j++) {
+      f.trailPos[j].copy(f.g.position);
+      f.trails[j].position.copy(f.g.position);
+      f.trails[j].visible = true;
+    }
+    f.g.visible = true;
+  }
+
+  public update(dt: number, elapsed: number, camY: number, camera: THREE.PerspectiveCamera): void {
+    for (const f of this.fairies) {
+      if (!f.active) {
+        f.wait -= dt;
+        if (f.wait <= 0) {
+          this.spawnFairy(f, camY, camera);
+        } else {
+          continue;
+        }
+      }
+
+      f.life += dt;
+      if (f.life >= f.maxLife) {
+        f.active = false;
+        f.g.visible = false;
+        for (const t of f.trails) t.visible = false;
+        f.wait = 2.8 + Math.random() * 6.0;
+        continue;
+      }
+
+      const burst = 1 + 0.25 * Math.sin(f.life * 9.5 + f.ph);
+      f.ang += f.dir * f.angSpeed * burst * dt;
+      f.y += f.yDrift * dt;
+
+      const rad = f.rad + Math.sin(f.life * f.radFreq + f.ph) * f.radAmp;
+      const yOsc = Math.sin(f.life * f.yFreq + f.ph) * f.yAmp;
+
+      polar(rad, f.ang, f.y + yOsc, this.posVec);
+      f.g.position.copy(this.posVec);
+
+      this.diffVec.copy(f.g.position).sub(camera.position);
+      if (this.diffVec.length() < 6.2) {
+        f.g.position.copy(camera.position).addScaledVector(this.diffVec.normalize(), 6.2);
+      }
+
+      const fade =
+        smoothstep01(f.life / 0.08) * smoothstep01((f.maxLife - f.life) / 0.12);
+      const pulse = 0.88 + 0.2 * Math.sin(elapsed * f.pulseFreq + f.ph);
+      f.core.scale.setScalar(f.baseScale * fade * (0.94 + 0.1 * Math.sin(elapsed * f.pulseFreq + f.ph)));
+      f.innerGlow.scale.setScalar(0.68 * f.baseScale * pulse * fade);
+      f.innerGlow.material.opacity = 0.9 * fade;
+      f.outerGlow.scale.setScalar(1.48 * f.baseScale * (1.12 - 0.14 * pulse) * fade);
+      f.outerGlow.material.opacity = 0.48 * fade;
+
+      const k0 = 1 - Math.exp(-75 * dt);
+      f.trailPos[0].lerp(f.g.position, k0);
+      for (let j = 1; j < FAIRY_TRAIL_COUNT; j++) {
+        const kj = 1 - Math.exp(-(65 - j * 8) * dt);
+        f.trailPos[j].lerp(f.trailPos[j - 1], kj);
+      }
+      for (let j = 0; j < FAIRY_TRAIL_COUNT; j++) {
+        const ratio = 1 - j / FAIRY_TRAIL_COUNT;
+        const ts = f.trails[j];
+        ts.position.copy(f.trailPos[j]);
+        ts.scale.setScalar((0.15 + 0.3 * ratio) * f.baseScale * fade);
+        ts.material.opacity = (0.14 + 0.5 * ratio) * fade;
+      }
+    }
+  }
+
+  public dispose(): void {
+    for (const f of this.fairies) {
+      this.scene.remove(f.g);
+      f.innerGlow.material.dispose();
+      f.outerGlow.material.dispose();
+      for (const t of f.trails) {
+        this.scene.remove(t);
+        t.material.dispose();
+      }
+    }
+    this.coreGeo.dispose();
+    this.coreMat.dispose();
+  }
+}
+
 const DUST_COUNT = 110;
 
 export class DustField {
@@ -1091,72 +1329,278 @@ export class DustField {
   }
 }
 
-const WIND_COUNT = 28;
+const LAVA_BUBBLE_COUNT = 14;
+const LAVA_EMBER_COUNT = 64;
+const LAVA_SPRITE_SPARK_COUNT = 12;
 
-export class WindField {
-  private readonly particles = Array.from({ length: WIND_COUNT }, () => ({
-    x: 0,
-    y: -999,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    life: 0,
-  }));
-  private readonly geo = new THREE.BufferGeometry();
-  private readonly arr = new Float32Array(WIND_COUNT * 6);
-  private readonly mat = new THREE.LineBasicMaterial({ color: 0xffffff, fog: true });
-  private readonly mesh: THREE.LineSegments;
+interface LavaBubble {
+  mesh: THREE.Mesh;
+  ang: number;
+  rad: number;
+  phase: number;
+  speed: number;
+  maxScale: number;
+}
+
+interface LavaEmber {
+  x: number;
+  y: number;
+  z: number;
+  rad: number;
+  ang: number;
+  angVel: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+}
+
+interface LavaSparkSprite {
+  sprite: THREE.Sprite;
+  rad: number;
+  ang: number;
+  angVel: number;
+  yOff: number;
+  vy: number;
+  phase: number;
+  baseScale: number;
+}
+
+export class LavaFloor {
   private readonly scene: THREE.Scene;
-  private readonly tmpStair = new THREE.Vector3();
-  private readonly tmpTang = new THREE.Vector3();
+  private readonly group = new THREE.Group();
+  private readonly surfGeo: THREE.RingGeometry;
+  private readonly surfMat: THREE.ShaderMaterial;
+  private readonly surfMesh: THREE.Mesh;
 
-  constructor(scene: THREE.Scene) {
+  private readonly bubbleGeo: THREE.IcosahedronGeometry;
+  private readonly bubbleMat: THREE.MeshBasicMaterial;
+  private readonly bubbles: LavaBubble[] = [];
+
+  private readonly emberGeo = new THREE.BufferGeometry();
+  private readonly emberArr = new Float32Array(LAVA_EMBER_COUNT * 3);
+  private readonly emberMat = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 2.8,
+    sizeAttenuation: false,
+    fog: false,
+  });
+  private readonly emberPts: THREE.Points;
+  private readonly embers: LavaEmber[] = [];
+
+  private readonly sparkSprites: LavaSparkSprite[] = [];
+  private readonly tmpPos = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, textures: SharedTextures) {
     this.scene = scene;
-    this.geo.setAttribute('position', new THREE.BufferAttribute(this.arr, 3));
-    this.mesh = new THREE.LineSegments(this.geo, this.mat);
-    this.mesh.frustumCulled = false;
-    scene.add(this.mesh);
+
+    this.surfGeo = new THREE.RingGeometry(0.4, WALL_R + 0.5, 48, 18);
+    this.surfGeo.rotateX(-Math.PI / 2);
+
+    this.surfMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uGlow: { value: 0.5 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldXZ;
+        void main() {
+          vec3 p = position;
+          float r = length(p.xz);
+          float w1 = sin(p.x * 0.55 + uTime * 2.1) * cos(p.z * 0.55 - uTime * 1.65) * 0.16;
+          float w2 = sin(r * 1.25 - uTime * 2.9) * 0.085;
+          float w3 = cos((p.x - p.z) * 0.9 + uTime * 2.4) * 0.06;
+          p.y += w1 + w2 + w3;
+          vWorldXZ = vec3(p.x, p.y, p.z);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uGlow;
+        varying vec3 vWorldXZ;
+        void main() {
+          vec2 p = vWorldXZ.xz;
+          float r = length(p);
+          float t = uTime;
+          float f1 = sin(p.x * 0.85 + t * 1.35) * cos(p.y * 0.85 - t * 1.15);
+          float f2 = sin((p.x + p.y) * 1.45 - t * 2.05) * cos((p.x - p.y) * 1.35 + t * 1.65);
+          float f3 = sin(p.x * 2.4 - p.y * 1.9 + t * 2.6) * 0.5;
+          float cell = abs(f1 * 0.52 + f2 * 0.36 + f3 * 0.12);
+          float vBase = clamp(1.0 - cell * 1.35, 0.0, 1.0);
+          float vein = vBase * vBase;
+          float crust = smoothstep(0.35, 0.85, cell);
+          float crest = smoothstep(0.05, 0.24, vWorldXZ.y);
+          float dr = (r - 2.15) * 1.4;
+          float trunkRing = exp(-(dr * dr)) * 0.65;
+          float wallRing = smoothstep(17.5, 20.0, r) * 0.45;
+          float lum = mix(0.14, 0.42, 1.0 - crust) + vein * 0.72 + crest * 0.28 + trunkRing + wallRing;
+          lum *= mix(0.62, 1.18, uGlow);
+          lum = clamp(lum, 0.1, 1.0);
+          gl_FragColor = vec4(vec3(lum), 1.0);
+        }
+      `,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+
+    this.surfMesh = new THREE.Mesh(this.surfGeo, this.surfMat);
+    this.surfMesh.frustumCulled = false;
+    this.group.add(this.surfMesh);
+
+    this.bubbleGeo = new THREE.IcosahedronGeometry(0.34, 0);
+    this.bubbleMat = new THREE.MeshBasicMaterial({
+      color: 0xf4f4f4,
+      fog: false,
+    });
+    for (let i = 0; i < LAVA_BUBBLE_COUNT; i++) {
+      const mesh = new THREE.Mesh(this.bubbleGeo, this.bubbleMat);
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.bubbles.push({
+        mesh,
+        ang: (i / LAVA_BUBBLE_COUNT) * TAU + Math.random() * 0.4,
+        rad: 2.3 + Math.random() * 7.8,
+        phase: Math.random(),
+        speed: 0.42 + Math.random() * 0.48,
+        maxScale: 0.65 + Math.random() * 0.95,
+      });
+    }
+
+    scene.add(this.group);
+
+    for (let i = 0; i < LAVA_EMBER_COUNT; i++) {
+      const ang = Math.random() * TAU;
+      const rad = 2.0 + Math.random() * 9.5;
+      this.embers.push({
+        x: 0,
+        y: -999,
+        z: 0,
+        rad,
+        ang,
+        angVel: (Math.random() < 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.75),
+        vy: 1.8 + Math.random() * 2.6,
+        life: Math.random() * 3.5,
+        maxLife: 2.4 + Math.random() * 2.4,
+      });
+      this.emberArr[i * 3 + 1] = -999;
+    }
+    this.emberGeo.setAttribute('position', new THREE.BufferAttribute(this.emberArr, 3));
+    this.emberPts = new THREE.Points(this.emberGeo, this.emberMat);
+    this.emberPts.frustumCulled = false;
+    scene.add(this.emberPts);
+
+    for (let i = 0; i < LAVA_SPRITE_SPARK_COUNT; i++) {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: textures.glow,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          transparent: true,
+          opacity: 0.65,
+        }),
+      );
+      sprite.frustumCulled = false;
+      scene.add(sprite);
+      this.sparkSprites.push({
+        sprite,
+        rad: 2.2 + Math.random() * 6.8,
+        ang: (i / LAVA_SPRITE_SPARK_COUNT) * TAU,
+        angVel: (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.7),
+        yOff: Math.random() * 11,
+        vy: 1.6 + Math.random() * 2.2,
+        phase: Math.random() * TAU,
+        baseScale: 0.42 + Math.random() * 0.52,
+      });
+    }
   }
 
-  public update(dt: number, activeWindDir: -1 | 1 | null, playerIdx: number, facing: number): void {
-    if (activeWindDir !== null && Math.random() < 0.75) {
-      const wp = this.particles.find((p) => p.life <= 0);
-      if (wp) {
-        stairPosition(playerIdx, this.tmpStair);
-        const a = stepAngle(playerIdx);
-        this.tmpTang.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(activeWindDir * facing);
-        wp.life = 0.45 + Math.random() * 0.25;
-        wp.x = this.tmpStair.x - this.tmpTang.x * 3.5 + (Math.random() - 0.5) * 2.2;
-        wp.y = this.tmpStair.y + 0.3 + Math.random() * 2.1;
-        wp.z = this.tmpStair.z - this.tmpTang.z * 3.5 + (Math.random() - 0.5) * 2.2;
-        wp.vx = this.tmpTang.x * 13;
-        wp.vy = (Math.random() - 0.5) * 0.6;
-        wp.vz = this.tmpTang.z * 13;
+  public update(
+    dt: number,
+    elapsed: number,
+    lavaY: number,
+    playerY: number,
+    visible: boolean,
+  ): void {
+    this.group.visible = visible;
+    this.emberPts.visible = visible;
+    for (const s of this.sparkSprites) s.sprite.visible = visible;
+    if (!visible) return;
+
+    this.group.position.y = lavaY;
+    const dist = Math.max(0, playerY - lavaY);
+    const closeness = clamp(1 - dist / 16, 0, 1);
+
+    this.surfMat.uniforms.uTime.value = elapsed;
+    this.surfMat.uniforms.uGlow.value = closeness;
+
+    for (const b of this.bubbles) {
+      b.phase += dt * b.speed * (1 + closeness * 0.5);
+      if (b.phase >= 1) {
+        b.phase -= 1;
+        b.ang = Math.random() * TAU;
+        b.rad = 2.2 + Math.random() * 8.2;
       }
+      const p = b.phase;
+      const dome = p < 0.78 ? smoothstep01(p / 0.78) : 1 - smoothstep01((p - 0.78) / 0.22);
+      const s = b.maxScale * dome;
+      polar(b.rad, b.ang, dome * 0.14, this.tmpPos);
+      b.mesh.position.copy(this.tmpPos);
+      b.mesh.scale.set(s * 1.15, Math.max(0.05, s * 0.72), s * 1.15);
     }
 
-    for (let i = 0; i < WIND_COUNT; i++) {
-      const p = this.particles[i];
-      if (p.life > 0) {
-        p.life -= dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        this.arr.set(
-          [p.x, p.y, p.z, p.x - p.vx * 0.06, p.y - p.vy * 0.06, p.z - p.vz * 0.06],
-          i * 6,
-        );
+    const speedBoost = 1 + closeness * 0.85;
+    for (let i = 0; i < LAVA_EMBER_COUNT; i++) {
+      const e = this.embers[i];
+      e.life += dt;
+      if (e.life >= e.maxLife || e.y < lavaY - 1 || e.y > playerY + 8) {
+        e.life = 0;
+        e.maxLife = 2.2 + Math.random() * 2.4;
+        e.ang = Math.random() * TAU;
+        e.rad = 1.9 + Math.random() * 9.5;
+        e.y = lavaY + Math.random() * 0.5;
+        e.vy = (1.9 + Math.random() * 2.5) * speedBoost;
       } else {
-        this.arr.set([0, -999, 0, 0, -999, 0], i * 6);
+        e.ang += e.angVel * dt;
+        e.y += e.vy * dt;
       }
+      const swayRad = e.rad + Math.sin(elapsed * 2.4 + i) * 0.35;
+      polar(swayRad, e.ang, e.y, this.tmpPos);
+      this.emberArr.set([this.tmpPos.x, this.tmpPos.y, this.tmpPos.z], i * 3);
     }
-    (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (this.emberGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+
+    const maxSparkH = Math.max(9, dist + 5);
+    for (const sp of this.sparkSprites) {
+      sp.yOff += sp.vy * speedBoost * dt;
+      sp.ang += sp.angVel * dt;
+      if (sp.yOff > maxSparkH) {
+        sp.yOff = Math.random() * 0.6;
+        sp.ang = Math.random() * TAU;
+        sp.rad = 2.1 + Math.random() * 7.2;
+      }
+      const lifeRatio = clamp(sp.yOff / maxSparkH, 0, 1);
+      const fade = smoothstep01(sp.yOff / 0.8) * (1 - smoothstep01((lifeRatio - 0.65) / 0.35));
+      const pulse = 0.85 + 0.25 * Math.sin(elapsed * 9 + sp.phase);
+      polar(sp.rad + Math.sin(elapsed * 2 + sp.phase) * 0.3, sp.ang, lavaY + sp.yOff, this.tmpPos);
+      sp.sprite.position.copy(this.tmpPos);
+      sp.sprite.scale.setScalar(sp.baseScale * (0.65 + closeness * 0.75) * pulse * fade);
+      sp.sprite.material.opacity = (0.35 + closeness * 0.55) * fade;
+    }
   }
 
   public dispose(): void {
-    this.scene.remove(this.mesh);
-    this.geo.dispose();
-    this.mat.dispose();
+    this.scene.remove(this.group, this.emberPts);
+    this.surfGeo.dispose();
+    this.surfMat.dispose();
+    this.bubbleGeo.dispose();
+    this.bubbleMat.dispose();
+    this.emberGeo.dispose();
+    this.emberMat.dispose();
+    for (const s of this.sparkSprites) {
+      this.scene.remove(s.sprite);
+      s.sprite.material.dispose();
+    }
   }
 }

@@ -543,6 +543,103 @@ body,
   background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 4px);
 }
 
+/* Rising lava proximity bar below oil bar */
+#lavaBox {
+  width: min(160px, 40vw);
+  pointer-events: none;
+}
+
+#lavaBox .gl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font: 12px 'Silkscreen', monospace;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 3px;
+  white-space: nowrap;
+}
+
+#lavaBox .gl span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#lavaBox .lava-lbl {
+  font-style: normal;
+}
+
+#lavaBox svg {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+#lavaBox .lb {
+  position: relative;
+  height: 8px;
+  border: 2px solid #fff;
+  background: #000;
+}
+
+#lavaBox .lb b {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #fff 0 4px, #000 4px 6px);
+  width: 0%;
+}
+
+#lavaBox.warn .lb {
+  animation: need 0.45s steps(2) infinite;
+}
+
+#lavaBox.crit .gl {
+  background: #fff;
+  color: #000;
+  padding: 0 4px;
+}
+
+#lavaBox.crit .lb {
+  animation: need 0.25s steps(2) infinite;
+}
+
+#lavaBox.crit .lb b {
+  background: #fff;
+}
+
+/* 1-bit bottom rising heat edge when lava gets close */
+#lavaVignette {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 68px;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to top, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 100%),
+    repeating-conic-gradient(#fff 0% 25%, transparent 0% 50%);
+  background-size: 100% 100%, 4px 4px;
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 100%);
+  opacity: 0.45;
+  animation: lavaEdgePulse 0.7s steps(2) infinite;
+}
+
+#lavaVignette.crit {
+  height: 104px;
+  opacity: 0.85;
+  animation: lavaEdgePulse 0.3s steps(2) infinite;
+}
+
+@keyframes lavaEdgePulse {
+  50% {
+    opacity: 0.2;
+  }
+}
+
 /* Active contract HUD (top right below topR) */
 #contractHud {
   position: fixed;
@@ -1824,6 +1921,23 @@ body,
   #oilBox .ob {
     height: 7px;
   }
+  #lavaBox {
+    width: min(118px, 32vw);
+  }
+  #lavaBox .gl {
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+  #lavaBox .lava-lbl {
+    display: none;
+  }
+  #lavaBox svg {
+    width: 12px;
+    height: 12px;
+  }
+  #lavaBox .lb {
+    height: 7px;
+  }
   #falls .hearts {
     gap: 6px;
   }
@@ -1888,7 +2002,11 @@ body,
   #ctl button.need,
   #gauge.warn .gb,
   #oilBox.warn .ob,
+  #lavaBox.warn .lb,
+  #lavaBox.crit .lb,
+  #lavaVignette,
   #hazardBanner.crit,
+  .station-lava.crit,
   #danger .dg-tri svg,
   #danger .dg-bar i,
   #flash.on,
@@ -2064,79 +2182,22 @@ body,
   opacity: 0.75;
 }
 
-/* Skill check keseimbangan: setengah lingkaran di atas kepala, 1-bit. */
-#skillMeter {
-  position: fixed;
-  z-index: 6;
-  transform: translate(-50%, -100%);
-  pointer-events: none;
+/* Peringatan lava aktif di dalam modal POS */
+.station-lava {
+  margin: 4px 0 6px;
+  padding: 4px 8px;
+  border: 2px dashed #fff;
+  background: #000;
+  color: #fff;
+  font: 11px/1.2 'Silkscreen', monospace;
+  text-align: center;
 }
 
-/* Tanpa kotak: hanya bar. Garis hitam di bawah garis putih menjaga keterbacaan di latar ramai. */
-#skillMeter .sk-arc-bg {
-  fill: none;
-  stroke: #000;
-  stroke-width: 7;
-}
-
-#skillMeter .sk-sweet-bg {
-  fill: none;
-  stroke: #000;
-  stroke-width: 18;
-}
-
-#skillMeter .sk-needle-bg {
-  stroke: #000;
-  stroke-width: 7;
-}
-
-#skillMeter svg {
-  display: block;
-}
-
-#skillMeter .sk-arc {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2;
-  stroke-dasharray: 3 3;
-}
-
-#skillMeter .sk-sweet {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 12;
-}
-
-#skillMeter .sk-needle {
-  stroke: #fff;
-  stroke-width: 3;
-}
-
-#skillMeter .sk-hub {
-  fill: #fff;
-}
-
-#skillMeter .sk-dot {
-  fill: #000;
-  stroke: #fff;
-  stroke-width: 2;
-}
-
-#skillMeter .sk-dot.hit {
-  fill: #fff;
-}
-
-#skillMeter .sk-dot.miss {
-  fill: #000;
-  stroke-dasharray: 2 2;
-}
-
-#skillMeter.flash-hit {
-  filter: invert(1);
-}
-
-#skillMeter.flash-miss .sk-arc {
-  stroke-dasharray: 1 6;
+.station-lava.crit {
+  background: #fff;
+  color: #000;
+  border-style: solid;
+  animation: need 0.35s steps(2) infinite;
 }
 
 /* Inventory peti */
@@ -2195,28 +2256,6 @@ body,
   font-size: 14px;
   opacity: 0.75;
 }
-
-/* Tanda bahaya singkat sebelum skill check */
-#skillWarn {
-  position: fixed;
-  z-index: 6;
-  transform: translate(-50%, -100%);
-  pointer-events: none;
-  animation: skWarn 0.2s steps(2) infinite;
-}
-
-@keyframes skWarn {
-  50% {
-    transform: translate(-50%, -100%) scale(1.15);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #skillWarn {
-    animation: none;
-  }
-}
-#skillMeter .sk-dot.off { display: none; }
 
 /* Layar gelap saat tangan Cyclops membawa pemain ke checkpoint */
 #rescueFade {

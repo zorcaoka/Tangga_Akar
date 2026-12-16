@@ -186,9 +186,32 @@ export class AudioEngine {
     }
   }
 
-  public playWind(): void {
-    this.playNoise(1.6, 0.34, 'bandpass', 420 + Math.random() * 140, 2.4);
-    this.playNoise(1.4, 0.2, 'lowpass', 210, 0.8);
+  public playLavaRumble(): void {
+    this.playNoise(0.55, 0.22, 'lowpass', 95 + Math.random() * 45, 1.4);
+  }
+
+  public playLavaBurn(): void {
+    if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    this.playNoise(0.45, 0.52, 'bandpass', 1100, 0.7);
+    this.playNoise(0.65, 0.48, 'lowpass', 140, 0.9);
+    const ctx = this.unlock();
+    if (!ctx || !this.masterGain) return;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.36);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(gain).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   public playShatter(): void {

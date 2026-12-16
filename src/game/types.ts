@@ -113,17 +113,6 @@ export interface UpgradeSpec {
 
 export type CrateSpecialType = 'fragile' | 'vib';
 
-export type StairHazardType = 'fragile' | 'barrel' | 'wind';
-
-// Status batu rapuh. Disimpan di simulasi (bukan di chunk) supaya selamat dari rebuild chunk.
-export interface FragileStone {
-  hits: 0 | 1 | 2;
-  collapsed: boolean;
-  leaveTimer: number; // < 0 = belum dijadwalkan roboh
-  shake: number; // detik getar tersisa
-  fall: number; // detik animasi ambruk tersisa (0 = tidak sedang ambruk)
-}
-
 export type ContractId = 'intact4' | 'fastOil' | 'rare2';
 
 export interface StationContract {
@@ -249,8 +238,6 @@ export interface HeroPoseInput {
   hit: number;
   stepId: number;
   facing?: 1 | -1;
-  // Lompat: 0..1 selama di udara (kaki ditekuk). null = menapak.
-  jump?: number | null;
   contIn?: boolean;
   contOut?: boolean;
   sizes: number[];
@@ -311,24 +298,14 @@ export interface CargoView {
   sp: CrateSpecialType | null;
 }
 
-export interface SkillOverlay {
-  phase: 'lead' | 'sweep' | 'gap';
-  angle: number; // 0..180
-  sweetStart: number;
-  sweetEnd: number;
-  results: ('hit' | 'miss')[];
-  attempts: number;
-  flash: 'hit' | 'miss' | null;
-  sorted: boolean;
-}
-
 export interface OverlayFrameData {
-  skill: SkillOverlay | null;
   heroX: number;
   heroY: number;
   facing: number;
   gaugePct: number;
   oilPct: number;
+  lavaGapSteps: number;
+  lavaActive: boolean;
   tips: CrateTipData[];
   nearDd: number | null;
   nearKind: 'crate' | 'oil' | null;
@@ -384,7 +361,6 @@ export interface HudSnapshot {
   maxLoad: number;
   weightKg: number;
   balanceActive: boolean;
-  skillActive: boolean;
   showLoadTip: boolean;
   rescueStage: RescueStage | null;
   rescueFade: boolean;
@@ -402,11 +378,15 @@ export interface HudSnapshot {
   dizzy: boolean;
   oilWarn: boolean;
   oilEmpty: boolean;
-  windDir: -1 | 1 | null;
-  currentHazard: StairHazardType | null;
+  lavaActive: boolean;
+  lavaGapSteps: number;
+  lavaDistMeters: number;
+  lavaClose: boolean;
+  lavaCritical: boolean;
+  lavaPaused: boolean;
+  gameOverReason: 'lava' | 'fall';
   runFalls: number;
   fallLimit: number;
-  danger: { win: number; seq: number } | null;
   hazardBannerText: string | null;
   hazardBannerCrit: boolean;
   stationHere: boolean;

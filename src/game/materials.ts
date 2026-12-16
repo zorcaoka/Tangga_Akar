@@ -5,8 +5,6 @@ export interface WorldMaterials {
   bark: THREE.MeshStandardMaterial;
   barkDark: THREE.MeshStandardMaterial;
   stone: THREE.MeshStandardMaterial;
-  crackStair: THREE.MeshStandardMaterial;
-  mossStair: THREE.MeshStandardMaterial;
   moss: THREE.MeshStandardMaterial;
   wall: THREE.MeshStandardMaterial;
   shroom: THREE.MeshStandardMaterial;
@@ -42,22 +40,6 @@ export function createWorldMaterials(
     map: textures.stone,
     bumpMap: textures.stone,
     bumpScale: 2.0,
-    flatShading: true,
-  });
-
-  const crackStair = new THREE.MeshStandardMaterial({
-    color: 0x727272,
-    roughness: 1,
-    map: textures.crack,
-    bumpMap: textures.crack,
-    bumpScale: 4.5,
-    flatShading: true,
-  });
-
-  const mossStair = new THREE.MeshStandardMaterial({
-    color: 0xdcdcdc,
-    emissive: 0x161616,
-    roughness: 0.8,
     flatShading: true,
   });
 
@@ -112,8 +94,6 @@ export function createWorldMaterials(
     bark,
     barkDark,
     stone,
-    crackStair,
-    mossStair,
     moss,
     wall,
     shroom,
@@ -126,8 +106,6 @@ export function createWorldMaterials(
     bark,
     barkDark,
     stone,
-    crackStair,
-    mossStair,
     moss,
     wall,
     shroom,

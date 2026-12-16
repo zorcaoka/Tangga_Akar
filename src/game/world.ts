@@ -10,12 +10,10 @@ import {
   hash3,
   polar,
   rngFor,
-  stairHazardType,
   stepAngle,
   trunkRadius,
 } from './constants';
 import type { WorldMaterials } from './materials';
-import type { FragileStone, StairHazardType } from './types';
 
 export interface TowerWindow {
   group: THREE.Group;
@@ -23,11 +21,6 @@ export interface TowerWindow {
   wh: [number, number];
   ang: number;
   wy: number;
-}
-
-export interface HazardStairEntry {
-  mesh: THREE.Group;
-  type: StairHazardType;
 }
 
 // Penanda checkpoint: tiang lentera putih terang (tidak terpengaruh cahaya) di tepi tangga pos.
@@ -52,7 +45,6 @@ export interface ChunkData {
   chunkIndex: number;
   group: THREE.Group;
   windows: TowerWindow[];
-  hazardMeshes: Map<number, HazardStairEntry>;
 }
 
 function taperTube(
@@ -205,10 +197,6 @@ export class WorldManager {
   private readonly materials: WorldMaterials;
   private readonly onPopulate: (chunkIndex: number) => void;
   private readonly onDepopulate: (chunkIndex: number) => void;
-  // Seed dan status batu rapuh milik simulasi. Dibaca saat chunk dibangun.
-  public runSeed = 0;
-  private fragile: Map<number, FragileStone> = new Map();
-
   // Pos yang sudah menjadi checkpoint. Penanda dibangun ulang saat chunk dibuat lagi.
   private checkpoints = new Set<number>();
 
@@ -220,11 +208,6 @@ export class WorldManager {
 
   public clearCheckpoints(): void {
     this.checkpoints.clear();
-  }
-
-  public bindRun(seed: number, fragile: Map<number, FragileStone>): void {
-    this.runSeed = seed;
-    this.fragile = fragile;
   }
 
   constructor(
@@ -243,7 +226,6 @@ export class WorldManager {
     const rng = rngFor(c * 31 + 5);
     const grp = new THREE.Group();
     const windows: TowerWindow[] = [];
-    const hazardMeshes = new Map<number, HazardStairEntry>();
     const y0 = c * CHUNK_H;
     const y1 = y0 + CHUNK_H;
     const barkG: THREE.BufferGeometry[] = [];
@@ -291,12 +273,11 @@ export class WorldManager {
       darkG.push(new THREE.LatheGeometry(prof, 24));
     }
 
-    // Spiral stone steps (including cracked and mossy hazard steps after 30)
+    // Spiral stone steps
     for (let i = c * SPT; i < (c + 1) * SPT; i++) {
       const a = stepAngle(i);
       const top = (i + 1) * STEP_H;
       const s = i * 13 + 7;
-      const hType = stairHazardType(i, this.runSeed);
       const main = rockBox(3.0, 0.62, 1.0, s, 0.1);
       main.translate(3.25, top - 0.31, 0);
       const tail = rockBox(1.05, 0.5, 0.92, s + 3, 0.12);
@@ -308,30 +289,7 @@ export class WorldManager {
       const m = new THREE.Matrix4().makeRotationY(-a + (hash3(s, 4, 4) - 0.5) * 0.06);
       main.applyMatrix4(m);
       tail.applyMatrix4(m);
-
-      const fs = hType === 'fragile' ? this.fragile.get(i) : undefined;
-      if (fs?.collapsed) {
-        // Batu sudah roboh dalam run ini: tinggal lubang.
-        main.dispose();
-        tail.dispose();
-      } else if (hType) {
-        const hg = new THREE.Group();
-        const mergedStep = mergeGeometries([main, tail]);
-        main.dispose();
-        tail.dispose();
-        const stMesh = new THREE.Mesh(
-          mergedStep,
-          fs && fs.hits >= 1 ? this.materials.crackStair : this.materials.stone,
-        );
-        stMesh.castShadow = true;
-        stMesh.receiveShadow = true;
-        hg.add(stMesh);
-
-        grp.add(hg);
-        hazardMeshes.set(i, { mesh: hg, type: hType });
-      } else {
-        stoneG.push(main, tail);
-      }
+      stoneG.push(main, tail);
 
       if (this.checkpoints.has(i)) grp.add(makeCheckpointMarker(i));
 
@@ -500,21 +458,7 @@ export class WorldManager {
       windows.push({ group: wg, pane, wh: [w, h], ang: a, wy });
     }
 
-    return { chunkIndex: c, group: grp, windows, hazardMeshes };
-  }
-
-  public getHazardMesh(stepIdx: number): HazardStairEntry | null {
-    const c = Math.floor(stepIdx / SPT);
-    const chunk = this.chunks.get(c);
-    return chunk?.hazardMeshes.get(stepIdx) ?? null;
-  }
-
-  // Tampilan retak untuk batu rapuh yang sudah diinjak.
-  public setHazardLook(stepIdx: number, cracked: boolean): void {
-    const m = this.getHazardMesh(stepIdx)?.mesh.children[0];
-    if (m instanceof THREE.Mesh) {
-      m.material = cracked ? this.materials.crackStair : this.materials.stone;
-    }
+    return { chunkIndex: c, group: grp, windows };
   }
 
   public ensureChunks(idx: number): void {

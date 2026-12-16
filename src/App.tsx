@@ -51,9 +51,6 @@ function hasDevUrlFlag(): boolean {
   );
 }
 
-const SWIPE_MIN_PX = 48; // jarak geser ke atas minimum untuk melompat
-const SWIPE_MAX_MS = 600; // durasi geser maksimum
-
 const ITEM_ICON: Record<ConsumableId, string> = {
   oil: 'Botol Minyak',
   rope: 'Tali Pengaman',
@@ -90,7 +87,6 @@ function createInitialHud(): HudSnapshot {
     maxLoad: 16,
     weightKg: 0,
     balanceActive: false,
-    skillActive: false,
     showLoadTip: false,
     rescueStage: null,
     rescueFade: false,
@@ -108,13 +104,17 @@ function createInitialHud(): HudSnapshot {
     dizzy: false,
     oilWarn: false,
     oilEmpty: false,
-    windDir: null,
-    currentHazard: null,
+    lavaActive: false,
+    lavaGapSteps: 16,
+    lavaDistMeters: 4.8,
+    lavaClose: false,
+    lavaCritical: false,
+    lavaPaused: false,
+    gameOverReason: 'fall',
     hazardBannerText: null,
     hazardBannerCrit: false,
     runFalls: 0,
     fallLimit: 4,
-    danger: null,
     stationHere: false,
     canTake: false,
     canTakeOil: false,
@@ -246,14 +246,6 @@ export default function App() {
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
   const [catSel, setCatSel] = useState<string | null>(null);
-  const skillElRef = useRef<HTMLDivElement | null>(null);
-  const skillNeedleRef = useRef<SVGLineElement | null>(null);
-  const skillSweetRef = useRef<SVGPathElement | null>(null);
-  const skillSweetBgRef = useRef<SVGPathElement | null>(null);
-  const skillNeedleBgRef = useRef<SVGLineElement | null>(null);
-  const skillDotsRef = useRef<(SVGCircleElement | null)[]>([]);
-  const skillWarnRef = useRef<HTMLDivElement | null>(null);
-  const skillCacheRef = useRef({ warn: false, visible: false, sweet: '', dots: '', flash: '', left: -9999, top: -9999 });
   const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements'>('catalog');
   const [pickupToasts, setPickupToasts] = useState<ActivePickupToast[]>([]);
   // Antrean toast achievement: hanya satu yang tampil, sisanya menunggu.
@@ -292,6 +284,8 @@ export default function App() {
   const gmRef = useRef<HTMLElement | null>(null);
   const oilBarRef = useRef<HTMLElement | null>(null);
   const oilPctRef = useRef<HTMLSpanElement | null>(null);
+  const lavaBarRef = useRef<HTMLElement | null>(null);
+  const lavaPctRef = useRef<HTMLSpanElement | null>(null);
   const pkRef = useRef<HTMLDivElement | null>(null);
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
@@ -302,6 +296,8 @@ export default function App() {
     gmLeft: '',
     oilWidth: '',
     oilText: '',
+    lavaWidth: '',
+    lavaText: '',
     pkVisible: false,
     pkKey: '',
     pkLeft: -9999,
@@ -402,89 +398,6 @@ export default function App() {
   const handleOverlayFrame = useCallback((overlay: OverlayFrameData) => {
     const currentHud = hudRef.current;
 
-    // Indikator keseimbangan setengah lingkaran di atas kepala (hanya saat skill check aktif).
-    {
-      const sc = skillCacheRef.current;
-      const sk = overlay.skill;
-      const el = skillElRef.current;
-      if (el) {
-        const active = Boolean(sk) && currentHud.flow === 'playing';
-        const warn = active && sk?.phase === 'lead';
-        const show = active && !warn;
-        if (show !== sc.visible) {
-          sc.visible = show;
-          el.classList.toggle('hide', !show);
-        }
-        const wEl = skillWarnRef.current;
-        if (wEl && warn !== sc.warn) {
-          sc.warn = warn;
-          wEl.classList.toggle('hide', !warn);
-        }
-        if (wEl && warn) {
-          const wl = clamp(overlay.heroX, 40, Math.max(40, window.innerWidth - 40));
-          const wt = Math.max(90, overlay.heroY - 70);
-          wEl.style.left = `${wl}px`;
-          wEl.style.top = `${wt}px`;
-        }
-        if (show && sk) {
-          const vwNow = window.innerWidth;
-          const left = clamp(overlay.heroX, 96, Math.max(96, vwNow - 96));
-          const top = Math.max(120, overlay.heroY - 70);
-          if (left !== sc.left || top !== sc.top) {
-            sc.left = left;
-            sc.top = top;
-            el.style.left = `${left}px`;
-            el.style.top = `${top}px`;
-          }
-          const R = 70;
-          const pt = (deg: number) => {
-            const r = (deg * Math.PI) / 180;
-            return [80 - R * Math.cos(r), 80 - R * Math.sin(r)] as const;
-          };
-          const needle = skillNeedleRef.current;
-          if (needle) {
-            const [nx, ny] = pt(sk.angle);
-            needle.setAttribute('x2', nx.toFixed(1));
-            needle.setAttribute('y2', ny.toFixed(1));
-            needle.style.visibility = sk.phase === 'sweep' ? 'visible' : 'hidden';
-            const nb = skillNeedleBgRef.current;
-            if (nb) {
-              nb.setAttribute('x2', nx.toFixed(1));
-              nb.setAttribute('y2', ny.toFixed(1));
-              nb.style.visibility = needle.style.visibility;
-            }
-          }
-          const sweet = skillSweetRef.current;
-          const key = `${sk.phase}|${sk.sweetStart.toFixed(1)}|${sk.sweetEnd.toFixed(1)}`;
-          if (sweet && sc.sweet !== key) {
-            sc.sweet = key;
-            if (sk.phase === 'sweep') {
-              const [x1, y1] = pt(sk.sweetStart);
-              const [x2, y2] = pt(sk.sweetEnd);
-              const dd = `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-              sweet.setAttribute('d', dd);
-              sweet.style.visibility = 'visible';
-              skillSweetBgRef.current?.setAttribute('d', dd);
-              if (skillSweetBgRef.current) skillSweetBgRef.current.style.visibility = 'visible';
-            } else {
-              sweet.style.visibility = 'hidden';
-              if (skillSweetBgRef.current) skillSweetBgRef.current.style.visibility = 'hidden';
-            }
-          }
-          const dk = `${sk.attempts}|${sk.results.join(',')}|${sk.flash ?? ''}`;
-          if (sc.dots !== dk) {
-            sc.dots = dk;
-            for (let i = 0; i < 3; i++) {
-              const c = skillDotsRef.current[i];
-              if (c) c.setAttribute('class', i >= sk.attempts ? 'sk-dot off' : `sk-dot ${sk.results[i] ?? ''}`);
-            }
-            el.classList.toggle('flash-hit', sk.flash === 'hit');
-            el.classList.toggle('flash-miss', sk.flash === 'miss');
-          }
-        }
-      }
-    }
-
     const isPlaying = currentHud.flow === 'playing';
     const cache = overlayCacheRef.current;
     const vw = window.innerWidth;
@@ -507,6 +420,23 @@ export default function App() {
     if (oilPctRef.current && cache.oilText !== oilTextStr) {
       cache.oilText = oilTextStr;
       oilPctRef.current.textContent = oilTextStr;
+    }
+
+    const lavaFillPct = overlay.lavaActive
+      ? clamp((1 - overlay.lavaGapSteps / 24) * 100, 4, 100)
+      : 0;
+    const lavaWidthStr = `${lavaFillPct.toFixed(1)}%`;
+    if (lavaBarRef.current && cache.lavaWidth !== lavaWidthStr) {
+      cache.lavaWidth = lavaWidthStr;
+      lavaBarRef.current.style.width = lavaWidthStr;
+    }
+
+    const lavaTextStr = overlay.lavaActive
+      ? `${Math.max(0, Math.ceil(overlay.lavaGapSteps))}t`
+      : 'SIAP';
+    if (lavaPctRef.current && cache.lavaText !== lavaTextStr) {
+      cache.lavaText = lavaTextStr;
+      lavaPctRef.current.textContent = lavaTextStr;
     }
 
     // Ruang yang dicadangkan untuk peringatan kritis, supaya label peti tidak menutupinya.
@@ -565,8 +495,8 @@ export default function App() {
           } else {
             sayText = 'Bangkit perlahan...';
           }
-        } else if (currentHud.windDir !== null && currentHud.load > 0) {
-          sayText = `Angin kencang ke ${currentHud.windDir > 0 ? 'kanan' : 'kiri'}!`;
+        } else if (currentHud.lavaCritical && !currentHud.rescueStage) {
+          sayText = 'Panas sekali! Cepat naik!';
         } else if (currentHud.oilEmpty && currentHud.load > 0) {
           sayText = 'Gelap! Beban terasa makin liar...';
         } else if (currentHud.dizzy) {
@@ -803,7 +733,7 @@ export default function App() {
       }
 
       const next = [
-        ...prev,
+        ...prev.filter((item) => item.id !== ev.id),
         {
           ...ev,
           screenX: x,
@@ -832,7 +762,7 @@ export default function App() {
     toastTimersRef.current.add(popTimerId);
 
     setPointsToasts((prev) => {
-      const next = [...prev, ev];
+      const next = [...prev.filter((item) => item.id !== ev.id), ev];
       return next.length > PICKUP_TOAST_MAX
         ? next.slice(next.length - PICKUP_TOAST_MAX)
         : next;
@@ -918,6 +848,8 @@ export default function App() {
         window.clearTimeout(id);
       }
       timers.clear();
+      setPickupToasts([]);
+      setPointsToasts([]);
       engine.dispose();
       engineRef.current = null;
     };
@@ -1036,48 +968,6 @@ export default function App() {
       if (heartFadeTimerRef.current) window.clearTimeout(heartFadeTimerRef.current);
       for (const id of heartTimersRef.current) window.clearTimeout(id);
       heartTimersRef.current = [];
-    };
-  }, []);
-
-  // Geser ke atas (layar sentuh) = lompat. Tidak berlaku di atas tombol, dialog, atau panel.
-  useEffect(() => {
-    let sx = 0;
-    let sy = 0;
-    let st = 0;
-    let id = -1;
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' || id !== -1) return;
-      const el = e.target as HTMLElement | null;
-      if (el?.closest('button, input, [role="dialog"], #ctl, #quick')) return;
-      id = e.pointerId;
-      sx = e.clientX;
-      sy = e.clientY;
-      st = performance.now();
-    };
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      if (
-        hudRef.current.flow === 'playing' &&
-        dy < -SWIPE_MIN_PX &&
-        Math.abs(dx) < -dy * 0.8 &&
-        performance.now() - st < SWIPE_MAX_MS
-      ) {
-        engineRef.current?.jump();
-      }
-    };
-    const onCancel = () => {
-      id = -1;
-    };
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
     };
   }, []);
 
@@ -1305,7 +1195,7 @@ export default function App() {
 
   const openInventory = useCallback(() => {
     const h = hudRef.current;
-    if (h.flow !== 'playing' || h.skillActive) return;
+    if (h.flow !== 'playing') return;
     engineRef.current?.togglePause();
     setInvOpen(true);
   }, []);
@@ -1316,7 +1206,7 @@ export default function App() {
     setCatalogOpen(false);
     if (hudRef.current.flow === 'title') {
       eng.start();
-    } else if (hudRef.current.flow !== 'playing' || hudRef.current.skillActive) {
+    } else if (hudRef.current.flow !== 'playing') {
       eng.dev('stop');
     }
     openInventory();
@@ -1374,8 +1264,6 @@ export default function App() {
 
   const effectiveVol = hud.audio.muted ? 0 : hud.audio.sfxVolume;
   const showPlay = hud.flow === 'playing';
-  const needLeft = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'right';
-  const needRight = showPlay && hud.load > 0 && hud.balanceActive && hud.balanceDir === 'left';
   const contractTargetAccepted = Boolean(
     hud.activeContract &&
       hud.offeredContract &&
@@ -1442,7 +1330,6 @@ export default function App() {
             id="bInv"
             type="button"
             onClick={openInventory}
-            disabled={hud.skillActive}
             aria-label="Buka inventory peti"
             title="Inventory (I)"
           >
@@ -1476,14 +1363,13 @@ export default function App() {
                 key={id}
                 type="button"
                 className={`qslot${id === 'spikes' && hud.spikeCharges > 0 ? ' on' : ''}`}
-                disabled={hud.skillActive}
                 onClick={() => engineRef.current?.useItem(id)}
                 aria-label={`${CONSUMABLE_BY_ID[id].name}, jumlah ${n}`}
                 title={`${CONSUMABLE_BY_ID[id].name} (${i + 1})`}
               >
                 <ItemIcon name={ITEM_ICON[id]} size={22} />
                 <b>×{n}</b>
-                {id === 'spikes' && hud.spikeCharges > 0 && <small>aktif {hud.spikeCharges}</small>}
+                {id === 'spikes' && hud.spikeCharges > 0 && <small>aktif {hud.spikeCharges}d</small>}
                 <i>{i + 1}</i>
               </button>
             );
@@ -1533,34 +1419,34 @@ export default function App() {
           </div>
         </div>
 
+        {/* Rising lava proximity gauge */}
+        <div
+          id="lavaBox"
+          className={`${showPlay ? '' : 'hide'} ${hud.lavaClose ? 'warn' : ''} ${hud.lavaCritical ? 'crit' : ''}`.trim()}
+        >
+          <div className="gl">
+            <span>
+              <svg viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true">
+                <path fill="#fff" d="M4 0h2v2H4zM3 2h4v2H3zM1 4h8v2H1zM0 6h10v4H0z" />
+                <path fill="#000" d="M2 7h2v2H2zM6 7h2v1H6z" />
+              </svg>
+              <em className="lava-lbl">LAVA</em>
+            </span>
+            <span ref={lavaPctRef} id="lavaPct">
+              SIAP
+            </span>
+          </div>
+          <div className="lb">
+            <b ref={lavaBarRef} id="lavaBar" />
+          </div>
+        </div>
+
         {/* Short activity log */}
         <div id="log">
           {hud.logs.map((entry) => (
             <div key={entry.id}>{entry.text}</div>
           ))}
         </div>
-      </div>
-
-      {/* Ikon danger: tekan naik lagi sebelum bilah habis */}
-      <div id="danger" className={showPlay && hud.danger ? '' : 'hide'} aria-hidden="true">
-        {hud.danger && (
-          <div
-            key={hud.danger.seq}
-            className="dg-in"
-            style={{ '--win': `${hud.danger.win}s` } as CSSProperties}
-          >
-            <div className="dg-tri">
-              <svg viewBox="0 0 11 10" shapeRendering="crispEdges">
-                <path fill="#fff" d="M5 0h1v1h1v1h1v1h1v1h1v1h1v5H0V5h1V4h1V3h1V2h1V1h1z" />
-                <path fill="#000" d="M5 3h1v3H5zM5 7h1v1H5z" />
-              </svg>
-            </div>
-            <div className="dg-up">▲</div>
-            <div className="dg-bar">
-              <i />
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Active station contract HUD */}
@@ -1791,41 +1677,16 @@ export default function App() {
 
       <div id="rescueFade" className={hud.rescueFade ? 'on' : ''} aria-hidden="true" />
 
-      {/* Control hint */}
-      {/* Indikator keseimbangan: setengah lingkaran di atas kepala (diperbarui lewat ref, bukan state) */}
-      <div id="skillWarn" ref={skillWarnRef} className="hide" aria-hidden="true">
-        <svg viewBox="0 0 24 22" width="44" height="40" shapeRendering="crispEdges">
-          <path fill="#fff" d="M12 0 24 22H0z" />
-          <path fill="#000" d="M12 5 20 20H4z" />
-          <path fill="#fff" d="M11 9h2v6h-2zM11 17h2v2h-2z" />
-        </svg>
-      </div>
-      <div id="skillMeter" ref={skillElRef} className="hide" aria-hidden="true">
-        <svg viewBox="0 0 160 100" width="160" height="100">
-          <path className="sk-arc-bg" d="M 10 80 A 70 70 0 0 1 150 80" />
-          <path className="sk-arc" d="M 10 80 A 70 70 0 0 1 150 80" />
-          <path ref={skillSweetBgRef} className="sk-sweet-bg" d="M 80 10 A 70 70 0 0 1 81 10" />
-          <path ref={skillSweetRef} className="sk-sweet" d="M 80 10 A 70 70 0 0 1 81 10" />
-          <line ref={skillNeedleBgRef} className="sk-needle-bg" x1="80" y1="80" x2="10" y2="80" />
-          <line ref={skillNeedleRef} className="sk-needle" x1="80" y1="80" x2="10" y2="80" />
-          <circle cx="80" cy="80" r="4" className="sk-hub" />
-          {[0, 1, 2].map((i) => (
-            <circle
-              key={i}
-              ref={(el) => {
-                skillDotsRef.current[i] = el;
-              }}
-              className="sk-dot"
-              cx={62 + i * 18}
-              cy={94}
-              r={5}
-            />
-          ))}
-        </svg>
-      </div>
+      {showPlay && (hud.lavaClose || hud.lavaCritical) && (
+        <div
+          id="lavaVignette"
+          className={hud.lavaCritical ? 'crit' : ''}
+          aria-hidden="true"
+        />
+      )}
 
       <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
-        ▲▼ jalan · E ambil peti · I inventory · tong: ▲ / geser atas = lompat · angin: E/TEKAN tepat di zona putih
+        ▲▼ cepat naik · E ambil peti · I inventory · awas lava dari bawah!
       </div>
 
       {/* Title screen overlay */}
@@ -1929,7 +1790,7 @@ export default function App() {
                 <span>{n}/{hud.maxLoad}</span>
               </div>
               <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
-                {hud.cargoSorted ? '✔ RAPI: ZONA LEBAR, JARUM LAMBAT' : '⚠ BERANTAKAN: ZONA SEMPIT, JARUM CEPAT'}
+                {hud.cargoSorted ? '✔ TUMPUKAN PETI RAPI' : '⚠ TUMPUKAN BERANTAKAN (RAPIKAN AGAR RINGKAS)'}
               </div>
               <div className="inv-list" role="listbox" aria-label="Isi tumpukan, dari atas ke bawah">
                 {n === 0 && <small>Tidak membawa peti.</small>}
@@ -2128,6 +1989,11 @@ export default function App() {
                 Koin: ● {hud.pts}
               </div>
             </div>
+            {hud.lavaActive && (
+              <div className={`station-lava${hud.lavaCritical ? ' crit' : ''}`}>
+                ▲ LAVA TERUS NAIK! ({Math.max(0, Math.ceil(hud.lavaGapSteps))} TANGGA LAGI)
+              </div>
+            )}
             <div className="st-tabs" role="tablist">
               {hud.recap && (
                 <button type="button" role="tab" aria-selected={stTab === 'rekap'} className={stTab === 'rekap' ? 'on' : ''} onClick={() => setStTab('rekap')}>
@@ -2469,7 +2335,7 @@ export default function App() {
           <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
             <div className="home-box">
               <h2>RUMAH</h2>
-              <p className="home-sub">Tenang. Tidak ada bahaya di sini. Lentera terisi penuh.</p>
+              <p className="home-sub">Tenang. Lava terhenti selama di Rumah. Lentera terisi penuh.</p>
               <div className="home-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
                   [ CRAFT ]
@@ -2778,8 +2644,12 @@ export default function App() {
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2>TERJATUH</h2>
-            <p>Empat kali terjatuh. Menara tidak memberi kesempatan kelima.</p>
+            <h2>{hud.gameOverReason === 'lava' ? 'TERTELAN LAVA' : 'TERJATUH'}</h2>
+            <p>
+              {hud.gameOverReason === 'lava'
+                ? 'Lava panas dari dasar menara menelanmu.'
+                : 'Empat kali terjatuh. Menara tidak memberi kesempatan kelima.'}
+            </p>
             <div className="stats" id="goStats">
               <div>
                 <span>Tangga tertinggi sesi</span>

@@ -381,19 +381,20 @@ export class CyclopsArm {
 
     this.cMid.addVectors(winPos, this.cWrist).multiplyScalar(0.5);
     this.cMid.y = 0;
-    // Saat menggenggam, siku ditekuk menjauhi kamera agar lengan tidak menutupi pemain.
-    const bendSign = hold
-      ? this.cSide.dot(hold.palmFacing) > 0
-        ? -1
-        : 1
-      : this.cSide.dot(this.cMid) >= 0
-        ? 1
-        : -1;
+    // Siku selalu ditekuk menjauhi batang pohon pusat (0, 0), termasuk saat menggenggam.
+    const bendSign =
+      this.cMid.lengthSq() > 0.25
+        ? this.cSide.dot(this.cMid) >= 0
+          ? 1
+          : -1
+        : hold && this.cSide.dot(hold.palmFacing) < 0
+          ? -1
+          : 1;
     const outX = this.cSide.x * bendSign;
     const outZ = this.cSide.z * bendSign;
 
-    // Enforce tree trunk boundary on wrist position (smaller margin in hold mode so palm stays behind sprite)
-    this.pushOutOfTrunk(this.cWrist, hold ? 0.25 : 0.48, outX, outZ);
+    // Enforce tree trunk boundary on wrist position (accounting for bark + arm thickness)
+    this.pushOutOfTrunk(this.cWrist, hold ? 0.38 : 0.48 * th, outX, outZ);
 
     const d = Math.max(1.2, winPos.distanceTo(this.cWrist));
     const arch = Math.min(3.4, d * 0.34) * (1.15 - 0.42 * curl);
@@ -403,31 +404,43 @@ export class CyclopsArm {
       .addScaledVector(this.upVec, arch * 0.68)
       .addScaledVector(this.cSide, arch * 0.72 * bendSign);
 
-    // Iteratively enforce trunk boundary on elbow and both arm segments
-    for (let iter = 0; iter < 4; iter++) {
-      this.pushOutOfTrunk(this.cElbow, 0.66, outX, outZ);
+    const elbowMargin = 0.22 + 0.72 * th;
+    const upperMargin = 0.18 + 0.74 * th;
+    const foreMargin = 0.16 + 0.6 * th;
 
-      const uHit = this.segmentDeficitXZ(winPos, this.cElbow, 0.58);
+    // Iteratively enforce trunk boundary on elbow and both arm segments
+    for (let iter = 0; iter < 8; iter++) {
+      this.pushOutOfTrunk(this.cElbow, elbowMargin, outX, outZ);
+
+      const uHit = this.segmentDeficitXZ(winPos, this.cElbow, upperMargin);
       if (uHit.deficit > 0 && uHit.t > 0.04) {
-        const pushLen = (uHit.deficit + 0.14) / Math.max(0.28, uHit.t);
+        const pushLen = (uHit.deficit + 0.18) / Math.max(0.28, uHit.t);
         const hr = Math.hypot(uHit.cx, uHit.cz);
         const px = hr > 1e-4 ? uHit.cx / hr : outX;
         const pz = hr > 1e-4 ? uHit.cz / hr : outZ;
-        this.cElbow.x += (px * 0.65 + outX * 0.35) * pushLen;
-        this.cElbow.z += (pz * 0.65 + outZ * 0.35) * pushLen;
+        const sameSide = px * outX + pz * outZ >= -0.1;
+        const dx = sameSide ? px * 0.65 + outX * 0.35 : outX;
+        const dz = sameSide ? pz * 0.65 + outZ * 0.35 : outZ;
+        const dl = Math.hypot(dx, dz) || 1;
+        this.cElbow.x += (dx / dl) * pushLen;
+        this.cElbow.z += (dz / dl) * pushLen;
       }
 
-      const fHit = this.segmentDeficitXZ(this.cElbow, this.cWrist, 0.52);
+      const fHit = this.segmentDeficitXZ(this.cElbow, this.cWrist, foreMargin);
       if (fHit.deficit > 0 && fHit.t < 0.96) {
-        const pushLen = (fHit.deficit + 0.14) / Math.max(0.28, 1 - fHit.t);
+        const pushLen = (fHit.deficit + 0.18) / Math.max(0.28, 1 - fHit.t);
         const hr = Math.hypot(fHit.cx, fHit.cz);
         const px = hr > 1e-4 ? fHit.cx / hr : outX;
         const pz = hr > 1e-4 ? fHit.cz / hr : outZ;
-        this.cElbow.x += (px * 0.65 + outX * 0.35) * pushLen;
-        this.cElbow.z += (pz * 0.65 + outZ * 0.35) * pushLen;
+        const sameSide = px * outX + pz * outZ >= -0.1;
+        const dx = sameSide ? px * 0.65 + outX * 0.35 : outX;
+        const dz = sameSide ? pz * 0.65 + outZ * 0.35 : outZ;
+        const dl = Math.hypot(dx, dz) || 1;
+        this.cElbow.x += (dx / dl) * pushLen;
+        this.cElbow.z += (dz / dl) * pushLen;
       }
     }
-    this.pushOutOfTrunk(this.cElbow, 0.66, outX, outZ);
+    this.pushOutOfTrunk(this.cElbow, elbowMargin, outX, outZ);
 
     // Pose upper arm segment and reposition unstretched spikes
     this.cUSpan.subVectors(this.cElbow, winPos);

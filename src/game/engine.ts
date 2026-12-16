@@ -5,6 +5,8 @@ import {
   CRATE_TIERS,
   type ConsumableId,
   FIXED_DT,
+  LAVA_CLOSE_STEPS,
+  LAVA_CRIT_STEPS,
   MAX_FRAME_DT,
   MAX_LOAD,
   OIL_PICKUP_AMOUNT,
@@ -17,7 +19,6 @@ import {
   clamp,
   cratePrice,
   easeInOutQuad,
-  lerp,
   polar,
   qualityLabel,
   rarityStars,
@@ -27,8 +28,6 @@ import {
   RESCUE_SPRITE_DEPTH,
   smoothstep01,
   stairPosition,
-  BARREL_LENGTH,
-  BARREL_RADIUS,
   stepAngle,
 } from './constants';
 import { CrateManager } from './crates';
@@ -36,8 +35,9 @@ import {
   BatFlock,
   CyclopsWatcher,
   DustField,
+  FairyFlock,
+  LavaFloor,
   RainDrops,
-  WindField,
 } from './environment';
 import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
 import { createWorldMaterials } from './materials';
@@ -98,13 +98,15 @@ export class GameEngine {
   private readonly moon: THREE.DirectionalLight;
   private readonly lamp: THREE.PointLight;
   private readonly bounceLight: THREE.PointLight;
+  private readonly lavaLight: THREE.PointLight;
   // 0..1: seberapa gelap total saat minyak habis (memudar halus, tanpa kedip).
   private darkK = 0;
   private readonly hemi: THREE.HemisphereLight;
   private readonly drops: RainDrops;
   private readonly bats: BatFlock;
+  private readonly fairies: FairyFlock;
   private readonly dust: DustField;
-  private readonly windField: WindField;
+  private readonly lavaFloor: LavaFloor;
   private readonly sim: GameSimulation;
 
   private readonly view = { w: 1, h: 1 };
@@ -115,13 +117,6 @@ export class GameEngine {
 
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpRoot = new THREE.Vector3();
-  private readonly heroGround = new THREE.Vector3(); // pijakan pemain saat melompat
-  private heroLift = false;
-  private readonly barrelGroup = new THREE.Group();
-  private readonly barrelBody = new THREE.Group();
-  private readonly barrelPos = new THREE.Vector3();
-  private readonly barrelDir = new THREE.Vector3();
-  private readonly barrelUp = new THREE.Vector3(0, 1, 0);
   private readonly tmpRescue = new THREE.Vector3();
   private rescueCarrying = false;
   private rescueCarryOffset = RESCUE_HERO_LIFT;
@@ -231,8 +226,16 @@ void main(){
     this.lamp.shadow.camera.far = 14;
     this.lamp.shadow.bias = -0.003;
     this.bounceLight = new THREE.PointLight(0xffffff, 2.0, 8.0, 1.4);
+    this.lavaLight = new THREE.PointLight(0xffffff, 2.8, 24.0, 1.15);
     this.hemi = new THREE.HemisphereLight(0xb0b0b0, 0x141414, 0.16);
-    this.scene.add(this.moon, this.moon.target, this.lamp, this.bounceLight, this.hemi);
+    this.scene.add(
+      this.moon,
+      this.moon.target,
+      this.lamp,
+      this.bounceLight,
+      this.lavaLight,
+      this.hemi,
+    );
 
     const saved = loadSaveData();
     this.audio = new AudioEngine(saved.audio);
@@ -240,7 +243,6 @@ void main(){
     const placeholderCycTex = new THREE.CanvasTexture(document.createElement('canvas'));
     this.materials = createWorldMaterials(this.textures, placeholderCycTex);
     this.cyclops = new CyclopsWatcher(this.scene, this.materials);
-    this.buildBarrel();
     this.materials.cyc.map = this.cyclops.texture;
     this.materials.cyc.needsUpdate = true;
     placeholderCycTex.dispose();
@@ -279,8 +281,9 @@ void main(){
 
     this.drops = new RainDrops(this.scene);
     this.bats = new BatFlock(this.scene, 2.3);
+    this.fairies = new FairyFlock(this.scene, this.textures, 2.3);
     this.dust = new DustField(this.scene);
-    this.windField = new WindField(this.scene);
+    this.lavaFloor = new LavaFloor(this.scene, this.textures);
 
     this.sim = new GameSimulation(
       this.audio,
@@ -422,8 +425,7 @@ void main(){
     const f = this.sim.oil / 100;
     const flicker =
       Math.sin(this.elapsed * 17) * 0.35 +
-      Math.sin(this.elapsed * 5.3) * 0.45 +
-      (this.sim.wind ? Math.sin(this.elapsed * 34) * 0.55 : 0);
+      Math.sin(this.elapsed * 5.3) * 0.45;
 
     if (this.sim.oil <= 0) {
       this.lamp.intensity = 1.8 + Math.sin(this.elapsed * 29) * 0.35;
@@ -442,7 +444,7 @@ void main(){
     }
 
     // Gelap total saat minyak habis: lampu, cahaya pantul, ambient, dan bulan memudar ke nol,
-    // kabut merapat, dan shader menurunkan sisa cahaya. Hanya botol minyak yang masih berpendar samar.
+    // kabut merapat, dan shader menurunkan sisa cahaya. Hanya botol minyak dan lava yang tetap berpendar.
     if (activeDt > 0) {
       const target = this.sim.oil <= 0 ? 1 : 0;
       this.darkK += (target - this.darkK) * Math.min(1, activeDt * 1.8);
@@ -459,6 +461,19 @@ void main(){
     this.moon.intensity = 0.78 * (1 - dk);
     this.postMat.uniforms.uDark.value = dk;
     this.crates.oilBeacon = dk;
+
+    // Cahaya lava menyinari tangga dan akar dari bawah saat permukaan magma mendekat.
+    if (this.sim.flow === 'home') {
+      this.lavaLight.intensity = 0;
+    } else {
+      const gap = Math.max(0, this.sim.getLavaGapSteps());
+      const closeness = clamp(1 - gap / (LAVA_CLOSE_STEPS * 1.4), 0, 1);
+      const lavaPulse = 0.85 + 0.15 * Math.sin(this.elapsed * 6.5);
+      polar(PATH_R * 0.72, this.camSmooth.a, this.sim.lavaY + 1.6, this.tmpMoonPos);
+      this.lavaLight.position.copy(this.tmpMoonPos);
+      this.lavaLight.intensity = (2.4 + closeness * 8.6) * lavaPulse * (1 - 0.65 * dk);
+      this.lavaLight.distance = 18 + closeness * 10;
+    }
 
     // Aim moonlight from the closest tower window to sweep across roots and bark
     let winAng = this.camSmooth.a - 0.45;
@@ -492,52 +507,6 @@ void main(){
       }
       this.lastShadowStepId = this.sim.stepId;
     }
-  }
-
-  // Tong kayu: badan bersegi + pita logam + bilah gelap agar putarannya terlihat.
-  private buildBarrel(): void {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.9, flatShading: true, emissive: 0x1a1a1a });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.7, flatShading: true });
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(BARREL_RADIUS * 0.92, BARREL_RADIUS * 0.92, BARREL_LENGTH, 10, 1),
-      wood,
-    );
-    this.barrelBody.add(body);
-    for (const y of [-0.3, 0.3]) {
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(BARREL_RADIUS * 0.93, 0.05, 5, 12), dark);
-      hoop.rotation.x = Math.PI / 2;
-      hoop.position.y = y * BARREL_LENGTH;
-      this.barrelBody.add(hoop);
-    }
-    for (let i = 0; i < 4; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.09, BARREL_LENGTH * 1.01, 0.09), dark);
-      const a = (i / 4) * Math.PI * 2;
-      slat.position.set(Math.cos(a) * BARREL_RADIUS * 0.93, 0, Math.sin(a) * BARREL_RADIUS * 0.93);
-      slat.rotation.y = -a;
-      this.barrelBody.add(slat);
-    }
-    this.barrelBody.traverse((o) => {
-      o.castShadow = true;
-    });
-    this.barrelGroup.add(this.barrelBody);
-    this.barrelGroup.visible = false;
-    this.scene.add(this.barrelGroup);
-  }
-
-  private updateBarrel(): void {
-    const b = this.sim.barrel;
-    if (!b) {
-      this.barrelGroup.visible = false;
-      return;
-    }
-    this.barrelGroup.visible = true;
-    stairPosition(b.pos, this.barrelPos);
-    this.barrelPos.y += BARREL_RADIUS * 0.92 + 0.1 + 0.1 * Math.abs(Math.sin(b.pos * Math.PI));
-    this.barrelGroup.position.copy(this.barrelPos);
-    const a = stepAngle(b.pos);
-    this.barrelDir.set(Math.cos(a), 0, Math.sin(a)); // sumbu tong searah radial
-    this.barrelGroup.quaternion.setFromUnitVectors(this.barrelUp, this.barrelDir);
-    this.barrelBody.rotation.y = b.roll;
   }
 
   // Isi target tangan Cyclops dari tahap penyelamatan di simulasi (jatuh ke-4).
@@ -606,6 +575,7 @@ void main(){
     const rProj = proj(root);
     const rx = Math.round(rProj.x);
     const ry = Math.round(rProj.y);
+    const zc = rProj.z;
 
     const n1 = proj(stairPosition(this.sim.idx + 1));
     const n0 = proj(stairPosition(this.sim.idx));
@@ -623,11 +593,6 @@ void main(){
     let sy = ry;
     if (this.rescueCarrying) {
       const base = proj(stairPosition(this.sim.idx));
-      sx = Math.round(base.x);
-      sy = Math.round(base.y);
-    } else if (this.heroLift) {
-      // Melompat: badan terangkat bersama root, kaki tetap dirujuk ke pijakan di bawahnya.
-      const base = proj(this.heroGround);
       sx = Math.round(base.x);
       sy = Math.round(base.y);
     }
@@ -668,13 +633,12 @@ void main(){
         hit: this.sim.hit,
         stepId: this.sim.stepId,
         facing,
-        jump: this.sim.fallS ? null : this.sim.jumpProgress(),
         contIn: this.sim.stepContIn,
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
         quals: this.sim.cargo.map((o) => o.q),
         weight: this.sim.totalWeight(),
-        tilt: this.sim.fallS ? 0 : this.sim.bal.b * facing + this.sim.slipTilt,
+        tilt: this.sim.fallS ? 0 : this.sim.bal.b * facing,
         fall: this.sim.fallS
           ? {
               mode: this.sim.fallS.dir,
@@ -684,13 +648,7 @@ void main(){
             }
           : null,
         dizzy: this.sim.fallS ? 0 : this.sim.dizzy,
-        edge: this.sim.fallS
-          ? null
-          : this.sim.danger
-            ? { mode: 'danger', k: Math.min(1, this.sim.danger.t / this.sim.danger.win) }
-            : this.sim.climb
-              ? { mode: 'climb', k: this.sim.prog }
-              : null,
+        edge: null,
         pain: Boolean(this.sim.fallS) || this.sim.flow === 'gameover',
         pick,
         rootX: rProj.x * facing,
@@ -700,18 +658,7 @@ void main(){
       this.isSoftwareGl || this.sim.flow !== 'playing',
     );
 
-    const zc = rProj.z;
-    let climbBlend = 0;
-    if (this.sim.climb && !this.sim.fallS) {
-      const ek = clamp(this.sim.prog, 0, 1);
-      climbBlend =
-        ek < 0.22
-          ? smoothstep01(ek / 0.22)
-          : ek < 0.72
-            ? 1
-            : 1 - smoothstep01((ek - 0.72) / 0.28);
-    }
-    const zq = zc - lerp(2.6, 1.4, climbBlend);
+    const zq = zc - 2.6;
     const nx = ((rx - w / 2) / (h / 2)) * tanH;
     const ny = (-(ry - h / 2) / (h / 2)) * tanH;
     const wq = (2 * tanH * zq) / h;
@@ -772,9 +719,7 @@ void main(){
       this.sim.prog >= 1 &&
       !this.sim.picking &&
       !this.sim.putting &&
-      !this.sim.fallS &&
-      !this.sim.danger &&
-      !this.sim.climb;
+      !this.sim.fallS;
     const adj = readyToPick ? this.sim.adjCrate() : null;
     const adjOil = readyToPick ? this.sim.adjOil() : null;
     const canPickCrate = Boolean(adj && this.sim.load < MAX_LOAD);
@@ -847,7 +792,8 @@ void main(){
     const nearTip = tips[0] ?? null;
 
     return {
-      skill: this.sim.skillView(),
+      lavaGapSteps: Math.max(0, +this.sim.getLavaGapSteps().toFixed(1)),
+      lavaActive: this.sim.lavaActive,
       heroX: this.heroScr.x,
       heroY: this.heroScr.y,
       facing: this.sim.facing,
@@ -875,6 +821,7 @@ void main(){
     }
 
     const isPlaying = this.sim.flow === 'playing';
+    const isStation = this.sim.flow === 'station';
     const isTitle = this.sim.flow === 'title';
     const isPaused = this.sim.flow === 'paused';
     const isGameOver = this.sim.flow === 'gameover';
@@ -886,9 +833,9 @@ void main(){
     }
 
     const frameDt = Math.min(rawDt, MAX_FRAME_DT);
-    const activeDt = !hitstopActive && (isPlaying || isTitle) ? frameDt : 0;
+    const activeDt = !hitstopActive && (isPlaying || isTitle || isStation) ? frameDt : 0;
 
-    if (isPlaying) {
+    if (isPlaying || isStation) {
       this.elapsed += activeDt;
       this.accumulator += activeDt;
       while (this.accumulator >= FIXED_DT) {
@@ -896,6 +843,13 @@ void main(){
         this.accumulator -= FIXED_DT;
       }
       this.crates.update(activeDt, this.elapsed, this.sim.idx);
+      if (isPlaying && this.sim.lavaActive && !this.sim.fallS) {
+        const gap = this.sim.getLavaGapSteps();
+        if (gap <= LAVA_CRIT_STEPS) {
+          const proximity = clamp(1 - gap / LAVA_CRIT_STEPS, 0, 1);
+          this.trauma = Math.max(this.trauma, 0.08 + 0.12 * proximity);
+        }
+      }
     } else if (isTitle) {
       this.elapsed += activeDt;
     } else {
@@ -909,9 +863,6 @@ void main(){
       !this.sim.fallS &&
       !this.sim.picking &&
       !this.sim.putting &&
-      !this.sim.climb &&
-      !this.sim.danger &&
-      !this.sim.skill &&
       !this.sim.rescue &&
       this.sim.stepDur > 0;
     const renderProg = canSubstepInterp
@@ -928,12 +879,12 @@ void main(){
       } else {
         this.stepCurve.p = 0;
         this.stepCurve.e = 0;
-        this.stepCurve.m = !this.sim.climb && !this.sim.fallS && this.sim.stepContIn ? 0.85 : 0;
+        this.stepCurve.m = !this.sim.fallS && this.sim.stepContIn ? 0.85 : 0;
       }
     }
 
     let e: number;
-    if (this.sim.climb || this.sim.fallS) {
+    if (this.sim.fallS) {
       e = easeInOutQuad(renderProg);
       this.stepCurve.p = renderProg;
       this.stepCurve.e = e;
@@ -994,8 +945,6 @@ void main(){
     this.camSmooth.y += (cy - this.camSmooth.y) * camAlpha;
 
     polar(12.2, this.camSmooth.a + 0.55, this.camSmooth.y + 1.65, this.tmpCamPos);
-    // Layar sempit (HP portrait): arahkan kamera sedikit ke karakter agar tidak terpotong di tepi.
-    // Di layar lebar bias = 0, sehingga sudut pandang tetap seperti semula.
     const portraitBias = Math.min(1, Math.max(0, (1.0 - this.camera.aspect) / 0.6)) * 0.85;
     this.tmpLook
       .set(0, this.camSmooth.y + 1.0, 0)
@@ -1022,16 +971,11 @@ void main(){
     this.camera.updateMatrixWorld(true);
 
     polar(PATH_R, a, y, this.tmpRoot);
-    this.heroGround.copy(this.tmpRoot);
-    const jumpH = this.sim.jumpHeight();
-    this.heroLift = jumpH > 0.001;
-    if (this.heroLift) this.tmpRoot.y += jumpH;
     this.updateLighting(activeDt);
 
     if (activeDt > 0) {
       this.drops.update(activeDt, this.camSmooth.y, this.camera);
       this.updateRescueArm();
-      this.updateBarrel();
       this.cyclops.update(
         activeDt,
         this.elapsed,
@@ -1068,11 +1012,13 @@ void main(){
         },
       );
       this.bats.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
-      this.windField.update(
+      this.fairies.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
+      this.lavaFloor.update(
         activeDt,
-        this.sim.wind ? this.sim.wind.dir : null,
-        this.sim.idx,
-        this.sim.facing,
+        this.elapsed,
+        this.sim.lavaY,
+        this.tmpRoot.y,
+        this.sim.flow !== 'home',
       );
       this.dust.update(activeDt, this.elapsed, this.camSmooth.y);
       if (this.rescueCarrying) {
@@ -1084,8 +1030,10 @@ void main(){
     } else if (isGameOver) {
       const goDt = hitstopActive ? 0 : frameDt;
       this.elapsed += goDt;
+      this.lavaFloor.update(goDt, this.elapsed, this.sim.lavaY, this.tmpRoot.y, true);
       this.updateHero(0, this.tmpRoot, renderProg, contOut);
     } else {
+      this.lavaFloor.update(0, this.elapsed, this.sim.lavaY, this.tmpRoot.y, this.sim.flow !== 'home');
       this.updateHero(0, this.tmpRoot, renderProg, contOut);
     }
 
@@ -1225,11 +1173,6 @@ void main(){
     this.pushHudIfNeeded();
   }
 
-  public jump(): void {
-    this.sim.jump();
-    this.pushHudIfNeeded();
-  }
-
   public buySkill(key: UpgradeKey): void {
     this.sim.buySkill(key);
     this.pushHudIfNeeded();
@@ -1280,17 +1223,11 @@ void main(){
     this.crates.dispose();
     this.drops.dispose();
     this.bats.dispose();
+    this.fairies.dispose();
     this.dust.dispose();
-    this.windField.dispose();
+    this.lavaFloor.dispose();
     this.cyclops.dispose();
     this.hero.dispose();
-    this.barrelBody.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-      }
-    });
-    this.scene.remove(this.barrelGroup);
     this.halo.material.dispose();
     this.backShadow.material.dispose();
     this.materials.dispose();
