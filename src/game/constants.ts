@@ -145,6 +145,14 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
     reward: 15,
   },
   {
+    id: 'friend_roots_3',
+    title: 'Sahabat Akar',
+    desc: 'Bebaskan 3 kunang-kunang yang tersangkut',
+    target: 3,
+    metric: 'alliesSaved',
+    reward: 15,
+  },
+  {
     id: 'contract_master_3',
     title: 'Kurir Terpercaya',
     desc: 'Selesaikan 3 kontrak opsional POS',
@@ -272,6 +280,14 @@ export const gapNear = (i: number): number => {
   }
   return -1;
 };
+
+// ---- Mitra (mekanisme 5): kunang-kunang ----
+export const ALLY_SPAWN_CHANCE = 0.15; // per blok 60 tangga
+export const ALLY_BLOCK_STEPS = 60;
+export const ALLY_OIL_PER_SEC = 0.1; // minyak terpakai tambahan (setara 3 per 30 dtk)
+export const ALLY_LIGHT_BONUS = 0.15; // radius lentera +15%
+export const ALLY_DARK_RELIEF = 0.22; // gelap total berkurang sekian saat minyak habis
+export const ALLY_LOSS_OIL_SEC = 20; // pergi bila minyak habis selama ini
 
 export const hash3 = (x: number, y: number, z: number): number => {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;

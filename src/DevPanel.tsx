@@ -198,6 +198,15 @@ export function DevPanel({
         <section className="dev-sec" aria-label="Cyclops">
           <h3>CYCLOPS (butuh tangga &ge; {DEV_MIN_CYCLOPS_STEP})</h3>
           <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('allySpawn')}>
+              Mitra tersangkut
+            </button>
+            <button type="button" onClick={() => engine?.dev('allyGive')}>
+              Beri mitra
+            </button>
+            <button type="button" onClick={() => engine?.dev('allyClear')}>
+              Hapus mitra
+            </button>
             <button type="button" onClick={() => engine?.dev('gapTp')}>
               Ke jurang balok
             </button>

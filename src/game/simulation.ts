@@ -1,4 +1,5 @@
 import type { BridgeLog } from './bridge';
+import type { Ally } from './types';
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
@@ -26,6 +27,10 @@ import {
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
   LAVA_STATION_SPEED_MULT,
+  ALLY_SPAWN_CHANCE,
+  ALLY_BLOCK_STEPS,
+  ALLY_OIL_PER_SEC,
+  ALLY_LOSS_OIL_SEC,
   GAP_REWARD_CHANCE,
   SLIDE_PUSH_SEC,
   gapIndexAt,
@@ -197,6 +202,10 @@ export class GameSimulation {
   public oil = 100;
   public oilDepletedThisLeg = false;
   public lavaStep = LAVA_START_STEP;
+  // Mitra (kunang-kunang)
+  public ally: Ally | null = null;
+  private allyBlock = 0;
+  private allyOilLowT = 0;
   // Balok akar geser
   public readonly bridges = new Map<number, BridgeLog>();
   public pushing: { n: number; t: number } | null = null;
@@ -940,6 +949,9 @@ export class GameSimulation {
     this.bribeBlock = 0;
     this.lastBribeKey = '';
     this.cliffRewarded.clear();
+    this.ally = null;
+    this.allyBlock = 0;
+    this.allyOilLowT = 0;
     this.bridges.clear();
     this.pushing = null;
     this.gapRewarded.clear();
@@ -1325,6 +1337,8 @@ export class GameSimulation {
     } else if (this.adjOil() && (!this.adjCrate() || this.load >= MAX_LOAD)) {
       const oilAdj = this.adjOil();
       if (oilAdj) this.collectOilAt(oilAdj.o.k);
+    } else if (this.allyReachable() && !this.adjCrate()) {
+      this.freeAlly();
     } else if (this.pushableGap() >= 0 && !this.adjCrate()) {
       this.doPush();
     } else {
@@ -1822,6 +1836,72 @@ export class GameSimulation {
     }
   }
 
+  // ---- Mitra ----
+  private allyReachable(): boolean {
+    return (
+      this.ally !== null &&
+      this.ally.state === 'stuck' &&
+      Math.abs(this.idx - this.ally.k) <= 1 &&
+      this.flow === 'playing' &&
+      this.prog >= 1 &&
+      !this.picking &&
+      !this.putting &&
+      !this.fallS &&
+      !this.rescue
+    );
+  }
+
+  private freeAlly(): void {
+    if (!this.allyReachable() || !this.ally) return;
+    this.ally = { state: 'follow', k: this.ally.k };
+    this.allyOilLowT = 0;
+    this.stats = { ...this.stats, alliesSaved: this.stats.alliesSaved + 1 };
+    this.skillBanner = { text: 'KUNANG-KUNANG MENGIKUTIMU', t: 2.2 };
+    this.addLog('Kunang-kunang dibebaskan! Ia menerangi jalan, tapi ikut memakan minyak.');
+    this.audio.playOilPickup();
+    this.checkAchievements();
+    this.save();
+    this.hudDirty = true;
+  }
+
+  private loseAlly(why: string): void {
+    if (!this.ally) return;
+    this.ally = null;
+    this.allyOilLowT = 0;
+    this.addLog(why);
+    this.hudDirty = true;
+  }
+
+  private updateAlly(dt: number): void {
+    if (this.flow !== 'playing') return;
+    const block = Math.floor(this.idx / ALLY_BLOCK_STEPS);
+    if (block > this.allyBlock) {
+      this.allyBlock = block;
+      if (!this.ally && Math.random() < ALLY_SPAWN_CHANCE) {
+        const k = block * ALLY_BLOCK_STEPS + 8 + Math.floor(Math.random() * 40);
+        if (k > this.idx + 3 && k % STATION_INTERVAL !== 0 && !isGapStep(k) && !isCliffStep(k)) {
+          this.ally = { state: 'stuck', k };
+          this.hudDirty = true;
+        }
+      }
+    }
+    if (this.ally?.state === 'stuck' && this.idx > this.ally.k + 8) {
+      this.ally = null; // tertinggal di bawah
+      this.hudDirty = true;
+    }
+    if (this.ally?.state === 'follow') {
+      this.oil = Math.max(0, this.oil - ALLY_OIL_PER_SEC * dt);
+      if (this.oil <= 0) {
+        this.allyOilLowT += dt;
+        if (this.allyOilLowT >= ALLY_LOSS_OIL_SEC) {
+          this.loseAlly('Minyak habis terlalu lama. Kunang-kunang terbang pergi.');
+        }
+      } else {
+        this.allyOilLowT = 0;
+      }
+    }
+  }
+
   // ---- Balok akar geser ----
   private logOf(n: number): BridgeLog | null {
     const r = gapRange(n);
@@ -2217,6 +2297,7 @@ export class GameSimulation {
     }
 
     this.resetTide();
+    if (this.ally?.state === 'follow') this.loseAlly('Kunang-kunang hangus terkena lava...');
     this.startKnockback(LAVA_KNOCKBACK_STEPS);
     this.lavaHitCooldown = 2.2;
     this.hit = 1;
@@ -2526,6 +2607,7 @@ export class GameSimulation {
     }
     this.checkCliffReward();
     this.updateBridges(dt);
+    this.updateAlly(dt);
 
     // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Rumah).
     this.updateLava(dt);
@@ -2704,8 +2786,10 @@ export class GameSimulation {
     const canTake = Boolean(adj && this.load < MAX_LOAD);
     const canTakeOil = Boolean(adjOilItem);
     const pushable = this.pushableGap() >= 0 && !adj;
+    const freeable = this.allyReachable() && !adj;
     const canAct = Boolean(
       pushable ||
+      freeable ||
       (this.flow === 'playing' &&
         stn &&
         (this.load > 0 || (!adj && !adjOilItem)) &&
@@ -2714,7 +2798,9 @@ export class GameSimulation {
         !this.fallS &&
         !this.picking),
     );
-    const actLabel = pushable
+    const actLabel = freeable
+      ? 'BEBASKAN (E)'
+      : pushable
       ? 'DORONG (E)'
       : stn
       ? this.load > 0
@@ -2815,6 +2901,7 @@ export class GameSimulation {
       fallLimit: RUN_FALL_LIMIT,
       hazardBannerText,
       tidePhase: this.tidePhase,
+      allyActive: this.ally?.state === 'follow',
       bribeAvailable: this.canBribe(),
       bribeOpen: this.bribeOpen,
       bribeLeft: this.bribeLeft,
@@ -2949,6 +3036,25 @@ export class GameSimulation {
         this.tideNextIn = 0;
         this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
         this.addLog('DEV: Amukan lava dipicu!');
+        break;
+      }
+      case 'allySpawn': {
+        this.ensurePlayingForDev();
+        this.ally = { state: 'stuck', k: this.idx + 3 };
+        this.addLog('DEV: mitra tersangkut di depan.');
+        this.hudDirty = true;
+        break;
+      }
+      case 'allyGive': {
+        this.ensurePlayingForDev();
+        this.ally = { state: 'follow', k: this.idx };
+        this.allyOilLowT = 0;
+        this.hudDirty = true;
+        break;
+      }
+      case 'allyClear': {
+        this.ally = null;
+        this.hudDirty = true;
         break;
       }
       case 'gapTp': {

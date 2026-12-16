@@ -11,6 +11,8 @@ import {
   MAX_LOAD,
   OIL_PICKUP_AMOUNT,
   PATH_R,
+  ALLY_DARK_RELIEF,
+  ALLY_LIGHT_BONUS,
   BRIBE_EAT_SEC,
   CLIFF_SLIP_DUR,
   CLIFF_SLIP_EVERY_MAX,
@@ -53,6 +55,7 @@ import {
 import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
 import { createWorldMaterials } from './materials';
 import { RootBridges } from './bridge';
+import { AllyFx } from './ally';
 import { GameSimulation } from './simulation';
 import { loadSaveData } from './storage';
 import { createSharedTextures } from './textures';
@@ -120,6 +123,7 @@ export class GameEngine {
   private readonly cyclops: CyclopsWatcher;
   private readonly crates: CrateManager;
   private readonly bridges: RootBridges;
+  private readonly allyFx: AllyFx;
   private readonly world: WorldManager;
   private readonly hero: Hero2D;
   private readonly halo: THREE.Sprite;
@@ -288,6 +292,7 @@ void main(){
 
     this.crates = new CrateManager(this.scene, this.textures, () => this.audio.playWoodTap(0.7));
     this.bridges = new RootBridges(this.scene, this.materials);
+    this.allyFx = new AllyFx(this.scene);
     this.world = new WorldManager(
       this.scene,
       this.materials,
@@ -515,7 +520,7 @@ void main(){
       this.fog.far = 15.5;
     } else {
       this.lamp.intensity = 3.2 + 4.4 * f + flicker * 0.85;
-      this.lamp.distance = 7.0 + 6.5 * f;
+      this.lamp.distance = (7.0 + 6.5 * f) * (this.sim.ally?.state === 'follow' ? 1 + ALLY_LIGHT_BONUS : 1);
       this.bounceLight.intensity = 0.65 + 1.35 * f + flicker * 0.2;
       this.bounceLight.distance = 4.5 + 3.5 * f;
       this.fog.near = 7.5 + 3.5 * f;
@@ -525,7 +530,7 @@ void main(){
     // Gelap total saat minyak habis: lampu, cahaya pantul, ambient, dan bulan memudar ke nol,
     // kabut merapat, dan shader menurunkan sisa cahaya. Hanya botol minyak dan lava yang tetap berpendar.
     if (activeDt > 0) {
-      const target = this.sim.oil <= 0 ? 1 : 0;
+      const target = this.sim.oil <= 0 ? (this.sim.ally?.state === 'follow' ? 1 - ALLY_DARK_RELIEF : 1) : 0;
       this.darkK += (target - this.darkK) * Math.min(1, activeDt * 1.8);
       if (Math.abs(target - this.darkK) < 0.002) this.darkK = target;
     }
@@ -994,6 +999,7 @@ void main(){
       }
       this.crates.update(activeDt, this.elapsed, this.sim.idx);
       this.bridges.update(this.sim.idx, this.sim.bridges);
+      this.allyFx.update(this.elapsed, this.sim.ally, this.lamp.position);
       if (isPlaying && this.sim.lavaActive && !this.sim.fallS) {
         const gap = this.sim.getLavaGapSteps();
         if (gap <= LAVA_CRIT_STEPS) {
@@ -1411,6 +1417,7 @@ void main(){
     this.world.dispose();
     this.crates.dispose();
     this.bridges.dispose();
+    this.allyFx.dispose();
     this.drops.dispose();
     this.bats.dispose();
     this.fairies.dispose();

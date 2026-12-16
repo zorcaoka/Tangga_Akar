@@ -27,6 +27,12 @@ export interface LifetimeStats {
   contractsDone: number;
   darkStationArrivals: number;
   maxSingleDelivery: number;
+  alliesSaved: number;
+}
+
+export interface Ally {
+  state: 'stuck' | 'follow';
+  k: number; // anak tangga tempat tersangkut
 }
 
 export type AchievementId =
@@ -37,7 +43,8 @@ export type AchievementId =
   | 'oil_collector_5'
   | 'dark_survivor'
   | 'full_load_pos'
-  | 'contract_master_3';
+  | 'contract_master_3'
+  | 'friend_roots_3';
 
 export interface AchievementSpec {
   readonly id: AchievementId;
@@ -396,6 +403,7 @@ export interface HudSnapshot {
   hazardBannerText: string | null;
   tidePhase: 'none' | 'warn' | 'surge' | 'ebb';
   tideSec: number;
+  allyActive: boolean;
   bribeAvailable: boolean;
   bribeOpen: boolean;
   bribeLeft: number;

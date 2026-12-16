@@ -113,6 +113,7 @@ function createInitialHud(): HudSnapshot {
     lavaPaused: false,
     tidePhase: 'none',
     tideSec: 0,
+    allyActive: false,
     bribeAvailable: false,
     bribeOpen: false,
     bribeLeft: 0,
@@ -1364,6 +1365,12 @@ export default function App() {
       >
         <span>{hud.hazardBannerText ?? ''}</span>
       </div>
+
+      {hud.flow === 'playing' && hud.allyActive && (
+        <div id="allyTag" aria-label="Mitra kunang-kunang aktif">
+          ✦ KUNANG-KUNANG
+        </div>
+      )}
 
       {/* Dagang dengan Cyclops */}
       {hud.flow === 'playing' && hud.bribeAvailable && !hud.bribeOpen && (

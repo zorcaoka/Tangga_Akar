@@ -26,6 +26,7 @@ export function createDefaultStats(): LifetimeStats {
     contractsDone: 0,
     darkStationArrivals: 0,
     maxSingleDelivery: 0,
+    alliesSaved: 0,
   };
 }
 
@@ -130,6 +131,7 @@ function sanitizeStats(raw: unknown): LifetimeStats {
     contractsDone: Math.max(0, Math.floor(Number(r.contractsDone) || 0)),
     darkStationArrivals: Math.max(0, Math.floor(Number(r.darkStationArrivals) || 0)),
     maxSingleDelivery: Math.max(0, Math.floor(Number(r.maxSingleDelivery) || 0)),
+    alliesSaved: Math.max(0, Math.floor(Number(r.alliesSaved) || 0)),
   };
 }
 
