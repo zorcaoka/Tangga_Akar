@@ -392,6 +392,9 @@ export interface HudSnapshot {
   hazardBannerText: string | null;
   tidePhase: 'none' | 'warn' | 'surge' | 'ebb';
   tideSec: number;
+  bribeAvailable: boolean;
+  bribeOpen: boolean;
+  bribeLeft: number;
   hazardBannerCrit: boolean;
   stationHere: boolean;
   canTake: boolean;

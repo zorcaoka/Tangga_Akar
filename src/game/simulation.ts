@@ -25,6 +25,15 @@ import {
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
   LAVA_STATION_SPEED_MULT,
+  BRIBE_PER_50_STEPS,
+  BRIBE_FULL_SEC,
+  BRIBE_RARE_SEC,
+  BRIBE_RARE_S,
+  BRIBE_GUARANTEE_S,
+  BRIBE_COIN_CAP_MULT,
+  BRIBE_SHORTCUT_STEPS,
+  BRIBE_EAT_SEC,
+  BRIBE_WEIGHTS,
   SURGE_MIN_IDX,
   SURGE_INTERVAL_MIN,
   SURGE_INTERVAL_MAX,
@@ -169,6 +178,13 @@ export class GameSimulation {
   public oil = 100;
   public oilDepletedThisLeg = false;
   public lavaStep = LAVA_START_STEP;
+  // Dagang dengan Cyclops
+  public cyclopsOffer = false; // diisi engine: Cyclops sedang mengintip dan bisa diberi persembahan
+  public bribeOpen = false;
+  private bribeLeft = BRIBE_PER_50_STEPS;
+  private bribeBlock = 0;
+  private lastBribeKey = '';
+  public pendingFeed: { sec: number; mood: 'happy' | 'neutral' | 'angry' } | null = null;
   // Amukan lava & pasang-surut
   public tidePhase: 'none' | 'warn' | 'surge' | 'ebb' = 'none';
   private tideNextIn = SURGE_INTERVAL_MAX;
@@ -891,6 +907,10 @@ export class GameSimulation {
     this.knockLeft = 0;
     this.hopT = -1;
     this.resetTide();
+    this.bribeOpen = false;
+    this.bribeLeft = BRIBE_PER_50_STEPS;
+    this.bribeBlock = 0;
+    this.lastBribeKey = '';
     this.lavaRumbleTimer = 0;
     this.prevLavaGapBucket = -1;
     this.prevLavaClose = false;
@@ -1173,7 +1193,7 @@ export class GameSimulation {
 
   public step(d: 1 | -1, _fresh = true, cont = false): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
-    if (this.rescue) return;
+    if (this.rescue || this.bribeOpen) return;
     if (this.knockLeft > 0) {
       // Input buffering: tekan naik di akhir terpental -> langsung jalan begitu selesai.
       if (this.knockLeft <= 1) this.queuedDir = d;
@@ -1588,6 +1608,162 @@ export class GameSimulation {
     return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
+  private refreshBribeQuota(): void {
+    const block = Math.floor(this.idx / STATION_INTERVAL);
+    if (block > this.bribeBlock) {
+      this.bribeBlock = block;
+      this.bribeLeft = BRIBE_PER_50_STEPS;
+    }
+  }
+
+  public markHudDirty(): void {
+    this.hudDirty = true;
+  }
+
+  public canBribe(): boolean {
+    this.refreshBribeQuota();
+    return (
+      this.flow === 'playing' &&
+      this.cyclopsOffer &&
+      this.cargo.length > 0 &&
+      this.bribeLeft > 0 &&
+      !this.rescue &&
+      !this.fallS &&
+      !this.picking &&
+      !this.putting &&
+      this.knockLeft === 0 &&
+      this.prog >= 1
+    );
+  }
+
+  public openBribe(): void {
+    if (this.bribeOpen) return;
+    if (!this.canBribe()) return;
+    this.bribeOpen = true;
+    this.holdDir = 0;
+    this.queuedDir = 0;
+    this.hudDirty = true;
+  }
+
+  public closeBribe(): void {
+    if (!this.bribeOpen) return;
+    this.bribeOpen = false;
+    this.hudDirty = true;
+  }
+
+  // Skor persembahan 0..1 dari nilai jual peti, dinormalisasi terhadap peti terbaik.
+  private offerScore(o: CargoItem): number {
+    const ref = cratePrice({ t: CRATE_TIERS.length - 1, q: 1, r: 5, sp: null });
+    return clamp(Math.sqrt(cratePrice(o) / ref), 0, 1);
+  }
+
+  public bribe(index: number): void {
+    if (!this.bribeOpen || this.flow !== 'playing') return;
+    if (index < 0 || index >= this.cargo.length || this.bribeLeft <= 0) return;
+    const [o] = this.cargo.splice(index, 1);
+    this.bribeLeft--;
+    this.bribeOpen = false;
+    this.audio.playWoodTap(0.7);
+
+    const key = `${o.n}|${o.t}`;
+    const repeat = key === this.lastBribeKey;
+    this.lastBribeKey = key;
+    const value = cratePrice(o);
+    const S = this.offerScore(o);
+
+    if (repeat) {
+      this.pendingFeed = { sec: 0, mood: 'angry' };
+      this.audio.playGrowl();
+      this.skillBanner = { text: 'DIA MENGGERAM: SUDAH PERNAH!', t: 2.2 };
+      this.addLog(`Cyclops menolak ${o.n} yang sama dan menatapmu marah!`);
+      this.hudDirty = true;
+      return;
+    }
+
+    // Bobot hasil bergeser menurut skor: persembahan bagus -> hasil bagus lebih mungkin.
+    const good = 0.4 + 1.6 * S;
+    const none = S >= BRIBE_GUARANTEE_S ? 0 : Math.max(0.08, 1.4 - 1.2 * S);
+    const w = BRIBE_WEIGHTS.map((b, i) => b * (i === 0 ? none : i === 1 ? 1 : good));
+    const total = w.reduce((a, b) => a + b, 0);
+    let roll = Math.random() * total;
+    let outcome = 0;
+    for (let i = 0; i < w.length; i++) {
+      roll -= w[i];
+      if (roll <= 0) {
+        outcome = i;
+        break;
+      }
+    }
+
+    let msg = 'Dia hanya menggeram dan mengunyah.';
+    switch (outcome) {
+      case 1: {
+        const coins = Math.max(
+          1,
+          Math.min(
+            Math.round(value * BRIBE_COIN_CAP_MULT),
+            Math.round(value * (0.3 + Math.random() * 0.6)),
+          ),
+        );
+        this.pts += coins;
+        this.queuePointsGain(coins);
+        msg = `Dia melempar koin: +● ${coins}`;
+        break;
+      }
+      case 2: {
+        const ra = rollRarity(Math.min(0.999, Math.random() * (0.5 + 0.5 * S) + 0.3 * S));
+        this.crates.dropNear(this.idx + 2, { t: Math.round(Math.random() * 2), q: 0.7, r: ra, n: pickItemName(ra, Math.random()), sp: null }, 5);
+        msg = 'Dia menjatuhkan sebuah peti ke tangga di atas.';
+        break;
+      }
+      case 3: {
+        const pool: ConsumableId[] = ['oil', 'rope', 'spikes'];
+        const id = pool[Math.floor(Math.random() * pool.length)];
+        const spec = CONSUMABLE_BY_ID[id];
+        const have = this.items[id] ?? 0;
+        if (have < spec.max) {
+          this.items = { ...this.items, [id]: have + 1 };
+          msg = `Dia memberimu ${spec.name}!`;
+        } else {
+          this.pts += 10;
+          this.queuePointsGain(10);
+          msg = `${spec.name} sudah penuh, dia memberi koin: +● 10`;
+        }
+        break;
+      }
+      case 4: {
+        if (Math.random() < 0.5 && (this.mats['Serbuk Cahaya'] ?? 0) < MAT_MAX) {
+          this.mats = { ...this.mats, 'Serbuk Cahaya': (this.mats['Serbuk Cahaya'] ?? 0) + 1 };
+          msg = 'Dia memberimu Serbuk Cahaya!';
+        } else {
+          const ra = Math.random() < 0.6 ? 3 : 4;
+          const name = pickItemName(ra, Math.random());
+          this.addToInventory({ t: 1, q: 1, r: ra, n: name, sp: null }, 1);
+          msg = `Dia memberimu bahan langka: ${name}!`;
+        }
+        break;
+      }
+      case 5: {
+        const portal = CONSUMABLE_BY_ID.portal;
+        if (Math.random() < 0.5 && portal.enabled && (this.items.portal ?? 0) < portal.max) {
+          this.items = { ...this.items, portal: (this.items.portal ?? 0) + 1 };
+          msg = 'Dia memberimu Portal! Hadiah terbesar!';
+        } else {
+          this.advanceStepsForced(BRIBE_SHORTCUT_STEPS);
+          msg = `Dia membuka pintasan: +${BRIBE_SHORTCUT_STEPS} tangga!`;
+        }
+        break;
+      }
+    }
+
+    const sec = S >= BRIBE_RARE_S ? BRIBE_RARE_SEC : BRIBE_FULL_SEC;
+    this.pendingFeed = { sec, mood: S >= BRIBE_RARE_S ? 'happy' : 'neutral' };
+    this.skillBanner = { text: 'DIA MENGUNYAH...', t: BRIBE_EAT_SEC };
+    this.addLog(`Cyclops menerima ${o.n} (${Math.round(S * 100)}%). ${msg}`);
+    this.save();
+    this.hudDirty = true;
+  }
+
   private resetTide(): void {
     this.tidePhase = 'none';
     this.tideT = 0;
@@ -1719,7 +1895,7 @@ export class GameSimulation {
       gap > LAVA_RUBBER_DIST
         ? Math.min(LAVA_RUBBER_MAX_BONUS, (gap - LAVA_RUBBER_DIST) * 0.025)
         : 0;
-    const stationMult = this.flow === 'station' ? LAVA_STATION_SPEED_MULT : 1;
+    const stationMult = this.flow === 'station' || this.bribeOpen ? LAVA_STATION_SPEED_MULT : 1;
     const normalSpeed = (base * balSlow + rubberBonus) * stationMult;
     const speed = this.tideSpeed(dt, normalSpeed, gap);
     this.lavaStep += speed * dt;
@@ -2457,6 +2633,9 @@ export class GameSimulation {
       fallLimit: RUN_FALL_LIMIT,
       hazardBannerText,
       tidePhase: this.tidePhase,
+      bribeAvailable: this.canBribe(),
+      bribeOpen: this.bribeOpen,
+      bribeLeft: this.bribeLeft,
       tideSec: Math.ceil(this.tideSecLeft),
       hazardBannerCrit,
       stationHere: stn,
@@ -2588,6 +2767,28 @@ export class GameSimulation {
         this.tideNextIn = 0;
         this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
         this.addLog('DEV: Amukan lava dipicu!');
+        break;
+      }
+      case 'bribeReset': {
+        this.bribeLeft = BRIBE_PER_50_STEPS;
+        this.lastBribeKey = '';
+        this.addLog('DEV: Jatah suap direset.');
+        break;
+      }
+      case 'bribeTestCrates': {
+        this.ensurePlayingForDev();
+        this.cargo = [
+          { t: 0, q: 0.3, r: 1, n: 'Jamur Layu', sp: null },
+          { t: 1, q: 0.7, r: 3, n: 'Debu Bulan', sp: null },
+          { t: 2, q: 1, r: 5, n: 'Telur Naga', sp: null },
+        ];
+        this.hudDirty = true;
+        this.addLog('DEV: 3 peti uji (rendah/sedang/tinggi).');
+        break;
+      }
+      case 'bribeForce': {
+        // n: 0 kosong, 1 koin, 2 peti, 3 item, 4 langka, 5 jackpot (berlaku suap berikutnya)
+        this.addLog('DEV: gunakan bribeTestCrates lalu beri peti; hasil acak.');
         break;
       }
       case 'tideEbb': {

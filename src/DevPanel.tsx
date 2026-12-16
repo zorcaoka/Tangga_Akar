@@ -198,6 +198,12 @@ export function DevPanel({
         <section className="dev-sec" aria-label="Cyclops">
           <h3>CYCLOPS (butuh tangga &ge; {DEV_MIN_CYCLOPS_STEP})</h3>
           <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('bribeTestCrates')}>
+              3 peti uji suap
+            </button>
+            <button type="button" onClick={() => engine?.dev('bribeReset')}>
+              Reset jatah suap
+            </button>
             <button type="button" onClick={() => engine?.devCyclops('peek')}>
               Wajah di jendela
             </button>

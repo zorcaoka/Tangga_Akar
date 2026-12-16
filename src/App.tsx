@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
+  rarityStars,
   ALL_CATALOG_ITEMS,
   MAX_UPGRADE_LEVEL,
   PICKUP_TOAST_DURATION_MS,
@@ -112,6 +113,9 @@ function createInitialHud(): HudSnapshot {
     lavaPaused: false,
     tidePhase: 'none',
     tideSec: 0,
+    bribeAvailable: false,
+    bribeOpen: false,
+    bribeLeft: 0,
     gameOverReason: 'fall',
     hazardBannerText: null,
     hazardBannerCrit: false,
@@ -1041,6 +1045,13 @@ export default function App() {
         return;
       }
 
+      if (e.code === 'KeyG' && !e.repeat) {
+        e.preventDefault();
+        if (hudRef.current.bribeOpen) engineRef.current?.closeBribe();
+        else engineRef.current?.openBribe();
+        return;
+      }
+
       if (e.code === 'KeyU' && !e.repeat) {
         e.preventDefault();
         engineRef.current?.openStationFromKey();
@@ -1353,6 +1364,42 @@ export default function App() {
       >
         <span>{hud.hazardBannerText ?? ''}</span>
       </div>
+
+      {/* Dagang dengan Cyclops */}
+      {hud.flow === 'playing' && hud.bribeAvailable && !hud.bribeOpen && (
+        <button
+          type="button"
+          id="bribeBtn"
+          onClick={() => engineRef.current?.openBribe()}
+          aria-label="Beri peti kepada Cyclops"
+        >
+          BERI PETI? <i>G</i>
+        </button>
+      )}
+      {hud.flow === 'playing' && hud.bribeOpen && (
+        <div id="bribeMenu" role="dialog" aria-label="Beri peti kepada Cyclops">
+          <h3>BERI PETI KEPADA CYCLOPS</h3>
+          <p>Sisa jatah: {hud.bribeLeft}. Peti bagus, hadiah lebih mungkin bagus.</p>
+          <div className="bribe-list">
+            {hud.cargoView.map((c, i) => (
+              <button
+                key={`${c.n}-${i}`}
+                type="button"
+                onClick={() => engineRef.current?.bribe(i)}
+              >
+                <b>{c.n}</b>
+                <span>
+                  {rarityStars(c.r)} · tier {c.t + 1} · {Math.round(c.q * 100)}%
+                  {c.sp ? ` · ${c.sp.toUpperCase()}` : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="bribe-cancel" onClick={() => engineRef.current?.closeBribe()}>
+            BATAL
+          </button>
+        </div>
+      )}
 
       {/* Slot item pakai-habis (tombol cepat, juga lewat tombol 1-3) */}
       {hud.flow === 'playing' && !invOpen && (hud.items.oil || hud.items.spikes || hud.items.rope || hud.spikeCharges > 0) ? (

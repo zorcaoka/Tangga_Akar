@@ -11,6 +11,7 @@ import {
   MAX_LOAD,
   OIL_PICKUP_AMOUNT,
   PATH_R,
+  BRIBE_EAT_SEC,
   DYNRES_FAST_DT,
   DYNRES_SCALES,
   DYNRES_SLOW_DT,
@@ -1090,6 +1091,17 @@ void main(){
     if (activeDt > 0) {
       this.drops.update(activeDt, this.camSmooth.y, this.camera);
       this.updateRescueArm();
+      const offer = this.cyclops.offerReady();
+      if (offer !== this.sim.cyclopsOffer) {
+        this.sim.cyclopsOffer = offer;
+        this.sim.markHudDirty();
+      }
+      this.cyclops.holdPeek = this.sim.bribeOpen;
+      if (this.sim.pendingFeed) {
+        const f = this.sim.pendingFeed;
+        this.sim.pendingFeed = null;
+        this.cyclops.feed(f.sec, f.mood, BRIBE_EAT_SEC);
+      }
       this.cyclops.update(
         activeDt,
         this.elapsed,
@@ -1283,6 +1295,21 @@ void main(){
 
   public buyItem(id: ConsumableId): void {
     this.sim.buyItem(id);
+    this.pushHudIfNeeded();
+  }
+
+  public openBribe(): void {
+    this.sim.openBribe();
+    this.pushHudIfNeeded();
+  }
+
+  public closeBribe(): void {
+    this.sim.closeBribe();
+    this.pushHudIfNeeded();
+  }
+
+  public bribe(index: number): void {
+    this.sim.bribe(index);
     this.pushHudIfNeeded();
   }
 

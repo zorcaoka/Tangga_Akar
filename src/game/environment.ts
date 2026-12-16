@@ -91,6 +91,39 @@ export class CyclopsWatcher {
     return this.activeWin;
   }
 
+  // ---- Dagang: Cyclops bisa disuap saat sedang mengintip ----
+  public fedT = 0; // sisa detik kenyang (tidak menatap, mata mengantuk)
+  public holdPeek = false; // true selama menu suap terbuka: jangan menghilang
+  private eatT = 0;
+
+  public offerReady(): boolean {
+    return (
+      this.mode === 'peek' &&
+      this.vis > 0.85 &&
+      this.armPhase === 'idle' &&
+      this.activeWin !== null &&
+      !this.rescue.on
+    );
+  }
+
+  public feed(sec: number, mood: 'happy' | 'neutral' | 'angry', eatSec: number): void {
+    this.eatT = eatSec;
+    if (mood === 'angry') {
+      this.fedT = 0;
+      this.gazeCd = 0;
+      return;
+    }
+    this.fedT = sec;
+    this.gazeTimer = 0;
+    this.gazeCd = Math.max(this.gazeCd, sec);
+    this.armCd = Math.max(this.armCd, 3);
+    if (this.activeWin && this.armPhase === 'idle') {
+      this.armPhase = 'reach'; // tangan terjulur menerima (animasi kosmetik yang sudah ada)
+      this.armTimer = ARM_REACH_DUR;
+      this.armSeed = Math.random() * TAU;
+    }
+  }
+
   private readonly cv3 = new THREE.Vector3();
   private readonly cv4 = new THREE.Vector3();
   private readonly ray = new THREE.Raycaster();
@@ -426,6 +459,13 @@ export class CyclopsWatcher {
     }
     this.rescueWasOn = this.rescue.on;
 
+    if (this.holdPeek && this.mode === 'peek') this.timer = Math.max(this.timer, 1.5);
+    if (this.fedT > 0) {
+      this.fedT = Math.max(0, this.fedT - dt);
+      this.gazeCd = Math.max(this.gazeCd, 2);
+      this.gazeTimer = 0;
+    }
+
     const tier = getAltitudeTier(opts.playerIdx);
     this.timer -= dt;
     if (this.mode === 'hide') {
@@ -478,6 +518,13 @@ export class CyclopsWatcher {
       this.blink = Math.min(1, q * 1.6);
     } else {
       this.blink = 0;
+    }
+    // Mengunyah: kelopak naik-turun cepat; setelah itu mata mengantuk selama kenyang.
+    if (this.eatT > 0) {
+      this.eatT -= dt;
+      this.blink = Math.max(this.blink, 0.5 + 0.5 * Math.sin(elapsed * 16));
+    } else if (this.fedT > 0) {
+      this.blink = Math.max(this.blink, 0.55);
     }
 
     // Piercing gaze event

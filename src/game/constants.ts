@@ -289,6 +289,17 @@ export const TIDE_WARN_SEC = 3; // peringatan sebelum pasang kembali
 export const TIDE_LEFTOVER_MIN = 2; // peti sisa yang muncul saat surut
 export const TIDE_LEFTOVER_MAX = 4;
 export const MAGMA_STONE = 'Batu Magma'; // bahan langka hanya dari dasar saat surut
+// ---- Dagang dengan Cyclops (mekanisme 8) ----
+export const BRIBE_PER_50_STEPS = 2; // jatah suap per 50 tangga
+export const BRIBE_FULL_SEC = 40; // Cyclops kenyang: tidak menatap selama ini
+export const BRIBE_RARE_SEC = 90; // untuk persembahan sangat bagus
+export const BRIBE_RARE_S = 0.7; // skor persembahan minimal untuk kenyang panjang
+export const BRIBE_GUARANTEE_S = 0.85; // di atas ini hasil tidak pernah kosong
+export const BRIBE_COIN_CAP_MULT = 1.5; // koin hadiah <= harga jual peti x ini
+export const BRIBE_SHORTCUT_STEPS = 5; // pintasan tangga dari hadiah terbaik
+export const BRIBE_EAT_SEC = 1.8; // animasi mengunyah
+// Bobot dasar hasil: [kosong, koin, peti, item, bahan langka, jackpot]
+export const BRIBE_WEIGHTS: readonly number[] = [45, 25, 15, 10, 4, 1];
 export const BAL_LAVA_SLOW_PER_LEVEL = 0.04; // Tahan Panas: perlambat lava 4% per level
 export const GRIP_SPEED_PER_LEVEL = 0.035; // Kelincahan: percepat langkah 3.5% per level
 
