@@ -172,7 +172,13 @@ export function DevPanel({
               Dekatkan lava
             </button>
             <button type="button" onClick={() => engine?.dev('lavaSurge')}>
-              Lava +8 tangga
+              Amuk sekarang
+            </button>
+            <button type="button" onClick={() => engine?.dev('tideEbb')}>
+              Surut sekarang
+            </button>
+            <button type="button" onClick={() => engine?.dev('tideRise')}>
+              Pasang sekarang
             </button>
             <button type="button" onClick={() => engine?.dev('lavaReset')}>
               Turunkan lava

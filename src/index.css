@@ -2814,3 +2814,23 @@ body,
   color: #000;
 }
 
+
+/* Amukan lava & pasang-surut */
+#lavaBox.tide-warn .lava-lbl,
+#lavaBox.tide-surge .lava-lbl {
+  animation: tideBlink 0.35s steps(2) infinite;
+}
+#lavaBox.tide-ebb .lb b {
+  background: repeating-linear-gradient(90deg, #fff 0 3px, #000 3px 5px);
+}
+@keyframes tideBlink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lavaBox.tide-warn .lava-lbl,
+  #lavaBox.tide-surge .lava-lbl {
+    animation: none;
+  }
+}

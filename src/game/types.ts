@@ -390,6 +390,8 @@ export interface HudSnapshot {
   runFalls: number;
   fallLimit: number;
   hazardBannerText: string | null;
+  tidePhase: 'none' | 'warn' | 'surge' | 'ebb';
+  tideSec: number;
   hazardBannerCrit: boolean;
   stationHere: boolean;
   canTake: boolean;

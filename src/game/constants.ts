@@ -82,9 +82,10 @@ export const RARITY_ITEMS: readonly (readonly string[])[] = [
   ['Telur Naga', 'Mahkota Raja Akar', 'Bintang Jatuh', 'Tulang Rusuk Menara', 'Bisikan Bulan'],
 ];
 
-export const ALL_CATALOG_ITEMS: readonly { name: string; rarity: number }[] = RARITY_ITEMS.flatMap(
-  (list, idx) => list.map((name) => ({ name, rarity: idx + 1 })),
-);
+export const ALL_CATALOG_ITEMS: readonly { name: string; rarity: number }[] = [
+  ...RARITY_ITEMS.flatMap((list, idx) => list.map((name) => ({ name, rarity: idx + 1 }))),
+  { name: 'Batu Magma', rarity: 3 }, // MAGMA_STONE: tidak jatuh dari peti biasa
+];
 
 export const ACHIEVEMENTS: readonly AchievementSpec[] = [
   {
@@ -270,6 +271,24 @@ export const LAVA_HOP_HEIGHT = 0.55; // tinggi loncatan pertama (unit dunia), me
 export const LAVA_ROPE_JUMP_STEPS = 10; // tarikan tali pengaman ke atas saat hampir tertelan lava
 export const LAVA_POST_HIT_GAP = 11; // jarak aman setelah terpental dari lava
 export const LAVA_RESCUE_SAFE_GAP = 14; // jarak aman minimal di atas lava saat diselamatkan Cyclops
+// ---- Amukan lava dan pasang-surut (mekanisme 7) ----
+export const SURGE_MIN_IDX = 40; // amukan baru bisa terjadi setelah tangga ini
+export const SURGE_INTERVAL_MIN = 55; // detik waktu bermain antar-amukan (acak)
+export const SURGE_INTERVAL_MAX = 110;
+export const SURGE_INTERVAL_TIER_SHRINK = 0.04; // interval menyusut 4% per zona ketinggian
+export const SURGE_MIN_GAP_TO_START = 14; // jarak lava minimal (tangga) agar amukan boleh mulai
+export const SURGE_RETRY_SEC = 5; // coba lagi bila jarak belum cukup
+export const SURGE_WARN_SEC = 3; // peringatan sebelum amuk
+export const SURGE_SPEED_MULT = 2.4; // lava berlari sekian kali kecepatan dasar
+export const SURGE_MAX_SEC = 7; // durasi amuk maksimum
+export const SURGE_STOP_GAP = 8; // amuk berhenti bila jarak lava tinggal segini (tangga)
+export const SURGE_EBB_SEC_MIN = 8; // lama surut (acak)
+export const SURGE_EBB_SEC_MAX = 12;
+export const SURGE_EBB_RETURN = 0.85; // porsi jarak hasil amuk yang dikembalikan saat surut
+export const TIDE_WARN_SEC = 3; // peringatan sebelum pasang kembali
+export const TIDE_LEFTOVER_MIN = 2; // peti sisa yang muncul saat surut
+export const TIDE_LEFTOVER_MAX = 4;
+export const MAGMA_STONE = 'Batu Magma'; // bahan langka hanya dari dasar saat surut
 export const BAL_LAVA_SLOW_PER_LEVEL = 0.04; // Tahan Panas: perlambat lava 4% per level
 export const GRIP_SPEED_PER_LEVEL = 0.035; // Kelincahan: percepat langkah 3.5% per level
 
@@ -493,10 +512,10 @@ export const RECIPES: readonly RecipeSpec[] = [
 export const SKILL_COSTS: Record<UpgradeKey, readonly (readonly RecipeNeed[])[]> = {
   bal: [
     [{ name: 'Sayap Kelelawar', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Biji Unicorn', n: 1 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Debu Bulan', n: 2 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Air Mata Hantu', n: 1 }, { name: 'Madu Peri', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Bintang Jatuh', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Biji Unicorn', n: 1 }, { name: 'Batu Magma', n: 1 }],
+    [{ name: 'Debu Bulan', n: 2 }, { name: 'Batu Magma', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Air Mata Hantu', n: 1 }, { name: 'Madu Peri', n: 1 }, { name: 'Batu Magma', n: 2 }],
+    [{ name: 'Bintang Jatuh', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Batu Magma', n: 3 }],
   ],
   str: [
     [{ name: 'Taring Serigala', n: 2 }, { name: 'Tali Rami', n: 2 }],

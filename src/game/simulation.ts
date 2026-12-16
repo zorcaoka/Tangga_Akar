@@ -25,6 +25,23 @@ import {
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
   LAVA_STATION_SPEED_MULT,
+  SURGE_MIN_IDX,
+  SURGE_INTERVAL_MIN,
+  SURGE_INTERVAL_MAX,
+  SURGE_INTERVAL_TIER_SHRINK,
+  SURGE_MIN_GAP_TO_START,
+  SURGE_RETRY_SEC,
+  SURGE_WARN_SEC,
+  SURGE_SPEED_MULT,
+  SURGE_MAX_SEC,
+  SURGE_STOP_GAP,
+  SURGE_EBB_SEC_MIN,
+  SURGE_EBB_SEC_MAX,
+  SURGE_EBB_RETURN,
+  TIDE_WARN_SEC,
+  TIDE_LEFTOVER_MIN,
+  TIDE_LEFTOVER_MAX,
+  MAGMA_STONE,
   LAVA_POST_HIT_GAP,
   LAVA_RESCUE_SAFE_GAP,
   LAVA_RETURN_SAFE_STEPS,
@@ -152,6 +169,15 @@ export class GameSimulation {
   public oil = 100;
   public oilDepletedThisLeg = false;
   public lavaStep = LAVA_START_STEP;
+  // Amukan lava & pasang-surut
+  public tidePhase: 'none' | 'warn' | 'surge' | 'ebb' = 'none';
+  private tideNextIn = SURGE_INTERVAL_MAX;
+  private tideT = 0; // waktu di fase sekarang
+  private tideGain = 0; // tambahan jarak lava selama amuk (tangga)
+  private tideEbbDur = 10;
+  private tideEbbTotal = 0;
+  private tideWarnedReturn = false;
+  public tideSecLeft = 0;
   public lavaActive = false;
   private lavaWaitTimer = LAVA_START_GRACE_SEC;
   public lavaHitCooldown = 0;
@@ -864,6 +890,7 @@ export class GameSimulation {
     this.lavaHitCooldown = 0;
     this.knockLeft = 0;
     this.hopT = -1;
+    this.resetTide();
     this.lavaRumbleTimer = 0;
     this.prevLavaGapBucket = -1;
     this.prevLavaClose = false;
@@ -1561,6 +1588,105 @@ export class GameSimulation {
     return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
+  private resetTide(): void {
+    this.tidePhase = 'none';
+    this.tideT = 0;
+    this.tideGain = 0;
+    this.tideEbbTotal = 0;
+    this.tideWarnedReturn = false;
+    this.tideSecLeft = 0;
+    this.tideNextIn =
+      SURGE_INTERVAL_MIN + Math.random() * (SURGE_INTERVAL_MAX - SURGE_INTERVAL_MIN);
+  }
+
+  // Memajukan state amukan/pasang-surut. Mengembalikan kecepatan lava (tangga/dtk) untuk frame ini.
+  private tideSpeed(dt: number, normalSpeed: number, gap: number): number {
+    if (this.flow !== 'playing' && this.tidePhase === 'none') return normalSpeed;
+    const log = (t: string, banner = true) => {
+      this.addLog(t);
+      if (banner) this.skillBanner = { text: t, t: 2.2 };
+      this.hudDirty = true;
+    };
+    switch (this.tidePhase) {
+      case 'none': {
+        if (this.idx < SURGE_MIN_IDX || this.knockLeft > 0 || this.flow !== 'playing') return normalSpeed;
+        this.tideNextIn -= dt;
+        if (this.tideNextIn > 0) return normalSpeed;
+        if (gap < SURGE_MIN_GAP_TO_START) {
+          this.tideNextIn = SURGE_RETRY_SEC;
+          return normalSpeed;
+        }
+        this.tidePhase = 'warn';
+        this.tideT = 0;
+        this.audio.playLavaRumble(1);
+        this.addTrauma(0.3);
+        log('LAVA MENGAMUK!');
+        return normalSpeed;
+      }
+      case 'warn': {
+        this.tideT += dt;
+        this.tideSecLeft = Math.max(0, SURGE_WARN_SEC - this.tideT);
+        if (this.tideT >= SURGE_WARN_SEC) {
+          this.tidePhase = 'surge';
+          this.tideT = 0;
+          this.tideGain = 0;
+          this.hudDirty = true;
+        }
+        return normalSpeed;
+      }
+      case 'surge': {
+        this.tideT += dt;
+        this.tideSecLeft = Math.max(0, SURGE_MAX_SEC - this.tideT);
+        const sp = normalSpeed * SURGE_SPEED_MULT;
+        this.tideGain += (sp - normalSpeed) * dt;
+        if (this.tideT >= SURGE_MAX_SEC || gap <= SURGE_STOP_GAP) {
+          this.tidePhase = 'ebb';
+          this.tideT = 0;
+          this.tideEbbDur =
+            SURGE_EBB_SEC_MIN + Math.random() * (SURGE_EBB_SEC_MAX - SURGE_EBB_SEC_MIN);
+          this.tideEbbTotal = this.tideGain * SURGE_EBB_RETURN;
+          this.tideWarnedReturn = false;
+          this.spawnTideLeftovers();
+          log(`LAVA SURUT — ${Math.round(this.tideEbbDur)} DETIK`);
+        }
+        return sp;
+      }
+      case 'ebb': {
+        this.tideT += dt;
+        this.tideSecLeft = Math.max(0, this.tideEbbDur - this.tideT);
+        if (!this.tideWarnedReturn && this.tideSecLeft <= TIDE_WARN_SEC) {
+          this.tideWarnedReturn = true;
+          this.audio.playLavaRumble(1);
+          log('LAVA PASANG!');
+        }
+        if (this.tideT >= this.tideEbbDur) {
+          this.resetTide();
+          this.hudDirty = true;
+          return normalSpeed;
+        }
+        // Surut: lava turun bersih (tidak naik) sampai porsi hasil amuk dikembalikan.
+        return -this.tideEbbTotal / this.tideEbbDur;
+      }
+    }
+    return normalSpeed;
+  }
+
+  // Saat surut: peti sisa bernilai rendah muncul di tangga yang tadinya tertutup lava; kadang Batu Magma.
+  private spawnTideLeftovers(): void {
+    const n =
+      TIDE_LEFTOVER_MIN + Math.floor(Math.random() * (TIDE_LEFTOVER_MAX - TIDE_LEFTOVER_MIN + 1));
+    const top = Math.floor(this.lavaStep) - 1;
+    const bottom = Math.max(1, Math.floor(this.lavaStep - Math.max(2, this.tideEbbTotal)));
+    for (let i = 0; i < n; i++) {
+      const k = Math.max(bottom, top - Math.floor(Math.random() * Math.max(1, top - bottom + 1)));
+      const magma = i === 0 && Math.random() < 0.6;
+      const ra = magma ? 3 : rollRarity(Math.random() * 0.5);
+      const name = magma ? MAGMA_STONE : pickItemName(ra, Math.random());
+      this.crates.dropNear(k, { t: 0, q: 0.5, r: ra, n: name, sp: null }, 0);
+    }
+    this.addLog('Peti-peti sisa muncul di tangga bawah.');
+  }
+
   private updateLava(dt: number): void {
     if (!this.lavaActive) {
       this.lavaWaitTimer -= dt;
@@ -1577,7 +1703,10 @@ export class GameSimulation {
       this.lavaHitCooldown = Math.max(0, this.lavaHitCooldown - dt);
     }
 
-    if (this.rescue) return;
+    if (this.rescue) {
+      if (this.tidePhase !== 'none') this.resetTide();
+      return;
+    }
 
     const tier = getAltitudeTier(this.idx);
     const base = Math.min(
@@ -1591,7 +1720,8 @@ export class GameSimulation {
         ? Math.min(LAVA_RUBBER_MAX_BONUS, (gap - LAVA_RUBBER_DIST) * 0.025)
         : 0;
     const stationMult = this.flow === 'station' ? LAVA_STATION_SPEED_MULT : 1;
-    const speed = (base * balSlow + rubberBonus) * stationMult;
+    const normalSpeed = (base * balSlow + rubberBonus) * stationMult;
+    const speed = this.tideSpeed(dt, normalSpeed, gap);
     this.lavaStep += speed * dt;
 
     const currGap = this.getLavaGapSteps();
@@ -1750,6 +1880,7 @@ export class GameSimulation {
       if (dropped > 0) this.addLog(`${dropped} peti terlempar ke atas.`);
     }
 
+    this.resetTide();
     this.startKnockback(LAVA_KNOCKBACK_STEPS);
     this.lavaHitCooldown = 2.2;
     this.hit = 1;
@@ -2325,6 +2456,8 @@ export class GameSimulation {
       runFalls: this.runFalls,
       fallLimit: RUN_FALL_LIMIT,
       hazardBannerText,
+      tidePhase: this.tidePhase,
+      tideSec: Math.ceil(this.tideSecLeft),
       hazardBannerCrit,
       stationHere: stn,
       canTake,
@@ -2451,8 +2584,24 @@ export class GameSimulation {
       case 'lavaSurge': {
         this.ensurePlayingForDev();
         this.lavaActive = true;
-        this.lavaStep += 8;
-        this.addLog('DEV: Lava naik +8 tangga!');
+        this.resetTide();
+        this.tideNextIn = 0;
+        this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
+        this.addLog('DEV: Amukan lava dipicu!');
+        break;
+      }
+      case 'tideEbb': {
+        this.ensurePlayingForDev();
+        this.lavaActive = true;
+        this.tidePhase = 'surge';
+        this.tideT = SURGE_MAX_SEC; // langsung berakhir -> masuk surut di frame berikutnya
+        this.tideGain = 8;
+        this.addLog('DEV: Surut dipicu!');
+        break;
+      }
+      case 'tideRise': {
+        if (this.tidePhase === 'ebb') this.tideT = this.tideEbbDur - TIDE_WARN_SEC + 0.01;
+        this.addLog('DEV: Pasang kembali!');
         break;
       }
       case 'lavaReset': {

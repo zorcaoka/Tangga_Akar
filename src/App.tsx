@@ -110,6 +110,8 @@ function createInitialHud(): HudSnapshot {
     lavaClose: false,
     lavaCritical: false,
     lavaPaused: false,
+    tidePhase: 'none',
+    tideSec: 0,
     gameOverReason: 'fall',
     hazardBannerText: null,
     hazardBannerCrit: false,
@@ -1422,7 +1424,7 @@ export default function App() {
         {/* Rising lava proximity gauge */}
         <div
           id="lavaBox"
-          className={`${showPlay ? '' : 'hide'} ${hud.lavaClose ? 'warn' : ''} ${hud.lavaCritical ? 'crit' : ''}`.trim()}
+          className={`${showPlay ? '' : 'hide'} ${hud.lavaClose ? 'warn' : ''} ${hud.lavaCritical ? 'crit' : ''} ${hud.tidePhase !== 'none' ? `tide-${hud.tidePhase}` : ''}`.trim()}
         >
           <div className="gl">
             <span>
@@ -1430,7 +1432,13 @@ export default function App() {
                 <path fill="#fff" d="M4 0h2v2H4zM3 2h4v2H3zM1 4h8v2H1zM0 6h10v4H0z" />
                 <path fill="#000" d="M2 7h2v2H2zM6 7h2v1H6z" />
               </svg>
-              <em className="lava-lbl">LAVA</em>
+              <em className="lava-lbl">
+                {hud.tidePhase === 'surge' || hud.tidePhase === 'warn'
+                  ? 'LAVA ▲▲'
+                  : hud.tidePhase === 'ebb'
+                    ? `LAVA ▼ ${hud.tideSec}`
+                    : 'LAVA'}
+              </em>
             </span>
             <span ref={lavaPctRef} id="lavaPct">
               SIAP
