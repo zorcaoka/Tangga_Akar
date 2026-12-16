@@ -11,6 +11,11 @@ import {
   MAX_LOAD,
   OIL_PICKUP_AMOUNT,
   PATH_R,
+  DYNRES_FAST_DT,
+  DYNRES_SCALES,
+  DYNRES_SLOW_DT,
+  DYNRES_WARMUP_FRAMES,
+  DYNRES_WINDOW_FRAMES,
   SHAKE_DECAY,
   SHAKE_MAX_OFFSET,
   STEP_DIST,
@@ -76,6 +81,11 @@ export class GameEngine {
   private readonly container: HTMLElement;
   private readonly callbacks: GameEngineCallbacks;
   private readonly isSoftwareGl: boolean;
+  private dynLevel = 0;
+  private dynAcc = 0;
+  private dynN = 0;
+  private dynFrames = 0;
+  private dynFastRuns = 0;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly fog: THREE.Fog;
@@ -311,11 +321,37 @@ void main(){
     this.scheduleNextTick(true);
   }
 
+  // Resolusi dinamis: turunkan resolusi internal bila FPS jatuh, naikkan lagi bila stabil.
+  private sampleDynamicResolution(rawDt: number): void {
+    if (this.isSoftwareGl || this.disposed || document.hidden) return;
+    this.dynFrames++;
+    if (this.dynFrames < DYNRES_WARMUP_FRAMES) return;
+    this.dynAcc += Math.min(rawDt, 0.1);
+    if (++this.dynN < DYNRES_WINDOW_FRAMES) return;
+    const avg = this.dynAcc / this.dynN;
+    this.dynAcc = 0;
+    this.dynN = 0;
+    const max = DYNRES_SCALES.length - 1;
+    if (avg > DYNRES_SLOW_DT && this.dynLevel < max) {
+      this.dynLevel++;
+      this.dynFastRuns = 0;
+      this.handleResize();
+    } else if (avg < DYNRES_FAST_DT && this.dynLevel > 0) {
+      if (++this.dynFastRuns >= 3) {
+        this.dynLevel--;
+        this.dynFastRuns = 0;
+        this.handleResize();
+      }
+    } else {
+      this.dynFastRuns = 0;
+    }
+  }
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const wPx = Math.max(1, window.innerWidth);
     const hPx = Math.max(1, window.innerHeight);
-    const px = Math.max(1, hPx / 600);
+    const px = Math.max(1, hPx / 600) * DYNRES_SCALES[this.dynLevel];
     const w = Math.max(1, Math.round(wPx / px));
     const h = Math.max(1, Math.round(hPx / px));
 
@@ -819,6 +855,7 @@ void main(){
     if (this.disposed) return;
 
     const rawDt = this.clock.getDelta();
+    this.sampleDynamicResolution(rawDt);
     if (this.sim.pendingTrauma > 0) {
       this.trauma = Math.min(1, this.trauma + this.sim.pendingTrauma);
       this.sim.pendingTrauma = 0;

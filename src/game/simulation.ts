@@ -52,6 +52,7 @@ import {
   RESCUE_STABLE_AFTER,
   HITSTOP_GAMEOVER_MS,
   HITSTOP_LAND_MS,
+  HITSTOP_LAVA_MS,
   MAX_LOAD,
   MAX_UPGRADE_LEVEL,
   OIL_DRAIN_IDLE,
@@ -1146,7 +1147,11 @@ export class GameSimulation {
   public step(d: 1 | -1, _fresh = true, cont = false): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
     if (this.rescue) return;
-    if (this.knockLeft > 0) return; // sedang terpental mundur
+    if (this.knockLeft > 0) {
+      // Input buffering: tekan naik di akhir terpental -> langsung jalan begitu selesai.
+      if (this.knockLeft <= 1) this.queuedDir = d;
+      return;
+    }
     if (this.prog < 1) {
       this.queuedDir = d;
       return;
@@ -1753,7 +1758,7 @@ export class GameSimulation {
     this.bal.v = 0;
     this.bal.fail = 0;
     this.addTrauma(0.65);
-    this.addHitStop(HITSTOP_LAND_MS);
+    this.addHitStop(HITSTOP_LAVA_MS);
     this.flashKey++;
     this.audio.playLavaBurn();
     this.skillBanner = { text: 'TERBAKAR LAVA! CEPAT NAIK!', t: 2.0 };
@@ -2097,7 +2102,7 @@ export class GameSimulation {
       }
     }
 
-    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS) {
+    if (this.prog >= 1 && !this.picking && !this.putting && !this.fallS && this.knockLeft === 0) {
       const nextDir = this.queuedDir !== 0 ? this.queuedDir : this.holdDir;
       if (nextDir !== 0) {
         if (this.queuedDir !== 0) this.queuedDir = 0;

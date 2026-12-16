@@ -40,6 +40,14 @@ export const SHAKE_MAX_OFFSET = 0.34;
 export const SHAKE_DECAY = 1.9;
 export const HITSTOP_GAMEOVER_MS = 70;
 export const HITSTOP_LAND_MS = 45;
+export const HITSTOP_LAVA_MS = 85; // jeda singkat saat terkena lava
+
+// Resolusi dinamis: bila rata-rata frame lambat, render lebih kasar (piksel lebih besar)
+export const DYNRES_SCALES = [1, 1.35, 1.8]; // pengali ukuran piksel per tingkat
+export const DYNRES_WINDOW_FRAMES = 90;
+export const DYNRES_WARMUP_FRAMES = 150;
+export const DYNRES_SLOW_DT = 1 / 42; // lebih lambat dari ini -> turunkan resolusi
+export const DYNRES_FAST_DT = 1 / 56; // lebih cepat dari ini (3 jendela) -> naikkan lagi
 
 // Crate landing debris particle constants
 export const CRATE_DEBRIS_POOL_SIZE = 48;
