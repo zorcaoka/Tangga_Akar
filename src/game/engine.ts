@@ -117,6 +117,8 @@ export class GameEngine {
 
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpRoot = new THREE.Vector3();
+  private readonly heroGround = new THREE.Vector3(); // pijakan pemain saat meloncat
+  private heroLift = false;
   private readonly tmpRescue = new THREE.Vector3();
   private rescueCarrying = false;
   private rescueCarryOffset = RESCUE_HERO_LIFT;
@@ -595,6 +597,11 @@ void main(){
       const base = proj(stairPosition(this.sim.idx));
       sx = Math.round(base.x);
       sy = Math.round(base.y);
+    } else if (this.heroLift) {
+      // Meloncat: badan terangkat bersama root, kaki tetap dirujuk ke pijakan di bawahnya.
+      const base = proj(this.heroGround);
+      sx = Math.round(base.x);
+      sy = Math.round(base.y);
     }
     const stair = (k: number) => {
       const p = proj(stairPosition(k));
@@ -633,6 +640,7 @@ void main(){
         hit: this.sim.hit,
         stepId: this.sim.stepId,
         facing,
+        jump: this.sim.fallS ? null : this.sim.hopProgress(),
         contIn: this.sim.stepContIn,
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
@@ -971,6 +979,10 @@ void main(){
     this.camera.updateMatrixWorld(true);
 
     polar(PATH_R, a, y, this.tmpRoot);
+    this.heroGround.copy(this.tmpRoot);
+    const hopH = this.sim.hopHeight();
+    this.heroLift = hopH > 0.001;
+    if (this.heroLift) this.tmpRoot.y += hopH;
     this.updateLighting(activeDt);
 
     if (activeDt > 0) {

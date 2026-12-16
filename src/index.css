@@ -686,7 +686,7 @@ body,
   padding: 3px 10px;
   font: 12px 'Silkscreen', monospace;
   white-space: nowrap;
-  z-index: 2;
+  z-index: 4;
   pointer-events: none;
   text-align: center;
   max-width: 92vw;
@@ -1807,6 +1807,7 @@ body,
   gap: 2px;
   pointer-events: none;
   max-width: min(260px, 65vw);
+  margin-top: 30px; /* di bawah spanduk bahaya agar tidak saling menutupi */
 }
 
 #log div {

@@ -16,7 +16,11 @@ import {
   LANTERN_DRAIN_MULT,
   LAVA_ALT_SCALE_DIV,
   LAVA_BASE_SPEED,
-  LAVA_BURN_JUMP_STEPS,
+  LAVA_KNOCKBACK_STEPS,
+  LAVA_KNOCKBACK_STEP_DUR,
+  LAVA_HOP_COUNT,
+  LAVA_HOP_DUR,
+  LAVA_HOP_HEIGHT,
   LAVA_CLOSE_STEPS,
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
@@ -149,6 +153,9 @@ export class GameSimulation {
   public lavaActive = false;
   private lavaWaitTimer = LAVA_START_GRACE_SEC;
   private lavaHitCooldown = 0;
+  // Terkena lava: mundur beberapa langkah sambil meloncat kecil kesakitan.
+  private knockLeft = 0;
+  private hopT = -1;
   private lavaRumbleTimer = 0;
   private prevLavaGapBucket = -1;
   private prevLavaClose = false;
@@ -853,6 +860,8 @@ export class GameSimulation {
     this.lavaActive = false;
     this.lavaWaitTimer = LAVA_START_GRACE_SEC;
     this.lavaHitCooldown = 0;
+    this.knockLeft = 0;
+    this.hopT = -1;
     this.lavaRumbleTimer = 0;
     this.prevLavaGapBucket = -1;
     this.prevLavaClose = false;
@@ -1014,7 +1023,7 @@ export class GameSimulation {
     } else if (r.stage === 'lift') {
       this.rescueNext('carry', RESCUE_CARRY_DUR);
       // Pindahkan pemain ke checkpoint aman di atas lava saat layar gelap.
-      const safeTo = Math.max(r.to, Math.ceil(this.lavaStep) + LAVA_RESCUE_SAFE_GAP);
+      const safeTo = r.to; // selalu diturunkan di checkpoint; lava ditarik turun di bawahnya
       r.to = safeTo;
       this.fallS = null;
       this.picking = null;
@@ -1136,6 +1145,7 @@ export class GameSimulation {
   public step(d: 1 | -1, _fresh = true, cont = false): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
     if (this.rescue) return;
+    if (this.knockLeft > 0) return; // sedang terpental mundur
     if (this.prog < 1) {
       this.queuedDir = d;
       return;
@@ -1626,6 +1636,47 @@ export class GameSimulation {
     this.noteAdvance();
   }
 
+  // Mundur (turun) n anak tangga dengan langkah cepat, lalu lava didorong menjauh di bawah posisi akhir.
+  private startKnockback(n: number): void {
+    this.from = this.idx;
+    this.prog = 1;
+    this.queuedDir = 0;
+    this.holdDir = 0;
+    this.knockLeft = Math.max(0, Math.min(n, this.idx));
+    this.hopT = 0;
+    this.lavaStep = Math.min(this.lavaStep, this.idx - this.knockLeft - LAVA_POST_HIT_GAP);
+  }
+
+  private updateKnockback(dt: number): void {
+    if (this.hopT >= 0) {
+      this.hopT += dt;
+      if (this.hopT >= LAVA_HOP_DUR) this.hopT = -1;
+    }
+    if (this.fallS || this.rescue || this.flow !== 'playing') {
+      this.knockLeft = 0;
+      this.hopT = -1;
+      return;
+    }
+    if (this.knockLeft > 0 && this.prog >= 1) {
+      this.knockLeft--;
+      if (this.idx > 0) this.beginStep(-1, LAVA_KNOCKBACK_STEP_DUR);
+    }
+  }
+
+  // Tinggi loncat kecil (unit dunia): beberapa loncatan yang makin rendah.
+  public hopHeight(): number {
+    if (this.hopT < 0) return 0;
+    const u = this.hopT / LAVA_HOP_DUR;
+    const f = (u * LAVA_HOP_COUNT) % 1;
+    return LAVA_HOP_HEIGHT * (1 - 0.6 * u) * 4 * f * (1 - f);
+  }
+
+  // Fase loncatan saat ini 0..1 untuk pose kaki; null bila menapak.
+  public hopProgress(): number | null {
+    if (this.hopT < 0) return null;
+    return ((this.hopT / LAVA_HOP_DUR) * LAVA_HOP_COUNT) % 1;
+  }
+
   private onLavaCatch(): void {
     if (this.picking) {
       this.picking.cr.mesh.visible = true;
@@ -1679,7 +1730,7 @@ export class GameSimulation {
           this.audio.playShatter();
         } else {
           dropped++;
-          this.crates.dropNear(this.idx + LAVA_BURN_JUMP_STEPS + 2 + j, {
+          this.crates.dropNear(Math.max(0, this.idx - LAVA_KNOCKBACK_STEPS) + 2 + j, {
             t: o.t,
             q: Math.max(0.3, +(o.q * 0.7).toFixed(2)),
             r: o.r,
@@ -1692,8 +1743,7 @@ export class GameSimulation {
       if (dropped > 0) this.addLog(`${dropped} peti terlempar ke atas.`);
     }
 
-    this.advanceStepsForced(LAVA_BURN_JUMP_STEPS);
-    this.lavaStep = Math.min(this.lavaStep, this.idx - LAVA_POST_HIT_GAP);
+    this.startKnockback(LAVA_KNOCKBACK_STEPS);
     this.lavaHitCooldown = 2.2;
     this.hit = 1;
     this.dizzy = 0.65;
@@ -1705,7 +1755,7 @@ export class GameSimulation {
     this.flashKey++;
     this.audio.playLavaBurn();
     this.skillBanner = { text: 'TERBAKAR LAVA! CEPAT NAIK!', t: 2.0 };
-    this.addLog('Terbakar lava! Kamu melompat naik menyelamatkan diri!');
+    this.addLog('Terbakar lava! Kamu terpental mundur dan meloncat kepanasan!');
     this.hudDirty = true;
   }
 
@@ -2063,6 +2113,7 @@ export class GameSimulation {
       }
     }
 
+    this.updateKnockback(dt);
     this.updateOil(dt);
 
     const prevWarn = !this.fallS && Math.abs(this.bal.b) > 0.3 && this.load > 0;

@@ -238,6 +238,8 @@ export interface HeroPoseInput {
   hit: number;
   stepId: number;
   facing?: 1 | -1;
+  // Loncat kecil: 0..1 selama di udara (kaki ditekuk). null = menapak.
+  jump?: number | null;
   contIn?: boolean;
   contOut?: boolean;
   sizes: number[];

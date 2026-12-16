@@ -957,6 +957,9 @@ export class Hero2D {
         : smoothstep01(Math.min(1, this.guideT / 0.35)) *
           (1 - smoothstep01((this.guideT - (this.guideDur - 0.4)) / 0.4));
 
+    const jk = c.jump ?? null;
+    const air = jk === null ? 0 : Math.sin(Math.PI * clamp(jk, 0, 1));
+
     // Legs
     const legs: LegPose[] = [
       { toe: [0, 0], pitch: 0, a: [0, 0], k: [0, 0], e: [0, 0] },
@@ -1171,6 +1174,14 @@ export class Hero2D {
       }
     }
 
+    if (air > 0 && !F && !E) {
+      // Loncat: kedua kaki ditekuk ke atas.
+      for (let i = 0; i < 2; i++) {
+        legs[i].toe[0] += (i ? -5 : 7) * air;
+        legs[i].toe[1] += (i ? 19 : 15) * air;
+        legs[i].pitch += (i ? -0.3 : -0.45) * air;
+      }
+    }
     for (let i = 0; i < 2; i++) {
       const l = legs[i];
       const [ox, oy] = rot(-9.5, 11, -l.pitch);
@@ -1382,6 +1393,12 @@ export class Hero2D {
       const gy = 33 + 3 * Math.sin(t * 1.7 + 1);
       const gp = TP(gx, gy);
       tN = [lerp(tN[0], gp[0], gh), lerp(tN[1], gp[1], gh)];
+    }
+    if (air > 0.01) {
+      tN[0] += 9 * air;
+      tN[1] += 14 * air;
+      tF[0] += 7 * air;
+      tF[1] += 18 * air;
     }
     if (F) {
       tN = [
