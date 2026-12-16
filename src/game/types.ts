@@ -240,6 +240,10 @@ export interface HeroPoseInput {
   facing?: 1 | -1;
   // Loncat kecil: 0..1 selama di udara (kaki ditekuk). null = menapak.
   jump?: number | null;
+  // Tebing samping & capek (kosmetik, 0..1): tangan menempel pohon, kaki tergelincir, napas berat.
+  cling?: number;
+  tired?: number;
+  slip?: number;
   contIn?: boolean;
   contOut?: boolean;
   sizes: number[];

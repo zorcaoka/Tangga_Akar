@@ -12,6 +12,11 @@ import {
   OIL_PICKUP_AMOUNT,
   PATH_R,
   BRIBE_EAT_SEC,
+  CLIFF_SLIP_DUR,
+  CLIFF_SLIP_EVERY_MAX,
+  CLIFF_SLIP_EVERY_MIN,
+  CLIFF_TIRED_IDLE_SEC,
+  TIRED_IDLE_SEC,
   DYNRES_FAST_DT,
   DYNRES_SCALES,
   DYNRES_SLOW_DT,
@@ -82,6 +87,11 @@ export class GameEngine {
   private readonly container: HTMLElement;
   private readonly callbacks: GameEngineCallbacks;
   private readonly isSoftwareGl: boolean;
+  private cling = 0;
+  private tiredK = 0;
+  private slipK = 0;
+  private slipT = -1;
+  private slipNext = 4;
   private sq = 0;
   private sqV = 0;
   private sqPrevProg = 1;
@@ -705,6 +715,9 @@ void main(){
         stepId: this.sim.stepId,
         facing,
         jump: this.sim.fallS ? null : this.sim.hopProgress(),
+        cling: this.cling,
+        tired: this.tiredK,
+        slip: this.slipK,
         contIn: this.sim.stepContIn,
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
@@ -796,6 +809,29 @@ void main(){
         this.tmpGlow.y * 0.5 + 0.5,
         0.35 + 0.65 * close,
       );
+    }
+
+    // Tebing samping: menempel (halus), capek bila diam lama, tergelincir kosmetik acak.
+    if (dt > 0) {
+      const inCliff = this.sim.inCliff && !this.sim.fallS;
+      this.cling += ((inCliff ? 1 : 0) - this.cling) * Math.min(1, dt * 6);
+      const thr = inCliff ? CLIFF_TIRED_IDLE_SEC : TIRED_IDLE_SEC;
+      const tiredTarget = this.sim.flow === 'playing' ? clamp((this.sim.idleT - thr) / 1.5, 0, 1) : 0;
+      this.tiredK += (tiredTarget - this.tiredK) * Math.min(1, dt * 3);
+      if (this.slipT >= 0) {
+        this.slipT += dt;
+        const u = this.slipT / CLIFF_SLIP_DUR;
+        if (u >= 1) {
+          this.slipT = -1;
+          this.slipK = 0;
+          this.slipNext = CLIFF_SLIP_EVERY_MIN + Math.random() * (CLIFF_SLIP_EVERY_MAX - CLIFF_SLIP_EVERY_MIN);
+        } else {
+          this.slipK = Math.sin(Math.PI * u);
+        }
+      } else if (inCliff) {
+        this.slipNext -= dt;
+        if (this.slipNext <= 0 && !this.reducedMotionQuery?.matches) this.slipT = 0;
+      }
     }
 
     // Squash & stretch: memantul saat mendarat, memanjang saat mulai melangkah, tertekan saat kena lava.
@@ -1348,6 +1384,10 @@ void main(){
   public dev(action: string, n = 0): void {
     this.sim.dev(action, n);
     this.pushHudIfNeeded();
+  }
+
+  public devSlip(): void {
+    this.slipT = 0;
   }
 
   public devCyclops(action: 'peek' | 'arm' | 'gaze'): void {

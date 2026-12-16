@@ -951,11 +951,12 @@ export class Hero2D {
         this.nextGuide = GUIDE_MIN_GAP + Math.random() * GUIDE_GAP_RANGE;
       }
     }
-    const gh =
+    const ghBase =
       this.guideT < 0
         ? 0
         : smoothstep01(Math.min(1, this.guideT / 0.35)) *
           (1 - smoothstep01((this.guideT - (this.guideDur - 0.4)) / 0.4));
+    const gh = Math.max(ghBase, clamp(c.cling ?? 0, 0, 1));
 
     const jk = c.jump ?? null;
     const air = jk === null ? 0 : Math.sin(Math.PI * clamp(jk, 0, 1));
@@ -1028,6 +1029,12 @@ export class Hero2D {
         legs[i].pitch = i === this.restLeg ? this.restPitch : 0;
       }
       this.supPitch = this.restPitch;
+    }
+
+    // Tergelincir kosmetik di tebing: satu kaki meluncur turun sedikit lalu pulih.
+    const slipK = clamp(c.slip ?? 0, 0, 1);
+    if (slipK > 0 && !c.fall && this.done) {
+      legs[1].toe = [legs[1].toe[0] - 3 * slipK, legs[1].toe[1] - 4 * slipK];
     }
 
     // Fall keyframes
@@ -1295,7 +1302,8 @@ export class Hero2D {
       const [rx, ry] = rot(u, v, pa);
       return [hip[0] + rx, hip[1] + ry];
     };
-    const breath = Math.round(Math.sin(t * 2.1) * 0.9);
+    const tiredK = clamp(c.tired ?? 0, 0, 1);
+    const breath = Math.round(Math.sin(t * (2.1 + tiredK * 3.4)) * (0.9 + tiredK * 1.6));
     const sh = TP(0, 42 + breath);
     const neck = TP(2, 44 + breath);
     const headStab = lean * 0.34 * (1 - fw) * (1 - hb);
@@ -1305,7 +1313,7 @@ export class Hero2D {
     const dizzyOff = rot(Math.sin(t * 3.2 + 1) * 3 * dz, 0, pa);
     const hc: [number, number] = [
       Math.round(neck[0] + headOff[0] + headShiftOff[0] + dizzyOff[0]),
-      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1]),
+      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1] - tiredK * 2.5),
     ];
     const HP = (u: number, v: number): [number, number] => {
       const [x, y] = rot(u, v, phi);

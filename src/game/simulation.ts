@@ -25,6 +25,17 @@ import {
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
   LAVA_STATION_SPEED_MULT,
+  CLIFF_SPEED_MULT,
+  CLIFF_SLIP_EVERY_MIN,
+  CLIFF_SLIP_EVERY_MAX,
+  CLIFF_SLIP_DUR,
+  TIRED_IDLE_SEC,
+  CLIFF_TIRED_IDLE_SEC,
+  CLIFF_REWARD_CHANCE,
+  hash3,
+  cliffIndexAt,
+  cliffRange,
+  isCliffStep,
   BRIBE_PER_50_STEPS,
   BRIBE_FULL_SEC,
   BRIBE_RARE_SEC,
@@ -178,6 +189,10 @@ export class GameSimulation {
   public oil = 100;
   public oilDepletedThisLeg = false;
   public lavaStep = LAVA_START_STEP;
+  // Tebing samping
+  public idleT = 0; // detik diam sejak langkah terakhir (animasi capek)
+  public inCliff = false;
+  private cliffRewarded = new Set<number>();
   // Dagang dengan Cyclops
   public cyclopsOffer = false; // diisi engine: Cyclops sedang mengintip dan bisa diberi persembahan
   public bribeOpen = false;
@@ -747,7 +762,8 @@ export class GameSimulation {
       (1 - GRIP_SPEED_PER_LEVEL * this.upgrades.grip) *
       (this.crafted.includes('gloves') ? GLOVES_SPEED_MULT : 1) *
       (this.spikeTimer > 0 ? SPIKES_SPEED_MULT : 1);
-    return clamp(slow * speedBonus, 0.45, 1.8);
+    const cliffSlow = isCliffStep(this.idx) ? 1 / CLIFF_SPEED_MULT : 1;
+    return clamp(slow * speedBonus, 0.45, 1.8) * cliffSlow;
   }
 
   public getEstStepDur(): number {
@@ -911,6 +927,9 @@ export class GameSimulation {
     this.bribeLeft = BRIBE_PER_50_STEPS;
     this.bribeBlock = 0;
     this.lastBribeKey = '';
+    this.cliffRewarded.clear();
+    this.idleT = 0;
+    this.inCliff = false;
     this.lavaRumbleTimer = 0;
     this.prevLavaGapBucket = -1;
     this.prevLavaClose = false;
@@ -1764,6 +1783,20 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
+  // Peti langka di puncak segmen tebing (opsional, hanya sebagian segmen).
+  private checkCliffReward(): void {
+    if (this.flow !== 'playing') return;
+    for (let look = 0; look <= 12; look += 6) {
+      const n = cliffIndexAt(this.idx + look);
+      if (n < 0 || this.cliffRewarded.has(n)) continue;
+      this.cliffRewarded.add(n);
+      if (hash3(n, 29, 5) >= CLIFF_REWARD_CHANCE) continue;
+      const [, end] = cliffRange(n);
+      const ra = Math.random() < 0.6 ? 3 : 4;
+      this.crates.addCrate(end, null, 4, 2, 1, ra, pickItemName(ra, Math.random()), null);
+    }
+  }
+
   private resetTide(): void {
     this.tidePhase = 'none';
     this.tideT = 0;
@@ -2349,6 +2382,23 @@ export class GameSimulation {
       }
     }
 
+    // Idle (capek) dan masuk/keluar tebing samping.
+    if (this.flow === 'playing' && this.prog >= 1 && !this.picking && !this.putting && !this.fallS) {
+      this.idleT += dt;
+    } else {
+      this.idleT = 0;
+    }
+    const nowCliff = isCliffStep(this.idx);
+    if (nowCliff !== this.inCliff) {
+      this.inCliff = nowCliff;
+      if (nowCliff && this.flow === 'playing') {
+        this.skillBanner = { text: 'TANGGA HILANG — PANJAT!', t: 2.2 };
+        this.addLog('Tangga menghilang. Panjat lewat benjolan akar, pelan-pelan!');
+        this.hudDirty = true;
+      }
+    }
+    this.checkCliffReward();
+
     // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Rumah).
     this.updateLava(dt);
     if (this.flow !== 'playing') return;
@@ -2767,6 +2817,27 @@ export class GameSimulation {
         this.tideNextIn = 0;
         this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
         this.addLog('DEV: Amukan lava dipicu!');
+        break;
+      }
+      case 'cliffTp': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const [a] = cliffRange(0);
+        const target = Math.max(0, a - 3);
+        this.idx = target;
+        this.from = target;
+        this.prog = 1;
+        this.moveDir = 1;
+        this.stepId++;
+        this.lavaStep = target - 30;
+        this.lavaActive = true;
+        this.lavaHitCooldown = 0;
+        this.world.ensureChunks(target + 20);
+        this.addLog(`DEV: tebing mulai di tangga ${a}.`);
+        break;
+      }
+      case 'tired': {
+        this.idleT = 99;
         break;
       }
       case 'bribeReset': {

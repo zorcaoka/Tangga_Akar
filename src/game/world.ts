@@ -8,6 +8,7 @@ import {
   TAU,
   WALL_R,
   hash3,
+  isCliffStep,
   polar,
   rngFor,
   stepAngle,
@@ -278,14 +279,21 @@ export class WorldManager {
       const a = stepAngle(i);
       const top = (i + 1) * STEP_H;
       const s = i * 13 + 7;
-      const main = rockBox(3.0, 0.62, 1.0, s, 0.1);
-      main.translate(3.25, top - 0.31, 0);
-      const tail = rockBox(1.05, 0.5, 0.92, s + 3, 0.12);
-      tail.translate(
-        4.95 + hash3(s, 1, 1) * 0.15,
-        top - 0.3 - hash3(s, 2, 2) * 0.06,
-        (hash3(s, 3, 3) - 0.5) * 0.1,
-      );
+      // Tebing samping: anak tangga hilang, hanya tersisa benjolan akar kecil sebagai pijakan.
+      const cliff = isCliffStep(i);
+      const main = cliff ? rockBox(2.1, 0.26, 0.5, s, 0.08) : rockBox(3.0, 0.62, 1.0, s, 0.1);
+      if (cliff) main.translate(2.55, top - 0.13, 0);
+      else main.translate(3.25, top - 0.31, 0);
+      const tail = cliff ? rockBox(0.3, 0.2, 0.34, s + 3, 0.1) : rockBox(1.05, 0.5, 0.92, s + 3, 0.12);
+      if (cliff) {
+        tail.translate(3.7, top - 0.12, 0);
+      } else {
+        tail.translate(
+          4.95 + hash3(s, 1, 1) * 0.15,
+          top - 0.3 - hash3(s, 2, 2) * 0.06,
+          (hash3(s, 3, 3) - 0.5) * 0.1,
+        );
+      }
       const m = new THREE.Matrix4().makeRotationY(-a + (hash3(s, 4, 4) - 0.5) * 0.06);
       main.applyMatrix4(m);
       tail.applyMatrix4(m);

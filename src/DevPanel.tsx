@@ -198,6 +198,15 @@ export function DevPanel({
         <section className="dev-sec" aria-label="Cyclops">
           <h3>CYCLOPS (butuh tangga &ge; {DEV_MIN_CYCLOPS_STEP})</h3>
           <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('cliffTp')}>
+              Ke tebing samping
+            </button>
+            <button type="button" onClick={() => engine?.dev('tired')}>
+              Paksa capek
+            </button>
+            <button type="button" onClick={() => engine?.devSlip()}>
+              Paksa tergelincir
+            </button>
             <button type="button" onClick={() => engine?.dev('bribeTestCrates')}>
               3 peti uji suap
             </button>

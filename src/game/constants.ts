@@ -199,6 +199,38 @@ export function rngFor(seed: number): () => number {
   };
 }
 
+// ---- Tebing samping (mekanisme 9) ----
+export const CLIFF_FIRST_STEP = 120; // segmen pertama mulai dari tangga ini
+export const CLIFF_EVERY_STEPS = 80; // jarak antar-awal segmen
+export const CLIFF_LEN_MIN = 8; // panjang segmen (langkah)
+export const CLIFF_LEN_MAX = 14;
+export const CLIFF_SPEED_MULT = 0.6; // kecepatan memanjat di tebing (0,6x)
+export const CLIFF_SLIP_EVERY_MIN = 3; // tergelincir kosmetik tiap sekian detik (acak)
+export const CLIFF_SLIP_EVERY_MAX = 6;
+export const CLIFF_SLIP_DUR = 0.35;
+export const TIRED_IDLE_SEC = 6; // diam selama ini di tangga biasa -> animasi capek
+export const CLIFF_TIRED_IDLE_SEC = 4; // di tebing
+export const CLIFF_REWARD_CHANCE = 0.5; // peluang peti langka di puncak segmen
+
+// Segmen tebing ke-n: [awal, akhir) dalam indeks tangga. Digeser agar tidak memuat pos (kelipatan 50).
+export const cliffRange = (n: number): [number, number] => {
+  const len = CLIFF_LEN_MIN + Math.floor(hash3(n, 17, 3) * (CLIFF_LEN_MAX - CLIFF_LEN_MIN + 1));
+  let start = CLIFF_FIRST_STEP + n * CLIFF_EVERY_STEPS;
+  const nextStation = Math.ceil(start / STATION_INTERVAL) * STATION_INTERVAL;
+  if (nextStation < start + len + 1) start = nextStation + 2;
+  return [start, start + len];
+};
+export const cliffIndexAt = (i: number): number => {
+  if (i < CLIFF_FIRST_STEP) return -1;
+  const base = Math.floor((i - CLIFF_FIRST_STEP) / CLIFF_EVERY_STEPS);
+  for (let n = Math.max(0, base - 1); n <= base + 1; n++) {
+    const [a, b] = cliffRange(n);
+    if (i >= a && i < b) return n;
+  }
+  return -1;
+};
+export const isCliffStep = (i: number): boolean => cliffIndexAt(i) >= 0;
+
 export const hash3 = (x: number, y: number, z: number): number => {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
   return s - Math.floor(s);
