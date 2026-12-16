@@ -24,6 +24,7 @@ import {
   LAVA_CLOSE_STEPS,
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
+  LAVA_STATION_SPEED_MULT,
   LAVA_POST_HIT_GAP,
   LAVA_RESCUE_SAFE_GAP,
   LAVA_RETURN_SAFE_STEPS,
@@ -1584,7 +1585,8 @@ export class GameSimulation {
       gap > LAVA_RUBBER_DIST
         ? Math.min(LAVA_RUBBER_MAX_BONUS, (gap - LAVA_RUBBER_DIST) * 0.025)
         : 0;
-    const speed = base * balSlow + rubberBonus;
+    const stationMult = this.flow === 'station' ? LAVA_STATION_SPEED_MULT : 1;
+    const speed = (base * balSlow + rubberBonus) * stationMult;
     this.lavaStep += speed * dt;
 
     const currGap = this.getLavaGapSteps();

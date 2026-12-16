@@ -242,13 +242,14 @@ export const loadSlow = (count: number): number =>
 export const greedMult = (count: number): number => 1 + 0.15 * Math.max(0, count - BASE_LOAD);
 
 // ---- Tantangan Lava Naik dari Bawah ----
-export const LAVA_START_STEP = -16; // posisi awal lava (di bawah anak tangga 0)
+export const LAVA_START_STEP = -12; // posisi awal lava (di bawah anak tangga 0)
 export const LAVA_START_GRACE_SEC = 2.5; // jeda singkat sebelum mulai naik jika belum melangkah
 export const LAVA_RETURN_SAFE_STEPS = 16; // jarak aman minimal di bawah pemain saat kembali dari Rumah
-export const LAVA_BASE_SPEED = 0.62; // anak tangga per detik (zona 0)
+export const LAVA_BASE_SPEED = 0.75; // anak tangga per detik (zona 0)
 export const LAVA_SPEED_PER_TIER = 0.16; // tambahan kecepatan tiap zona ketinggian
 export const LAVA_ALT_SCALE_DIV = 420; // tambahan bertahap sesuai ketinggian
-export const LAVA_MAX_SPEED = 1.45; // batas atas kecepatan dasar
+export const LAVA_MAX_SPEED = 1.28; // batas atas kecepatan dasar (di bawah kecepatan pemain berbeban penuh ±1,74)
+export const LAVA_STATION_SPEED_MULT = 0.35; // lava melambat saat pemain membuka menu POS
 export const LAVA_RUBBER_DIST = 42; // jika pemain >42 tangga di atas lava, lava ikut mengejar lebih cepat
 export const LAVA_RUBBER_MAX_BONUS = 0.55; // tambahan kecepatan mengejar saat jauh tertinggal
 export const LAVA_CLOSE_STEPS = 16; // jarak mulai tampil peringatan panas/lava
