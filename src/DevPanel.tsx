@@ -198,6 +198,12 @@ export function DevPanel({
         <section className="dev-sec" aria-label="Cyclops">
           <h3>CYCLOPS (butuh tangga &ge; {DEV_MIN_CYCLOPS_STEP})</h3>
           <div className="dev-grid">
+            <button type="button" onClick={() => engine?.dev('gapTp')}>
+              Ke jurang balok
+            </button>
+            <button type="button" onClick={() => engine?.dev('gapSolve')}>
+              Selesaikan jembatan
+            </button>
             <button type="button" onClick={() => engine?.dev('cliffTp')}>
               Ke tebing samping
             </button>

@@ -1,3 +1,4 @@
+import type { BridgeLog } from './bridge';
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
@@ -25,6 +26,13 @@ import {
   LAVA_CRIT_STEPS,
   LAVA_MAX_SPEED,
   LAVA_STATION_SPEED_MULT,
+  GAP_REWARD_CHANCE,
+  SLIDE_PUSH_SEC,
+  gapIndexAt,
+  gapNear,
+  gapRange,
+  isGapStep,
+  GAP_FIRST_STEP,
   CLIFF_SPEED_MULT,
   CLIFF_SLIP_EVERY_MIN,
   CLIFF_SLIP_EVERY_MAX,
@@ -189,6 +197,10 @@ export class GameSimulation {
   public oil = 100;
   public oilDepletedThisLeg = false;
   public lavaStep = LAVA_START_STEP;
+  // Balok akar geser
+  public readonly bridges = new Map<number, BridgeLog>();
+  public pushing: { n: number; t: number } | null = null;
+  private gapRewarded = new Set<number>();
   // Tebing samping
   public idleT = 0; // detik diam sejak langkah terakhir (animasi capek)
   public inCliff = false;
@@ -928,6 +940,9 @@ export class GameSimulation {
     this.bribeBlock = 0;
     this.lastBribeKey = '';
     this.cliffRewarded.clear();
+    this.bridges.clear();
+    this.pushing = null;
+    this.gapRewarded.clear();
     this.idleT = 0;
     this.inCliff = false;
     this.lavaRumbleTimer = 0;
@@ -1212,7 +1227,15 @@ export class GameSimulation {
 
   public step(d: 1 | -1, _fresh = true, cont = false): void {
     if (this.flow !== 'playing' || this.fallS || this.picking || this.putting) return;
-    if (this.rescue || this.bribeOpen) return;
+    if (this.rescue || this.bribeOpen || this.pushing) return;
+    if (this.prog >= 1 && isGapStep(this.idx + d)) {
+      const n = gapIndexAt(this.idx + d);
+      if (!this.gapSolved(n)) {
+        this.skillBanner = { text: 'ADA JURANG! DORONG BALOK AKAR (E)', t: 1.6 };
+        this.hudDirty = true;
+        return;
+      }
+    }
     if (this.knockLeft > 0) {
       // Input buffering: tekan naik di akhir terpental -> langsung jalan begitu selesai.
       if (this.knockLeft <= 1) this.queuedDir = d;
@@ -1302,6 +1325,8 @@ export class GameSimulation {
     } else if (this.adjOil() && (!this.adjCrate() || this.load >= MAX_LOAD)) {
       const oilAdj = this.adjOil();
       if (oilAdj) this.collectOilAt(oilAdj.o.k);
+    } else if (this.pushableGap() >= 0 && !this.adjCrate()) {
+      this.doPush();
     } else {
       this.doTake();
     }
@@ -1794,6 +1819,108 @@ export class GameSimulation {
       const [, end] = cliffRange(n);
       const ra = Math.random() < 0.6 ? 3 : 4;
       this.crates.addCrate(end, null, 4, 2, 1, ra, pickItemName(ra, Math.random()), null);
+    }
+  }
+
+  // ---- Balok akar geser ----
+  private logOf(n: number): BridgeLog | null {
+    const r = gapRange(n);
+    if (!r) return null;
+    let l = this.bridges.get(n);
+    if (!l) {
+      l = { s: r[0] - r[1], from: r[0] - r[1], t: 1 };
+      this.bridges.set(n, l);
+    }
+    return l;
+  }
+
+  public gapSolved(n: number): boolean {
+    const r = gapRange(n);
+    if (!r) return true;
+    const l = this.logOf(n);
+    return !l || (l.s >= r[0] && l.t >= 1);
+  }
+
+  // Jurang yang bisa didorong balok-nya dari posisi sekarang (pemain tepat di bawah balok), atau -1.
+  private pushableGap(): number {
+    if (
+      this.flow !== 'playing' ||
+      this.prog < 1 ||
+      this.picking ||
+      this.putting ||
+      this.fallS ||
+      this.rescue ||
+      this.pushing ||
+      this.knockLeft > 0
+    ) {
+      return -1;
+    }
+    const n = gapNear(this.idx);
+    if (n < 0) return -1;
+    const r = gapRange(n);
+    const l = this.logOf(n);
+    if (!r || !l || l.s >= r[0] || l.t < 1) return -1;
+    return this.idx >= l.s - 1 && this.idx <= r[0] - 1 ? n : -1;
+  }
+
+  private doPush(): void {
+    const n = this.pushableGap();
+    if (n < 0) return;
+    const l = this.logOf(n);
+    if (!l) return;
+    l.from = l.s;
+    l.s += 1;
+    l.t = 0;
+    this.pushing = { n, t: 0 };
+    this.holdDir = 0;
+    this.queuedDir = 0;
+    this.audio.playScrape();
+    this.addTrauma(0.1);
+    this.hudDirty = true;
+  }
+
+  private updateBridges(dt: number): void {
+    if (this.pushing) {
+      const p = this.pushing;
+      p.t += dt;
+      const l = this.bridges.get(p.n);
+      if (l) l.t = Math.min(1, p.t / SLIDE_PUSH_SEC);
+      if (p.t >= SLIDE_PUSH_SEC) {
+        this.pushing = null;
+        const r = gapRange(p.n);
+        if (l && r && l.s >= r[0]) {
+          this.audio.playThud();
+          this.addTrauma(0.25);
+          this.skillBanner = { text: 'BALOK PAS! JEMBATAN TERBENTUK', t: 1.8 };
+          this.addLog('Balok akar menjembatani jurang!');
+        }
+        this.hudDirty = true;
+      }
+    }
+    // Pemain sudah melewati jurang (tali/portal/penyelamatan): jembatan otomatis terbentuk.
+    for (const d of [0, -2, -4]) {
+      const n = gapNear(this.idx + d);
+      if (n < 0) continue;
+      const r = gapRange(n);
+      const l = this.logOf(n);
+      if (r && l && l.s < r[0] && this.idx >= r[0] + r[1]) {
+        l.s = r[0];
+        l.from = r[0];
+        l.t = 1;
+      }
+    }
+    // Peti langka di balik jurang (opsional).
+    if (this.flow === 'playing') {
+      for (const d of [0, 6]) {
+        const n = gapNear(this.idx + d);
+        if (n < 0 || this.gapRewarded.has(n)) continue;
+        this.gapRewarded.add(n);
+        const r = gapRange(n);
+        if (r && hash3(n, 47, 5) < GAP_REWARD_CHANCE) {
+          const ra = Math.random() < 0.6 ? 3 : 4;
+          this.crates.addCrate(r[0] + r[1], null, 4, 2, 1, ra, pickItemName(ra, Math.random()), null);
+        }
+      }
     }
   }
 
@@ -2398,6 +2525,7 @@ export class GameSimulation {
       }
     }
     this.checkCliffReward();
+    this.updateBridges(dt);
 
     // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Rumah).
     this.updateLava(dt);
@@ -2575,16 +2703,20 @@ export class GameSimulation {
     const stn = this.stationHere();
     const canTake = Boolean(adj && this.load < MAX_LOAD);
     const canTakeOil = Boolean(adjOilItem);
+    const pushable = this.pushableGap() >= 0 && !adj;
     const canAct = Boolean(
-      this.flow === 'playing' &&
+      pushable ||
+      (this.flow === 'playing' &&
         stn &&
         (this.load > 0 || (!adj && !adjOilItem)) &&
         this.prog >= 1 &&
         !this.putting &&
         !this.fallS &&
-        !this.picking,
+        !this.picking),
     );
-    const actLabel = stn
+    const actLabel = pushable
+      ? 'DORONG (E)'
+      : stn
       ? this.load > 0
         ? 'TARUH & REKAP (E)'
         : 'POS / KONTRAK (U)'
@@ -2817,6 +2949,34 @@ export class GameSimulation {
         this.tideNextIn = 0;
         this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
         this.addLog('DEV: Amukan lava dipicu!');
+        break;
+      }
+      case 'gapTp': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        let found = -1;
+        for (let m = Math.max(0, Math.floor(n)); m < 30 && found < 0; m++) if (gapRange(m)) found = m;
+        const r = found >= 0 ? gapRange(found) : null;
+        if (r) {
+          const target = r[0] - r[1] - 3;
+          this.idx = target;
+          this.from = target;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+          this.lavaStep = target - 30;
+          this.lavaActive = true;
+          this.lavaHitCooldown = 0;
+          this.world.ensureChunks(target + 20);
+          this.bridges.delete(found);
+          this.addLog(`DEV: jurang di tangga ${r[0]} (panjang ${r[1]}).`);
+        }
+        break;
+      }
+      case 'gapSolve': {
+        const nn = gapNear(this.idx);
+        const r = nn >= 0 ? gapRange(nn) : null;
+        if (r) this.bridges.set(nn, { s: r[0], from: r[0], t: 1 });
         break;
       }
       case 'cliffTp': {

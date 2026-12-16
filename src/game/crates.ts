@@ -11,6 +11,7 @@ import {
   STATION_INTERVAL,
   TAU,
   hash3,
+  isGapStep,
   pickItemName,
   polar,
   rngFor,
@@ -196,7 +197,8 @@ export class CrateManager {
       k < 0 ||
       this.crates.has(k) ||
       this.oilPickups.has(k) ||
-      k % STATION_INTERVAL === 0
+      k % STATION_INTERVAL === 0 ||
+      isGapStep(k)
     ) {
       return null;
     }

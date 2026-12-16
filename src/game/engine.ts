@@ -52,6 +52,7 @@ import {
 } from './environment';
 import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
 import { createWorldMaterials } from './materials';
+import { RootBridges } from './bridge';
 import { GameSimulation } from './simulation';
 import { loadSaveData } from './storage';
 import { createSharedTextures } from './textures';
@@ -118,6 +119,7 @@ export class GameEngine {
   private readonly materials: ReturnType<typeof createWorldMaterials>;
   private readonly cyclops: CyclopsWatcher;
   private readonly crates: CrateManager;
+  private readonly bridges: RootBridges;
   private readonly world: WorldManager;
   private readonly hero: Hero2D;
   private readonly halo: THREE.Sprite;
@@ -285,6 +287,7 @@ void main(){
     placeholderCycTex.dispose();
 
     this.crates = new CrateManager(this.scene, this.textures, () => this.audio.playWoodTap(0.7));
+    this.bridges = new RootBridges(this.scene, this.materials);
     this.world = new WorldManager(
       this.scene,
       this.materials,
@@ -990,6 +993,7 @@ void main(){
         this.accumulator -= FIXED_DT;
       }
       this.crates.update(activeDt, this.elapsed, this.sim.idx);
+      this.bridges.update(this.sim.idx, this.sim.bridges);
       if (isPlaying && this.sim.lavaActive && !this.sim.fallS) {
         const gap = this.sim.getLavaGapSteps();
         if (gap <= LAVA_CRIT_STEPS) {
@@ -1406,6 +1410,7 @@ void main(){
 
     this.world.dispose();
     this.crates.dispose();
+    this.bridges.dispose();
     this.drops.dispose();
     this.bats.dispose();
     this.fairies.dispose();

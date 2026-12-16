@@ -9,6 +9,7 @@ import {
   WALL_R,
   hash3,
   isCliffStep,
+  isGapStep,
   polar,
   rngFor,
   stepAngle,
@@ -297,7 +298,7 @@ export class WorldManager {
       const m = new THREE.Matrix4().makeRotationY(-a + (hash3(s, 4, 4) - 0.5) * 0.06);
       main.applyMatrix4(m);
       tail.applyMatrix4(m);
-      stoneG.push(main, tail);
+      if (!isGapStep(i)) stoneG.push(main, tail);
 
       if (this.checkpoints.has(i)) grp.add(makeCheckpointMarker(i));
 

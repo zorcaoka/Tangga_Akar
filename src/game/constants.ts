@@ -231,6 +231,48 @@ export const cliffIndexAt = (i: number): number => {
 };
 export const isCliffStep = (i: number): boolean => cliffIndexAt(i) >= 0;
 
+// ---- Balok akar geser (mekanisme 4) ----
+export const GAP_FIRST_STEP = 60; // jurang pertama muncul dari tangga ini
+export const GAP_EVERY_STEPS = 32; // lebar jendela per jurang (jarak antar-jurang 22-42)
+export const GAP_JITTER = 10; // sebaran posisi dalam jendela
+export const GAP_MAX_LEN = 3; // panjang jurang 1..3 anak tangga
+export const SLIDE_PUSH_SEC = 1.0; // detik per dorongan
+export const GAP_LOG_OFFSET = 1.9; // balok bergeser keluar dari jalur sebelum pas
+export const GAP_REWARD_CHANCE = 0.35; // peluang peti langka di balik jurang
+
+// Jurang ke-n: [awal, panjang] atau null bila bentrok dengan pos/tebing. Balok bermula L tangga di bawah jurang.
+export const gapRange = (n: number): [number, number] | null => {
+  if (n < 0) return null;
+  const g =
+    GAP_FIRST_STEP + n * GAP_EVERY_STEPS + Math.floor(hash3(n, 41, 7) * GAP_JITTER);
+  const len = 1 + Math.floor(hash3(n, 43, 9) * GAP_MAX_LEN);
+  for (let k = g - len - 2; k <= g + len + 1; k++) {
+    if (k > 0 && k % STATION_INTERVAL === 0) return null;
+    if (isCliffStep(k)) return null;
+  }
+  return [g, len];
+};
+export const gapIndexAt = (i: number): number => {
+  if (i < GAP_FIRST_STEP) return -1;
+  const base = Math.floor((i - GAP_FIRST_STEP) / GAP_EVERY_STEPS);
+  for (let n = Math.max(0, base - 1); n <= base + 1; n++) {
+    const r = gapRange(n);
+    if (r && i >= r[0] && i < r[0] + r[1]) return n;
+  }
+  return -1;
+};
+export const isGapStep = (i: number): boolean => gapIndexAt(i) >= 0;
+// Jurang terdekat yang masih "aktif" untuk posisi i (balok di bawah atau di jurang), atau -1.
+export const gapNear = (i: number): number => {
+  if (i < GAP_FIRST_STEP - 6) return -1;
+  const base = Math.floor((i - GAP_FIRST_STEP) / GAP_EVERY_STEPS);
+  for (let n = Math.max(0, base - 1); n <= base + 1; n++) {
+    const r = gapRange(n);
+    if (r && i >= r[0] - r[1] - 2 && i <= r[0] + r[1] + 1) return n;
+  }
+  return -1;
+};
+
 export const hash3 = (x: number, y: number, z: number): number => {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
   return s - Math.floor(s);
