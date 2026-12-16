@@ -154,7 +154,7 @@ export class GameSimulation {
   public lavaStep = LAVA_START_STEP;
   public lavaActive = false;
   private lavaWaitTimer = LAVA_START_GRACE_SEC;
-  private lavaHitCooldown = 0;
+  public lavaHitCooldown = 0;
   // Terkena lava: mundur beberapa langkah sambil meloncat kecil kesakitan.
   private knockLeft = 0;
   private hopT = -1;
@@ -1602,7 +1602,7 @@ export class GameSimulation {
       this.lavaRumbleTimer -= dt;
       if (this.lavaRumbleTimer <= 0) {
         this.lavaRumbleTimer = 1.6 + Math.random() * 1.1;
-        this.audio.playLavaRumble();
+        this.audio.playLavaRumble(clamp(1 - currGap / (LAVA_CRIT_STEPS * 1.5), 0.35, 1));
       }
     } else {
       this.lavaRumbleTimer = Math.min(this.lavaRumbleTimer, 0.4);

@@ -81,6 +81,12 @@ export class GameEngine {
   private readonly container: HTMLElement;
   private readonly callbacks: GameEngineCallbacks;
   private readonly isSoftwareGl: boolean;
+  private sq = 0;
+  private sqV = 0;
+  private sqPrevProg = 1;
+  private sqPrevHit = 0;
+  private lastLavaCd = 0;
+  private readonly tmpGlow = new THREE.Vector3();
   private dynLevel = 0;
   private dynAcc = 0;
   private dynN = 0;
@@ -186,11 +192,13 @@ export class GameEngine {
         near: { value: this.camera.near },
         far: { value: this.camera.far },
         uDark: { value: 0 },
+        uLava: { value: new THREE.Vector3(0, -2, 0) },
+        uLamp: { value: new THREE.Vector3(0.5, 0.5, 0) },
       },
       vertexShader: `void main(){gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
 #define DARK_MULT 0.9
-uniform sampler2D tC,tD;uniform vec2 res;uniform float near,far,uDark;
+uniform sampler2D tC,tD;uniform vec2 res;uniform float near,far,uDark;uniform vec3 uLava,uLamp;
 float ld(float z){float n=z*2.-1.;return 2.*near*far/(far+near-n*(far-near));}
 float b2(vec2 a){a=floor(a);return fract(dot(a,vec2(.5,a.y*.75)));}
 float b4(vec2 a){return b2(.5*a)*.25+b2(a);}
@@ -199,6 +207,12 @@ void main(){
   vec2 px=1./res,uv=gl_FragCoord.xy*px;
   float raw=clamp(L(uv),0.,1.);
   raw*=1.-DARK_MULT*uDark;
+  // Pendar: lava memancar dari bawah layar, lentera punya halo lembut (keduanya ikut didither).
+  float lavaD=uv.y-uLava.y;
+  raw+=uLava.z*.20*smoothstep(.34,.0,lavaD);
+  vec2 lq=(uv-uLamp.xy)*vec2(res.x/res.y,1.);
+  raw+=uLamp.z*.09*exp(-dot(lq,lq)*38.);
+  raw=clamp(raw,0.,1.);
   float l=pow(raw,.48);
   l=smoothstep(.10,.84,l);
   float bands=floor(l*4.+.3)/4.;
@@ -319,6 +333,19 @@ void main(){
 
     this.callbacks.onHudChange(this.sim.getHudSnapshot());
     this.scheduleNextTick(true);
+  }
+
+  // Geraman Cyclops: panning mengikuti posisi jendela di layar, volume menurun dengan jarak vertikal.
+  private playCyclopsGrowl(): void {
+    const win = this.cyclops.getActiveWindow();
+    if (!win) {
+      this.audio.playGrowl();
+      return;
+    }
+    win.group.getWorldPosition(this.tmpGlow);
+    const dy = Math.abs(this.tmpGlow.y - this.tmpRoot.y);
+    this.tmpGlow.project(this.camera);
+    this.audio.playGrowl(clamp(this.tmpGlow.x, -1, 1) * 0.9, clamp(1 - dy / 16, 0.35, 1));
   }
 
   // Resolusi dinamis: turunkan resolusi internal bila FPS jatuh, naikkan lagi bila stabil.
@@ -750,6 +777,44 @@ void main(){
       58 * wq * oilScale * (1 + Math.sin(this.elapsed * 17) * 0.03),
     );
 
+    // Pendar post-process: posisi layar lentera dan permukaan lava (UV 0..1).
+    this.tmpGlow.copy(this.lamp.position).project(this.camera);
+    this.postMat.uniforms.uLamp.value.set(
+      this.tmpGlow.x * 0.5 + 0.5,
+      this.tmpGlow.y * 0.5 + 0.5,
+      this.sim.flow === 'playing' || this.sim.flow === 'station' ? oilScale : 0,
+    );
+    if (this.sim.flow === 'home') {
+      this.postMat.uniforms.uLava.value.z = 0;
+    } else {
+      this.tmpGlow.set(0, this.sim.lavaY, 0).project(this.camera);
+      const gap = Math.max(0, this.sim.getLavaGapSteps());
+      const close = clamp(1 - gap / (LAVA_CLOSE_STEPS * 1.6), 0, 1);
+      this.postMat.uniforms.uLava.value.set(
+        0,
+        this.tmpGlow.y * 0.5 + 0.5,
+        0.35 + 0.65 * close,
+      );
+    }
+
+    // Squash & stretch: memantul saat mendarat, memanjang saat mulai melangkah, tertekan saat kena lava.
+    if (dt > 0) {
+      const rm = this.reducedMotionQuery?.matches ? 0 : 1;
+      if (this.sqPrevProg < 1 && renderProg >= 1) this.sqV -= 2.4 * rm;
+      else if (this.sqPrevProg >= 1 && renderProg > 0 && renderProg < 1) this.sqV += 1.3 * rm;
+      if (this.sim.hit > 0.95 && this.sqPrevHit <= 0.95) this.sqV -= 4.5 * rm;
+      this.sqPrevProg = renderProg;
+      this.sqPrevHit = this.sim.hit;
+      this.sqV += (-this.sq * 190 - this.sqV * 15) * Math.min(dt, 0.05);
+      this.sq = clamp(this.sq + this.sqV * Math.min(dt, 0.05), -0.12, 0.1);
+    }
+    if (this.sq !== 0 && !this.sim.fallS && !this.rescueCarrying) {
+      const k = 1 + this.sq;
+      // Skala dari telapak kaki: dasar sprite tetap, tinggi/lebar berubah (volume dijaga).
+      this.hero.quad.scale.set(HERO_W * wd * facing / Math.sqrt(k), HERO_H * wd * k, 1);
+      this.hero.quad.position.y += (HERO_H * wd * (k - 1)) / 2;
+    }
+
     const sc = window.innerHeight / h;
     this.heroScr.x = rx * sc;
     this.heroScr.y = (ry - (this.hero.centerOffsetY + 44)) * sc;
@@ -1042,13 +1107,13 @@ void main(){
         },
         {
           onPeek: () => {
-            this.audio.playGrowl();
+            this.playCyclopsGrowl();
             if (this.sim.flow === 'playing') {
               this.sim.addLog('Ada yang mengintip dari balik jendela...');
             }
           },
           onGazeStart: () => {
-            this.audio.playGrowl();
+            this.playCyclopsGrowl();
             if (this.sim.flow === 'playing') {
               this.sim.recordCyclopsGaze();
             }
@@ -1062,6 +1127,10 @@ void main(){
       );
       this.bats.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
       this.fairies.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
+      if (this.sim.lavaHitCooldown > 2.1 && this.lastLavaCd <= 2.1) {
+        this.lavaFloor.burst(this.camSmooth.a, this.sim.lavaY);
+      }
+      this.lastLavaCd = this.sim.lavaHitCooldown;
       this.lavaFloor.update(
         activeDt,
         this.elapsed,

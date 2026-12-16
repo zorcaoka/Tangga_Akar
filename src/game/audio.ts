@@ -71,6 +71,7 @@ export class AudioEngine {
     type: BiquadFilterType,
     freq: number,
     q: number,
+    pan = 0,
   ): void {
     if (this.settings.muted || this.settings.sfxVolume <= 0) return;
     const ctx = this.unlock();
@@ -90,12 +91,21 @@ export class AudioEngine {
     gain.gain.linearRampToValueAtTime(vol, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
 
-    src.connect(filter).connect(gain).connect(this.masterGain);
+    // Audio spasial: panning kiri/kanan bila sumber tidak di tengah layar.
+    let panner: StereoPannerNode | null = null;
+    if (pan !== 0 && typeof ctx.createStereoPanner === 'function') {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = clamp(pan, -1, 1);
+      src.connect(filter).connect(gain).connect(panner).connect(this.masterGain);
+    } else {
+      src.connect(filter).connect(gain).connect(this.masterGain);
+    }
     src.start(now, Math.random() * 0.2, dur + 0.05);
     src.onended = () => {
       src.disconnect();
       filter.disconnect();
       gain.disconnect();
+      if (panner) panner.disconnect();
     };
   }
 
@@ -154,9 +164,9 @@ export class AudioEngine {
     this.playNoise(0.12, 0.32, 'lowpass', 290, 0.7);
   }
 
-  public playGrowl(): void {
-    this.playNoise(1.5, 0.45, 'lowpass', 72, 0.85);
-    this.playNoise(1.1, 0.16, 'bandpass', 135, 2.8);
+  public playGrowl(pan = 0, vol = 1): void {
+    this.playNoise(1.5, 0.45 * vol, 'lowpass', 72, 0.85, pan);
+    this.playNoise(1.1, 0.16 * vol, 'bandpass', 135, 2.8, pan);
   }
 
   public playCyclopsWarn(): void {
@@ -186,8 +196,9 @@ export class AudioEngine {
     }
   }
 
-  public playLavaRumble(): void {
-    this.playNoise(0.55, 0.22, 'lowpass', 95 + Math.random() * 45, 1.4);
+  // vol 0..1: makin dekat lava, makin keras. Lava ada di bawah, jadi tanpa panning.
+  public playLavaRumble(vol = 1): void {
+    this.playNoise(0.55, 0.22 * vol, 'lowpass', 95 + Math.random() * 45, 1.4);
   }
 
   public playLavaBurn(): void {

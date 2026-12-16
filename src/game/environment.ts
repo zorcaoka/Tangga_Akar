@@ -6,6 +6,7 @@ import {
   STEP_H,
   TAU,
   clamp,
+  PATH_R,
   getAltitudeTier,
   lerp,
   polar,
@@ -85,6 +86,10 @@ export class CyclopsWatcher {
   private armTimer = 0;
   private armSeed = 0;
   private activeWin: TowerWindow | null = null;
+
+  public getActiveWindow(): TowerWindow | null {
+    return this.activeWin;
+  }
 
   private readonly cv3 = new THREE.Vector3();
   private readonly cv4 = new THREE.Vector3();
@@ -1331,6 +1336,7 @@ export class DustField {
 
 const LAVA_BUBBLE_COUNT = 14;
 const LAVA_EMBER_COUNT = 64;
+const LAVA_EMBER_BURST = 28; // bara yang disemburkan saat pemain terkena lava
 const LAVA_SPRITE_SPARK_COUNT = 12;
 
 interface LavaBubble {
@@ -1513,6 +1519,20 @@ export class LavaFloor {
         phase: Math.random() * TAU,
         baseScale: 0.42 + Math.random() * 0.52,
       });
+    }
+  }
+
+  // Memicu semburan bara dari permukaan lava dekat pemain (dipanggil saat terkena lava).
+  public burst(playerAng: number, lavaY: number): void {
+    const n = Math.min(LAVA_EMBER_BURST, LAVA_EMBER_COUNT);
+    for (let i = 0; i < n; i++) {
+      const e = this.embers[i];
+      e.life = 0;
+      e.maxLife = 1.6 + Math.random() * 1.8;
+      e.ang = playerAng + (Math.random() - 0.5) * 0.9;
+      e.rad = PATH_R * (0.55 + Math.random() * 0.45);
+      e.y = lavaY + Math.random() * 0.4;
+      e.vy = 3.4 + Math.random() * 3.6;
     }
   }
 
