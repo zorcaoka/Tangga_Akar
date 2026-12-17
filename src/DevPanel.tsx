@@ -86,6 +86,7 @@ export function DevPanel({
         <div>
           <h2>PANEL DEV</h2>
           <span className="dev-flow">Alur: {FLOW_LABELS[flow]}</span>
+          <span className="dev-flow">Render: {engine?.getRenderInfo() ?? '-'}</span>
         </div>
         <button
           type="button"

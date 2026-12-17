@@ -1408,6 +1408,11 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  // Info render untuk Panel Dev: resolusi internal dan status resolusi dinamis.
+  public getRenderInfo(): string {
+    return `${this.view.w}x${this.view.h} · resolusi dinamis ${this.dynEnabled ? `aktif (tingkat ${this.dynLevel})` : 'mati'}`;
+  }
+
   public devSlip(): void {
     this.slipT = 0;
   }
