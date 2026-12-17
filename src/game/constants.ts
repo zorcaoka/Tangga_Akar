@@ -11,9 +11,10 @@ import type {
 
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
-// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev,
+// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan,
 // ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan).
-export const GAME_VERSION = 'V2.2';
+export const GAME_VERSION = 'V2.3';
+export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
   typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'dev';

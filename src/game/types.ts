@@ -88,6 +88,15 @@ export interface InvStackView extends InvStack {
   unitValue: number; // nilai jual per satuan (koin)
 }
 
+// P19: satu baris riwayat run (hanya data permainan, tanpa data pribadi).
+export interface RunHistoryEntry {
+  t: number; // waktu (ms epoch) saat game over
+  step: number; // tangga tertinggi run itu
+  cause: 'lava' | 'fall';
+  delivered: number; // peti terkirim (total saat itu)
+  pts: number; // koin saat itu
+}
+
 export interface SaveDataV2 {
   version: 2;
   best: number;
@@ -102,6 +111,7 @@ export interface SaveDataV2 {
   catalog: Record<string, CatalogEntry>;
   achievements: AchievementId[];
   stats: LifetimeStats;
+  runHistory: RunHistoryEntry[]; // P19: maks RUN_HISTORY_MAX entri terakhir (migrasi default kosong)
 }
 
 export interface CrateTierSpec {
@@ -333,6 +343,10 @@ export interface GameOverStats {
   pts: number;
   lostUnits: number; // satuan gudang yang hilang saat kalah
   keptUnits: number; // satuan gudang yang selamat
+  bestBefore: number; // rekor sebelum run ini dimulai
+  newRecord: boolean; // maxStepSession melampaui bestBefore
+  newAchievements: AchievementId[]; // terbuka selama run ini
+  newCatalog: string[]; // artefak baru di katalog selama run ini
 }
 
 export interface PickupFeedbackEvent {
@@ -357,6 +371,8 @@ export interface HudSnapshot {
   stepsToPos: number;
   metersToPos: number;
   altitudeTier: number;
+  runHistory: RunHistoryEntry[];
+  zoneKey: number; // naik tiap masuk zona baru (memicu banner)
   best: number;
   delivered: number;
   pts: number;

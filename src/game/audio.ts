@@ -1,11 +1,24 @@
 import { clamp } from './constants';
 import type { AudioSettings } from './types';
+import { getPrefs } from './prefs';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private settings: AudioSettings;
+  // Musik ambient (P18): dua sine detune -> lowpass (+LFO) -> musicGain, terpisah dari SFX.
+  private music: {
+    oscA: OscillatorNode;
+    oscB: OscillatorNode;
+    filter: BiquadFilterNode;
+    gain: GainNode;
+    lfo: OscillatorNode;
+  } | null = null;
+  private musicSig = '';
+  // Detak jantung (P10): dijadwalkan per frame lewat tickHeartbeat.
+  private nextBeatAt = 0;
+  private hbBpm = 0;
 
   constructor(initialSettings: AudioSettings) {
     this.settings = { ...initialSettings };
@@ -282,7 +295,103 @@ export class AudioEngine {
     }
   }
 
+  // ===== Musik ambient: zona menaikkan nada/kecerahan, minyak rendah menurunkan cutoff =====
+  public setMusicState(on: boolean, tier: number, oilFrac: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const vol = this.settings.muted ? 0 : getPrefs().musicVol;
+    // Jangan menumpuk event otomasi tiap frame: perbarui hanya bila parameter berubah berarti.
+    const oilQ = Math.round(clamp(oilFrac, 0, 1) * 50);
+    const sig = `${on ? 1 : 0}|${tier}|${oilQ}|${vol.toFixed(2)}`;
+    if (sig === this.musicSig) return;
+    this.musicSig = sig;
+    const wantOn = on && vol > 0;
+    if (wantOn && !this.music) this.buildMusic(ctx);
+    const m = this.music;
+    if (!m) return;
+    const t = ctx.currentTime;
+    const base = 55 * Math.pow(1.122, tier); // nada dasar naik tiap zona
+    m.oscA.frequency.setTargetAtTime(base, t, 1.5);
+    m.oscB.frequency.setTargetAtTime(base * 1.5 + 0.6 + tier * 0.4, t, 1.5);
+    const cutoff = (260 + tier * 140) * (0.35 + 0.65 * clamp(oilFrac, 0, 1));
+    m.filter.frequency.setTargetAtTime(cutoff, t, 1.2);
+    // fade out saat jeda/game over (on=false) atau musik dimatikan.
+    m.gain.gain.setTargetAtTime(wantOn ? vol * 0.09 : 0, t, wantOn ? 1.0 : 0.5);
+  }
+
+  private buildMusic(ctx: AudioContext): void {
+    try {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(ctx.destination);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 300;
+      filter.Q.value = 1.2;
+      filter.connect(gain);
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      oscA.type = 'sine';
+      oscB.type = 'sine';
+      oscA.frequency.value = 55;
+      oscB.frequency.value = 82.9;
+      oscA.connect(filter);
+      oscB.connect(filter);
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 0.11;
+      lfoGain.gain.value = 70;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      oscA.start();
+      oscB.start();
+      lfo.start();
+      this.music = { oscA, oscB, filter, gain, lfo };
+    } catch {
+      this.music = null;
+    }
+  }
+
+  // ===== Detak jantung: 60 BPM di minyak 20%, naik ke 110 BPM di 0% =====
+  public tickHeartbeat(active: boolean, oilPct: number): void {
+    if (!active || oilPct >= 20 || this.settings.muted || this.settings.sfxVolume <= 0) {
+      this.hbBpm = 0;
+      return;
+    }
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain) return;
+    this.hbBpm = 60 + (110 - 60) * clamp(1 - oilPct / 20, 0, 1);
+    const now = ctx.currentTime;
+    if (now < this.nextBeatAt) return;
+    this.nextBeatAt = now + 60 / this.hbBpm;
+    this.thump(ctx, now, 0.16);
+    this.thump(ctx, now + 0.17, 0.1);
+  }
+
+  private thump(ctx: AudioContext, at: number, vol: number): void {
+    if (!this.masterGain) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(70, at);
+    o.frequency.exponentialRampToValueAtTime(38, at + 0.12);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+    o.connect(g);
+    g.connect(this.masterGain);
+    o.start(at);
+    o.stop(at + 0.16);
+  }
+
+  // Untuk uji: keadaan musik/heartbeat saat ini.
+  public debugState(): { musicGain: number; hbBpm: number; music: boolean } {
+    return { musicGain: this.music?.gain.gain.value ?? 0, hbBpm: this.hbBpm, music: this.music !== null };
+  }
+
   public dispose(): void {
+    this.music = null;
+    this.hbBpm = 0;
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => {});
     }

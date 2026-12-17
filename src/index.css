@@ -2925,3 +2925,148 @@ body,
   letter-spacing: 0.08em;
   pointer-events: none;
 }
+
+/* ===== P8: nama zona di HUD dan banner masuk zona ===== */
+#flag #zoneName {
+  font: 15px/1 'VT323', monospace;
+  letter-spacing: 1px;
+  opacity: 0.8;
+  margin-top: 1px;
+  text-transform: uppercase;
+}
+
+#zoneBanner {
+  position: fixed;
+  left: 50%;
+  top: 17%;
+  transform: translateX(-50%);
+  z-index: 4;
+  background: #000;
+  border: 3px solid #fff;
+  box-shadow: 4px 4px 0 #fff;
+  padding: 8px 18px;
+  text-align: center;
+  pointer-events: none;
+  animation: zoneBannerIn 2.5s steps(10) both;
+}
+
+#zoneBanner span {
+  display: block;
+  font: 13px 'Silkscreen', monospace;
+  opacity: 0.8;
+}
+
+#zoneBanner b {
+  display: block;
+  font: 24px/1.1 'Silkscreen', monospace;
+  margin-top: 2px;
+}
+
+@keyframes zoneBannerIn {
+  0% { opacity: 0; transform: translate(-50%, -10px); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #zoneBanner { animation: zoneBannerFade 2.5s linear both; }
+}
+
+@keyframes zoneBannerFade {
+  0%, 100% { opacity: 0; }
+  10%, 85% { opacity: 1; }
+}
+
+/* ===== P6: layar game over ===== */
+#gameover #goRecord {
+  font: 19px/1.15 'VT323', monospace;
+  margin: 8px 0 0;
+  opacity: 0.85;
+}
+
+#gameover #goRecord.new {
+  font: 18px 'Silkscreen', monospace;
+  opacity: 1;
+  animation: goRecordBlink 0.8s steps(2) 4;
+}
+
+@keyframes goRecordBlink {
+  50% { background: #fff; color: #000; }
+}
+
+#gameover .goList {
+  text-align: left;
+  font: 18px/1.2 'VT323', monospace;
+  margin: 4px 0;
+}
+
+#gameover .goList span {
+  display: block;
+  opacity: 0.7;
+}
+
+#gameover .goList b {
+  display: block;
+  font-weight: normal;
+}
+
+#gameover button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#gameover button.secondary {
+  background: #000;
+  color: #fff;
+  min-height: 38px;
+}
+
+#gameover button.secondary:active {
+  background: #fff;
+  color: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gameover #goRecord.new { animation: none; }
+}
+
+/* ===== P19/P22: riwayat dan ekspor-impor ===== */
+.hist-list, .data-box { padding: 6px 2px; font: 18px/1.25 'VT323', monospace; display: flex; flex-direction: column; gap: 8px; }
+.hist-list table { width: 100%; border-collapse: collapse; }
+.hist-list th, .hist-list td { text-align: left; padding: 2px 6px; border-bottom: 1px solid #fff; }
+.hist-list th { font: 12px 'Silkscreen', monospace; }
+.data-box .data-import { position: relative; display: inline-block; text-align: center; cursor: pointer; }
+.data-box .data-import input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#saveWarn { font: 17px/1.2 'VT323', monospace; border: 2px solid #fff; padding: 4px 8px; margin-top: 8px; background: #000; }
+
+/* ===== P20: pengaturan aksesibilitas ===== */
+.settings-panel { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; text-align: left; font: 18px/1.2 'VT323', monospace; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-row .pixel-btn { min-width: 96px; min-height: 36px; }
+.settings-row .pixel-slider { width: 120px; }
+.title-settings { margin: 8px 0; font: 14px 'Silkscreen', monospace; }
+.title-settings summary { cursor: pointer; padding: 6px 0; }
+.title-settings summary:focus-visible, .settings-panel button:focus-visible, .settings-panel input:focus-visible,
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* Kurangi gerakan (pilihan pemain): menyamai prefers-reduced-motion untuk semua animasi CSS. */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Ukuran teks: --text-scale diterapkan pada teks UI utama (kotak cerita, modal, log, petunjuk). */
+html:not([data-text-scale='0']) #story,
+html:not([data-text-scale='0']) #hint,
+html:not([data-text-scale='0']) #log,
+html:not([data-text-scale='0']) #tips,
+html:not([data-text-scale='0']) .title-card,
+html:not([data-text-scale='0']) #gameover .box,
+html:not([data-text-scale='0']) .catalog-modal,
+html:not([data-text-scale='0']) #upg .box,
+html:not([data-text-scale='0']) #home {
+  zoom: var(--text-scale);
+}

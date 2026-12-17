@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
+  ZONE_NAMES,
   rarityStars,
   ALL_CATALOG_ITEMS,
   MAX_UPGRADE_LEVEL,
@@ -28,8 +29,10 @@ import {
 } from './game/constants';
 import { ItemIcon, TrashIcon } from './CrateIcon';
 import { DevPanel } from './DevPanel';
+import { SettingsPanel } from './Settings';
+import { isReducedMotion } from './game/prefs';
 import { GameEngine } from './game/engine';
-import { loadSaveData } from './game/storage';
+import { exportSaveJson, importSaveJson, isStoragePersistent, loadSaveData, probeStorage } from './game/storage';
 import type {
   HudSnapshot,
   OverlayFrameData,
@@ -61,6 +64,7 @@ const ITEM_ICON: Record<ConsumableId, string> = {
 const PERM_ICON: Record<PermanentId, string> = { lantern: 'Lentera Hemat', gloves: 'Sarung Karet' };
 
 function createInitialHud(): HudSnapshot {
+  probeStorage();
   const saved = loadSaveData();
   return {
     flow: 'title',
@@ -71,6 +75,8 @@ function createInitialHud(): HudSnapshot {
     stepsToPos: STATION_INTERVAL,
     metersToPos: +(STATION_INTERVAL * STEP_DIST).toFixed(1),
     altitudeTier: 0,
+    zoneKey: 0,
+    runHistory: saved.runHistory,
     best: saved.best,
     delivered: saved.delivered,
     pts: saved.pts,
@@ -239,6 +245,8 @@ export default function App() {
   const [devOpen, setDevOpen] = useState<boolean>(() => hasDevUrlFlag());
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [zoneBanner, setZoneBanner] = useState<string | null>(null);
+  const [goReady, setGoReady] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
   const [invSel, setInvSel] = useState(-1);
   const [invMode, setInvMode] = useState(false);
@@ -253,7 +261,8 @@ export default function App() {
   const [invConfirm, setInvConfirm] = useState(false);
   const [stockOpen, setStockOpen] = useState<string | null>(null);
   const [catSel, setCatSel] = useState<string | null>(null);
-  const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements'>('catalog');
+  const [catalogTab, setCatalogTab] = useState<'catalog' | 'achievements' | 'history' | 'data'>('catalog');
+  const [dataMsg, setDataMsg] = useState<string | null>(null);
   const [pickupToasts, setPickupToasts] = useState<ActivePickupToast[]>([]);
   // Antrean toast achievement: hanya satu yang tampil, sisanya menunggu.
   const [achQueue, setAchQueue] = useState<AchievementEvent[]>([]);
@@ -797,9 +806,7 @@ export default function App() {
       setRecapDone(false);
       return;
     }
-    const reduce =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = isReducedMotion();
     if (reduce) {
       setRecapSkip(true);
       setRecapDone(true);
@@ -876,6 +883,27 @@ export default function App() {
       setCatalogOpen(false);
     }
   }, [hud.flow, clearAllInputs]);
+
+  // Banner zona (P8): muncul 2,5 dtk saat zoneKey naik (zona baru dalam run).
+  const prevZoneKeyRef = useRef(0);
+  useEffect(() => {
+    if (hud.zoneKey === prevZoneKeyRef.current) return;
+    prevZoneKeyRef.current = hud.zoneKey;
+    if (hud.zoneKey <= 0) return;
+    setZoneBanner(ZONE_NAMES[hud.altitudeTier] ?? null);
+    const timer = window.setTimeout(() => setZoneBanner(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [hud.zoneKey, hud.altitudeTier]);
+
+  // Tombol mulai ulang baru aktif 1 dtk setelah game over (P6) agar tak tertekan tidak sengaja.
+  useEffect(() => {
+    if (hud.flow !== 'gameover') {
+      setGoReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setGoReady(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [hud.flow]);
 
   // Flag pop animation on step change
   useEffect(() => {
@@ -1320,6 +1348,7 @@ export default function App() {
             : `POS ${hud.nextPosStep} · ${hud.stepsToPos}▲ (${hud.metersToPos.toFixed(1)}m)`}
           {hud.checkpointIdx > 0 ? ` · CP ${hud.checkpointIdx}` : ''}
         </div>
+        <div id="zoneName">{ZONE_NAMES[hud.altitudeTier] ?? ''}</div>
       </div>
 
       {/* Top-right best stats, pause & inventory (suara ada di menu jeda) */}
@@ -1351,6 +1380,13 @@ export default function App() {
           </button>
         )}
       </div>
+
+      {zoneBanner && (
+        <div id="zoneBanner" role="status" aria-live="polite">
+          <span>ZONA</span>
+          <b>{zoneBanner}</b>
+        </div>
+      )}
 
       <div id="story" className={hud.storyText ? 'on' : ''}>
         {hud.storyText ?? ''}
@@ -1766,6 +1802,13 @@ export default function App() {
             <p>Sebuah pohon tumbuh menembus menara tua.</p>
             <p>Tangganya tak berujung. Lenteramu masih menyala.</p>
             <p>Peti-peti berjatuhan di tangga. Bawa sebanyak yang kau sanggup.</p>
+            <details className="title-settings">
+              <summary>PENGATURAN</summary>
+              <SettingsPanel />
+            </details>
+            {!isStoragePersistent() && (
+              <div id="saveWarn" role="alert">Progres tidak disimpan di mode ini.</div>
+            )}
             <div className="title-actions">
               <button
                 type="button"
@@ -2014,6 +2057,8 @@ export default function App() {
                 />
               </div>
             </div>
+
+            <SettingsPanel />
 
             <div className="pause-actions">
               <button
@@ -2605,6 +2650,24 @@ export default function App() {
               >
                 REKOR ({hud.achievements.length}/{ACHIEVEMENTS.length})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={catalogTab === 'history'}
+                className={catalogTab === 'history' ? 'on' : ''}
+                onClick={() => setCatalogTab('history')}
+              >
+                RIWAYAT
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={catalogTab === 'data'}
+                className={catalogTab === 'data' ? 'on' : ''}
+                onClick={() => setCatalogTab('data')}
+              >
+                DATA
+              </button>
             </div>
 
             {catalogTab === 'catalog' ? (
@@ -2665,7 +2728,7 @@ export default function App() {
                 })}
               </div>
               </>
-            ) : (
+            ) : catalogTab === 'achievements' ? (
               <div className="ach-list">
                 {ACHIEVEMENTS.map((spec) => {
                   const done = hud.achievements.includes(spec.id);
@@ -2691,13 +2754,93 @@ export default function App() {
                   );
                 })}
               </div>
+            ) : catalogTab === 'history' ? (
+              <div className="hist-list">
+                {hud.runHistory.length === 0 ? (
+                  <small>Belum ada run tercatat. Riwayat ditulis saat game over.</small>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr><th>Tanggal</th><th>Tangga</th><th>Sebab</th><th>Kirim</th><th>●</th></tr>
+                    </thead>
+                    <tbody>
+                      {[...hud.runHistory].reverse().map((r, i) => (
+                        <tr key={`${r.t}-${i}`}>
+                          <td>{new Date(r.t).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</td>
+                          <td>{r.step}</td>
+                          <td>{r.cause === 'lava' ? 'lava' : 'jatuh'}</td>
+                          <td>{r.delivered}</td>
+                          <td>{r.pts}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {hud.runHistory.length > 0 && (
+                  <button
+                    type="button"
+                    className="pixel-btn"
+                    onClick={() => {
+                      if (window.confirm('Hapus seluruh riwayat run di perangkat ini?')) {
+                        engineRef.current?.clearRunHistory();
+                      }
+                    }}
+                  >
+                    HAPUS RIWAYAT
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="data-box">
+                <small>
+                  Cadangkan progres ke berkas JSON, atau pulihkan dari berkas. Data hanya ada di perangkat ini.
+                </small>
+                <button
+                  type="button"
+                  className="pixel-btn"
+                  onClick={() => {
+                    const blob = new Blob([exportSaveJson()], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'tangga-akar-save.json';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    setDataMsg('Data diekspor.');
+                  }}
+                >
+                  EKSPOR DATA
+                </button>
+                <label className="pixel-btn data-import">
+                  IMPOR DATA
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      file.text().then((text) => {
+                        const err = importSaveJson(text);
+                        if (err) {
+                          setDataMsg(err);
+                        } else {
+                          setDataMsg('Impor berhasil. Memuat ulang…');
+                          window.setTimeout(() => window.location.reload(), 600);
+                        }
+                      });
+                    }}
+                  />
+                </label>
+                {dataMsg && <p role="status">{dataMsg}</p>}
+              </div>
             )}
           </div>
         </div>
       )}
 
       {/* Game Over screen (jatuh ke-4) */}
-      {hud.flow === 'gameover' && hud.gameOverStats && (
+      {hud.flow === 'gameover' && hud.gameOverStats && !catalogOpen && (
         <div
           id="gameover"
           role="dialog"
@@ -2712,6 +2855,14 @@ export default function App() {
                 ? 'Lava panas dari dasar menara menelanmu.'
                 : 'Empat kali terjatuh. Menara tidak memberi kesempatan kelima.'}
             </p>
+            {hud.gameOverStats.newRecord ? (
+              <div id="goRecord" className="new">REKOR BARU!</div>
+            ) : (
+              <div id="goRecord">
+                Kurang {Math.max(1, hud.gameOverStats.bestBefore - hud.gameOverStats.maxStepSession)} anak
+                tangga dari rekor
+              </div>
+            )}
             <div className="stats" id="goStats">
               <div>
                 <span>Tangga tertinggi sesi</span>
@@ -2736,8 +2887,30 @@ export default function App() {
                 </b>
               </div>
             </div>
-            <button id="bRestart" type="button" onClick={handleRestart}>
+            {hud.gameOverStats.newAchievements.length > 0 && (
+              <div className="goList">
+                <span>Rekor terbuka</span>
+                {hud.gameOverStats.newAchievements.map((id) => (
+                  <b key={id}>◆ {ACHIEVEMENTS.find((a) => a.id === id)?.title ?? id}</b>
+                ))}
+              </div>
+            )}
+            {hud.gameOverStats.newCatalog.length > 0 && (
+              <div className="goList">
+                <span>Artefak baru</span>
+                <b>{hud.gameOverStats.newCatalog.join(', ')}</b>
+              </div>
+            )}
+            <button id="bRestart" type="button" onClick={handleRestart} disabled={!goReady}>
               MULAI PENDAKIAN BARU
+            </button>
+            <button
+              id="bGoCatalog"
+              type="button"
+              className="secondary"
+              onClick={() => setCatalogOpen(true)}
+            >
+              KOLEKSI &amp; REKOR
             </button>
           </div>
         </div>

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { isReducedMotion } from './prefs';
 import { AudioEngine } from './audio';
 import {
   CRATE_BASE_SIZE,
   CRATE_TIERS,
   type ConsumableId,
   FIXED_DT,
+  getAltitudeTier,
   LAVA_CLOSE_STEPS,
   LAVA_CRIT_STEPS,
   MAX_FRAME_DT,
@@ -177,10 +179,6 @@ export class GameEngine {
   private needsInitialShadow = true;
   private trauma = 0;
   private hitstopMs = 0;
-  private readonly reducedMotionQuery: MediaQueryList | null =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : null;
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -850,13 +848,13 @@ void main(){
         }
       } else if (inCliff) {
         this.slipNext -= dt;
-        if (this.slipNext <= 0 && !this.reducedMotionQuery?.matches) this.slipT = 0;
+        if (this.slipNext <= 0 && !isReducedMotion()) this.slipT = 0;
       }
     }
 
     // Squash & stretch: memantul saat mendarat, memanjang saat mulai melangkah, tertekan saat kena lava.
     if (dt > 0) {
-      const rm = this.reducedMotionQuery?.matches ? 0 : 1;
+      const rm = isReducedMotion() ? 0 : 1;
       if (this.sqPrevProg < 1 && renderProg >= 1) this.sqV -= 2.4 * rm;
       else if (this.sqPrevProg >= 1 && renderProg > 0 && renderProg < 1) this.sqV += 1.3 * rm;
       if (this.sim.hit > 0.95 && this.sqPrevHit <= 0.95) this.sqV -= 4.5 * rm;
@@ -1010,6 +1008,7 @@ void main(){
         this.accumulator -= FIXED_DT;
       }
       this.crates.update(activeDt, this.elapsed, this.sim.idx);
+      this.updateAmbientAudio(isPlaying);
       this.bridges.update(this.sim.idx, this.sim.bridges);
       this.allyFx.update(this.elapsed, this.sim.ally, this.lamp.position);
       if (isPlaying && this.sim.lavaActive && !this.sim.fallS) {
@@ -1021,8 +1020,10 @@ void main(){
       }
     } else if (isTitle) {
       this.elapsed += activeDt;
+      this.updateAmbientAudio(false);
     } else {
       this.accumulator = 0;
+      this.updateAmbientAudio(false);
     }
 
     // Interpolated camera & visual world update
@@ -1121,7 +1122,7 @@ void main(){
 
     if (this.trauma > 0 && !isPaused) {
       const shakePower = this.trauma * this.trauma;
-      const motionScale = this.reducedMotionQuery?.matches ? 0.25 : 1;
+      const motionScale = isReducedMotion() ? 0.25 : 1;
       const amp = SHAKE_MAX_OFFSET * shakePower * motionScale;
       const sx = (Math.random() * 2 - 1) * amp;
       const sy = (Math.random() * 2 - 1) * amp;
@@ -1259,6 +1260,19 @@ void main(){
 
   public togglePause(): void {
     this.sim.togglePause();
+    this.pushHudIfNeeded();
+  }
+
+  // Musik ambient + detak jantung (P18/P10). Hanya mengubah parameter audio; tanpa alokasi per frame
+  // selain jadwal detak yang jarang. Musik aktif hanya saat bermain; jeda/game over memicu fade out.
+  private updateAmbientAudio(active: boolean): void {
+    const oil = this.sim.oil;
+    this.audio.setMusicState(active, getAltitudeTier(this.sim.idx), oil / 100);
+    this.audio.tickHeartbeat(active && !this.sim.fallS, oil);
+  }
+
+  public clearRunHistory(): void {
+    this.sim.clearRunHistory();
     this.pushHudIfNeeded();
   }
 

@@ -1,9 +1,10 @@
-import { ACHIEVEMENTS, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, clamp } from './constants';
+import { ACHIEVEMENTS, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
   InvStack,
   LifetimeStats,
+  RunHistoryEntry,
   SaveDataV1,
   SaveDataV2,
   UpgradeLevels,
@@ -45,7 +46,25 @@ export function createDefaultSave(): SaveDataV2 {
     catalog: {},
     achievements: [],
     stats: createDefaultStats(),
+    runHistory: [],
   };
+}
+
+function sanitizeHistory(raw: unknown): RunHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RunHistoryEntry[] = [];
+  for (const v of raw) {
+    if (!v || typeof v !== 'object') continue;
+    const r = v as Partial<RunHistoryEntry>;
+    out.push({
+      t: Math.max(0, Math.floor(Number(r.t) || 0)),
+      step: Math.max(0, Math.floor(Number(r.step) || 0)),
+      cause: r.cause === 'lava' ? 'lava' : 'fall',
+      delivered: Math.max(0, Math.floor(Number(r.delivered) || 0)),
+      pts: Math.max(0, Math.floor(Number(r.pts) || 0)),
+    });
+  }
+  return out.slice(-RUN_HISTORY_MAX);
 }
 
 function sanitizeItems(raw: unknown): Record<string, number> {
@@ -187,6 +206,7 @@ export function loadSaveData(): SaveDataV2 {
           catalog: sanitizeCatalog(parsed.catalog),
           achievements: sanitizeAchievements(parsed.achievements, best, stats),
           stats,
+          runHistory: sanitizeHistory((parsed as Partial<SaveDataV2>).runHistory),
         };
       }
     }
@@ -219,6 +239,7 @@ export function loadSaveData(): SaveDataV2 {
           catalog: {},
           achievements: sanitizeAchievements([], best, stats),
           stats,
+          runHistory: [],
         };
         persistSaveData(migrated);
         return migrated;
@@ -257,10 +278,83 @@ export function loadSaveData(): SaveDataV2 {
   return fallback;
 }
 
+// P22: bila localStorage tidak bisa ditulis (mode privat/diblokir), simpan di memori sesi
+// dan tandai "tidak tersimpan" agar layar judul bisa memperingatkan pemain.
+let storageFailed = false;
+let memorySave: SaveDataV2 | null = null;
+
+export function isStoragePersistent(): boolean {
+  return !storageFailed;
+}
+
+function storageWritable(): boolean {
+  try {
+    const k = 'tangga-akar-probe';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function persistSaveData(data: SaveDataV2): void {
   try {
     localStorage.setItem(SAVE_KEY_V2, JSON.stringify(data));
+    storageFailed = false;
   } catch {
-    // Ignore storage quota or private mode failures gracefully
+    storageFailed = true;
+    memorySave = data;
   }
+}
+
+export function probeStorage(): void {
+  if (!storageWritable()) storageFailed = true;
+}
+
+// Ekspor: JSON dari data tersimpan (atau salinan memori bila penyimpanan gagal).
+export function exportSaveJson(): string {
+  const data = storageFailed && memorySave ? memorySave : loadSaveData();
+  return JSON.stringify(data, null, 2);
+}
+
+// Impor: validasi bentuk dulu; data tidak ditulis bila file salah. Mengembalikan pesan galat atau null.
+export function importSaveJson(text: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return 'Berkas bukan JSON yang valid.';
+  }
+  if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 2) {
+    return 'Berkas bukan data Tangga Akar (versi 2).';
+  }
+  const p = parsed as Partial<SaveDataV2>;
+  if (typeof p.best !== 'number' || typeof p.pts !== 'number' || typeof p.delivered !== 'number') {
+    return 'Data tidak lengkap (best/pts/delivered).';
+  }
+  // Lewatkan melalui sanitasi yang sama dengan pemuatan normal.
+  const best = Math.max(0, Math.floor(p.best));
+  const stats = sanitizeStats(p.stats);
+  const clean: SaveDataV2 = {
+    version: 2,
+    best,
+    delivered: Math.max(0, Math.floor(p.delivered)),
+    pts: Math.max(0, Math.floor(p.pts)),
+    inventory: sanitizeInventory(p.inventory),
+    items: sanitizeItems(p.items),
+    mats: sanitizeMats(p.mats),
+    crafted: sanitizeCrafted(p.crafted),
+    upgrades: sanitizeUpgrades(p.upgrades),
+    audio: {
+      muted: Boolean(p.audio?.muted),
+      sfxVolume: clamp(typeof p.audio?.sfxVolume === 'number' ? p.audio.sfxVolume : 0.72, 0, 1),
+    },
+    catalog: sanitizeCatalog(p.catalog),
+    achievements: sanitizeAchievements(p.achievements, best, stats),
+    stats,
+    runHistory: sanitizeHistory(p.runHistory),
+  };
+  persistSaveData(clean);
+  return storageFailed ? 'Penyimpanan peramban diblokir; impor tidak bisa disimpan.' : null;
 }

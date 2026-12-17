@@ -1,4 +1,5 @@
 import type { BridgeLog } from './bridge';
+import { HAPTIC, vibrate } from './haptics';
 import type { Ally } from './types';
 import { AudioEngine } from './audio';
 import {
@@ -110,12 +111,12 @@ import {
   OIL_DRAIN_PER_CRATE,
   OIL_PICKUP_AMOUNT,
   RUN_FALL_LIMIT,
+  RUN_HISTORY_MAX,
   SPT,
   STATION_INTERVAL,
   STEP_DIST,
   STEP_H,
   STORY_LINES,
-  ZONE_NAMES,
   balanceK,
   clamp,
   cratePrice,
@@ -137,6 +138,7 @@ import type { WorldMaterials } from './materials';
 import { loadSaveData, persistSaveData } from './storage';
 import type {
   AchievementId,
+  RunHistoryEntry,
   InvStack,
   InvStackView,
   RescueState,
@@ -251,6 +253,10 @@ export class GameSimulation {
   public runSeed = 0;
   public runFalls = 0;
   private zoneSeen = new Set<number>();
+  private zoneKey = 0;
+  private runStartBest = 0;
+  private runStartAch = new Set<AchievementId>();
+  private runStartCatalog = new Set<string>();
   private simTime = 0;
   private oilPanicTimer = 0;
 
@@ -278,6 +284,7 @@ export class GameSimulation {
   public audioSettings: AudioSettings;
   public catalog: Record<string, CatalogEntry>;
   public achievements: AchievementId[];
+  public runHistory: RunHistoryEntry[] = [];
   public stats: LifetimeStats;
 
   public storyText: string | null = null;
@@ -334,9 +341,18 @@ export class GameSimulation {
     this.catalog = { ...saved.catalog };
     this.achievements = [...saved.achievements];
     this.stats = { ...saved.stats };
+    this.runHistory = [...saved.runHistory];
     this.audio.setSettings(this.audioSettings);
 
     this.newRunSeed();
+    this.snapshotRunStart();
+  }
+
+  // Rekam keadaan awal run untuk layar game over (rekor baru, achievement, artefak baru).
+  private snapshotRunStart(): void {
+    this.runStartBest = this.best;
+    this.runStartAch = new Set(this.achievements);
+    this.runStartCatalog = new Set(Object.keys(this.catalog));
   }
 
   private save(): void {
@@ -354,7 +370,14 @@ export class GameSimulation {
       catalog: { ...this.catalog },
       achievements: [...this.achievements],
       stats: { ...this.stats },
+      runHistory: [...this.runHistory],
     });
+  }
+
+  public clearRunHistory(): void {
+    this.runHistory = [];
+    this.save();
+    this.hudDirty = true;
   }
 
   private addTrauma(amount: number): void {
@@ -971,6 +994,7 @@ export class GameSimulation {
     this.runFalls = 0;
     this.zoneSeen.clear();
     this.newRunSeed();
+    this.snapshotRunStart();
     this.maxStepSession = 0;
     this.activeContract = null;
     this.offeredContract = null;
@@ -1004,6 +1028,7 @@ export class GameSimulation {
     this.clearInputs();
     this.gameOverReason = reason;
     this.flow = 'gameover';
+    vibrate(HAPTIC.gameOver);
     this.autoPaused = false;
     this.recap = null;
     this.audio.playThud();
@@ -1011,7 +1036,12 @@ export class GameSimulation {
     this.addTrauma(0.9);
     this.addHitStop(HITSTOP_GAMEOVER_MS);
     const [lostUnits, keptUnits] = this.loseInventorySome();
-    if (lostUnits > 0) this.save();
+    // P19: riwayat lokal, ditulis hanya saat game over.
+    this.runHistory = [
+      ...this.runHistory,
+      { t: Date.now(), step: this.maxStepSession, cause: reason, delivered: this.delivered, pts: this.pts },
+    ].slice(-RUN_HISTORY_MAX);
+    this.save();
     this.gameOverStats = {
       maxStepSession: this.maxStepSession,
       maxDistanceMeters: +(this.maxStepSession * STEP_DIST).toFixed(1),
@@ -1019,6 +1049,10 @@ export class GameSimulation {
       pts: this.pts,
       lostUnits,
       keptUnits,
+      bestBefore: this.runStartBest,
+      newRecord: this.maxStepSession > this.runStartBest,
+      newAchievements: this.achievements.filter((a) => !this.runStartAch.has(a)),
+      newCatalog: Object.keys(this.catalog).filter((n) => !this.runStartCatalog.has(n)),
     };
     this.hudDirty = true;
   }
@@ -1155,7 +1189,8 @@ export class GameSimulation {
     const tier = getAltitudeTier(this.idx);
     if (tier > 0 && !this.zoneSeen.has(tier)) {
       this.zoneSeen.add(tier);
-      this.showStory(ZONE_NAMES[tier], 3.4);
+      this.zoneKey++; // banner zona ditampilkan App (P8); tidak lagi lewat kotak cerita
+      this.hudDirty = true;
     }
   }
 
@@ -1470,6 +1505,7 @@ export class GameSimulation {
 
   private finishPick(): void {
     if (!this.picking) return;
+    vibrate(HAPTIC.pick);
     const c = this.picking.cr;
     const halfH = (CRATE_BASE_SIZE * CRATE_TIERS[c.tier].scale) / 2;
     this.pendingPickupRaw = {
@@ -2348,6 +2384,7 @@ export class GameSimulation {
     this.bal.b = clamp(this.bal.b + this.bal.v * dt, -1.15, 1.15);
 
     if (Math.abs(this.bal.b) >= 1) {
+      if (this.bal.fail <= 0.2 && this.bal.fail + dt > 0.2) vibrate(HAPTIC.wobble);
       this.bal.fail += dt;
     } else {
       this.bal.fail = Math.max(0, this.bal.fail - dt * 3);
@@ -2384,6 +2421,7 @@ export class GameSimulation {
     if (this.tryRopeSave()) return;
     this.legFalls++;
     this.runFalls++;
+    vibrate(HAPTIC.fall);
     const weightScale = 1 + Math.min(0.6, this.totalWeight() * 0.04);
     this.addTrauma(0.35 * weightScale);
     const fd = Math.sign(this.bal.b * this.facing) || 1;
@@ -2856,6 +2894,8 @@ export class GameSimulation {
       stepsToPos,
       metersToPos: +(stepsToPos * STEP_DIST).toFixed(1),
       altitudeTier: getAltitudeTier(this.idx),
+      zoneKey: this.zoneKey,
+      runHistory: this.runHistory,
       best: this.best,
       delivered: this.delivered,
       pts: this.pts,
