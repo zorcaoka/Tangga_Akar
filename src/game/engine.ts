@@ -14,6 +14,8 @@ import {
   ALLY_DARK_RELIEF,
   ALLY_LIGHT_BONUS,
   BRIBE_EAT_SEC,
+  DYNRES_UP_MAX_WINDOWS,
+  LAMP_FLICKER_MULT,
   CLIFF_SLIP_DUR,
   CLIFF_SLIP_EVERY_MAX,
   CLIFF_SLIP_EVERY_MIN,
@@ -103,6 +105,7 @@ export class GameEngine {
   private lastLavaCd = 0;
   private readonly tmpGlow = new THREE.Vector3();
   private dynLevel = 0;
+  private dynFastNeeded = 3; // jendela cepat berturut-turut sebelum resolusi dinaikkan lagi
   private dynAcc = 0;
   private dynN = 0;
   private dynFrames = 0;
@@ -381,9 +384,11 @@ void main(){
     if (avg > DYNRES_SLOW_DT && this.dynLevel < max) {
       this.dynLevel++;
       this.dynFastRuns = 0;
+      // Backoff: setiap kali harus turun lagi, naik kembali butuh lebih lama (cegah bolak-balik).
+      this.dynFastNeeded = Math.min(DYNRES_UP_MAX_WINDOWS, this.dynFastNeeded * 2);
       this.handleResize();
     } else if (avg < DYNRES_FAST_DT && this.dynLevel > 0) {
-      if (++this.dynFastRuns >= 3) {
+      if (++this.dynFastRuns >= this.dynFastNeeded) {
         this.dynLevel--;
         this.dynFastRuns = 0;
         this.handleResize();
@@ -519,9 +524,9 @@ void main(){
       this.fog.near = 6.5;
       this.fog.far = 15.5;
     } else {
-      this.lamp.intensity = 3.2 + 4.4 * f + flicker * 0.85;
+      this.lamp.intensity = 3.2 + 4.4 * f + flicker * LAMP_FLICKER_MULT;
       this.lamp.distance = (7.0 + 6.5 * f) * (this.sim.ally?.state === 'follow' ? 1 + ALLY_LIGHT_BONUS : 1);
-      this.bounceLight.intensity = 0.65 + 1.35 * f + flicker * 0.2;
+      this.bounceLight.intensity = 0.65 + 1.35 * f + flicker * LAMP_FLICKER_MULT * 0.24;
       this.bounceLight.distance = 4.5 + 3.5 * f;
       this.fog.near = 7.5 + 3.5 * f;
       this.fog.far = 16.5 + 10.5 * f;
@@ -996,7 +1001,6 @@ void main(){
 
     if (isPlaying || isStation) {
       this.elapsed += activeDt;
-      this.materials.glow.color.setScalar(0.82 + 0.18 * Math.sin(this.elapsed * 2.2));
       this.accumulator += activeDt;
       while (this.accumulator >= FIXED_DT) {
         this.sim.fixedUpdate(FIXED_DT);

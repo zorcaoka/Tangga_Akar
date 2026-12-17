@@ -1107,10 +1107,10 @@ export class BatFlock {
   }
 }
 
-const FAIRY_COUNT = 2; // dikurangi dari 3
-const FAIRY_WAIT_MIN = 10; // jeda antar-kemunculan bola peri (dtk), dulu 2,8
-const FAIRY_WAIT_RANGE = 14; // tambahan acak, dulu 6
-const FAIRY_TRAIL_COUNT = 5;
+const FAIRY_COUNT = 1; // dikurangi dari 3: satu bola saja
+const FAIRY_WAIT_MIN = 50; // jeda antar-kemunculan bola peri (dtk), dulu 2,8
+const FAIRY_WAIT_RANGE = 50; // tambahan acak, dulu 6
+const FAIRY_TRAIL_COUNT = 3; // ekor lebih pendek agar ringan
 
 interface FairyEntity {
   g: THREE.Group;
@@ -1209,7 +1209,7 @@ export class FairyFlock {
         trails,
         trailPos,
         active: false,
-        wait: 4 + i * 6 + Math.random() * 4,
+        wait: 25 + i * 10 + Math.random() * 20,
         life: 0,
         maxLife: 0.85,
         ang: 0,

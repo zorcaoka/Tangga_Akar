@@ -47,6 +47,8 @@ export const DYNRES_SCALES = [1, 1.35, 1.8]; // pengali ukuran piksel per tingka
 export const DYNRES_WINDOW_FRAMES = 90;
 export const DYNRES_WARMUP_FRAMES = 150;
 export const DYNRES_SLOW_DT = 1 / 42; // lebih lambat dari ini -> turunkan resolusi
+export const DYNRES_UP_MAX_WINDOWS = 24; // batas backoff naik resolusi (jendela 90 frame)
+export const LAMP_FLICKER_MULT = 0.3; // kedip lentera (dulu 0,85): kedip kuat membuat pola dither berkelip
 export const DYNRES_FAST_DT = 1 / 56; // lebih cepat dari ini (3 jendela) -> naikkan lagi
 
 // Crate landing debris particle constants
