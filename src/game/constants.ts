@@ -15,8 +15,8 @@ import type {
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
 // V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus, tutorial, 2 pilihan kontrak, mode harian, 2 cabang skill, bundle terpisah, favicon dan metadata,
-// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan).
-export const GAME_VERSION = 'V2.3';
+// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas.
+export const GAME_VERSION = 'V2.4';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
@@ -665,3 +665,109 @@ export const achievementValue = (
   stats: LifetimeStats,
 ): number =>
   spec.metric === 'best' ? best : spec.metric === 'catalogCount' ? catalogCount : stats[spec.metric];
+
+// ---- Batu penghalang + palu + tambang (V2.4) ----
+// Semua angka di bawah USULAN balance, belum diuji playtest.
+export interface RockMaterial {
+  name: string;
+  hp: number; // "nyawa" batu: jumlah klik pada palu level 0
+  shade: number; // abu-abu (makin padat makin gelap), tetap 1-bit setelah dither
+}
+// Lima material, dari lunak sampai padat. Makin padat, makin banyak klik.
+export const ROCK_MATERIALS: readonly RockMaterial[] = [
+  { name: 'Tanah Liat', hp: 12, shade: 0xd8d0c0 },
+  { name: 'Batu Kapur', hp: 24, shade: 0xbab6ac },
+  { name: 'Granit', hp: 42, shade: 0x9a978f },
+  { name: 'Basal', hp: 66, shade: 0x7a787c },
+  { name: 'Obsidian', hp: 100, shade: 0x585866 },
+];
+export const ROCK_FIRST_STEP = 40; // batu pertama muncul dari tangga ini
+export const ROCK_EVERY_STEPS = 34; // lebar jendela per batu
+export const ROCK_JITTER = 10;
+export const ROCK_TIER_DEPTH = 150; // tiap kelipatan ini tangga, bahan dasar naik satu tingkat
+export const ROCK_CLEAR_COOLDOWN = 0.12; // jeda dentuman antar-klik terlalu rapat diabaikan (anti auto-clicker kasar)
+
+// Palu di Pandai Besi (tab di POS). Level 0 = palu bawaan. dmg = nyawa batu yang berkurang per klik.
+export const HAMMER_LEVELS: readonly { name: string; dmg: number; price: number }[] = [
+  { name: 'Palu Kayu', dmg: 1, price: 0 },
+  { name: 'Palu Besi', dmg: 1.6, price: 35 },
+  { name: 'Palu Baja', dmg: 2.5, price: 90 },
+  { name: 'Palu Tempa', dmg: 3.8, price: 180 },
+  { name: 'Palu Gunung', dmg: 5.5, price: 340 },
+  { name: 'Palu Cyclops', dmg: 8, price: 600 },
+];
+export const HAMMER_MAX = HAMMER_LEVELS.length - 1;
+export const hammerDmg = (lv: number): number =>
+  HAMMER_LEVELS[Math.max(0, Math.min(HAMMER_MAX, lv))].dmg;
+export const rockClicks = (tier: number, hammerLv: number): number =>
+  Math.max(1, Math.ceil(ROCK_MATERIALS[tier].hp / hammerDmg(hammerLv)));
+
+// Batu ke-n: [indeks tangga] atau null bila bentrok dengan pos/tebing/jurang.
+export const rockStep = (n: number): number | null => {
+  if (n < 0) return null;
+  const s = ROCK_FIRST_STEP + n * ROCK_EVERY_STEPS + Math.floor(hash3(n, 61, 5) * ROCK_JITTER);
+  for (let k = s - 2; k <= s + 3; k++) {
+    if (k > 0 && k % STATION_INTERVAL === 0) return null;
+    if (isCliffStep(k) || isGapStep(k)) return null;
+  }
+  return s;
+};
+// Material batu: naik menurut kedalaman, digoyang acak deterministik (+-1) agar bisa berubah-ubah.
+export const rockTier = (n: number): number => {
+  const s = rockStep(n);
+  if (s === null) return 0;
+  const base = Math.floor(s / ROCK_TIER_DEPTH);
+  const wobble = Math.floor(hash3(n, 67, 11) * 3) - 1; // -1, 0, +1
+  return Math.max(0, Math.min(ROCK_MATERIALS.length - 1, base + wobble));
+};
+export const rockIndexAt = (i: number): number => {
+  if (i < ROCK_FIRST_STEP) return -1;
+  const base = Math.floor((i - ROCK_FIRST_STEP) / ROCK_EVERY_STEPS);
+  for (let n = Math.max(0, base - 1); n <= base + 1; n++) {
+    if (rockStep(n) === i) return n;
+  }
+  return -1;
+};
+export const isRockStep = (i: number): boolean => rockIndexAt(i) >= 0;
+
+// Tambang di dinding pohon: kristal (umum) atau emas (jarang). Maks 1 simpul per jendela,
+// sebagian jendela kosong, dan tidak pernah di tangga batu/jurang/tebing/pos.
+export type OreKind = 'crystal' | 'gold';
+export interface OreSpec {
+  name: string;
+  hp: number; // klik pada palu level 0
+  weight: number; // berat (peti kecil = 1, besar = 2,6)
+  slots: number; // jatah ruang beban (MAX_LOAD)
+  t: number; // tier harga di gudang
+  r: number; // rarity harga di gudang
+}
+export const ORE_SPECS: Record<OreKind, OreSpec> = {
+  crystal: { name: 'Kristal Akar', hp: 14, weight: 3.4, slots: 2, t: 2, r: 2 }, // ~11 koin
+  gold: { name: 'Bongkah Emas', hp: 26, weight: 5.2, slots: 3, t: 2, r: 3 }, // ~16 koin
+};
+export const ORE_EVERY_STEPS = 26;
+export const ORE_JITTER = 14;
+export const ORE_SPAWN_CHANCE = 0.7; // peluang jendela berisi simpul
+export const ORE_GOLD_CHANCE = 0.28; // dari simpul yang ada
+export const ORE_MAX_PER_RUN_CARRY_SLOTS = 8; // total ruang beban yang boleh diisi tambang sekaligus
+export const oreStep = (n: number): number | null => {
+  if (n < 0) return null;
+  if (hash3(n, 71, 13) >= ORE_SPAWN_CHANCE) return null;
+  const s = 18 + n * ORE_EVERY_STEPS + Math.floor(hash3(n, 73, 17) * ORE_JITTER);
+  for (let k = s - 2; k <= s + 2; k++) {
+    if (k > 0 && k % STATION_INTERVAL === 0) return null;
+    if (isCliffStep(k) || isGapStep(k) || isRockStep(k)) return null;
+  }
+  return s;
+};
+export const oreKind = (n: number): OreKind => (hash3(n, 79, 19) < ORE_GOLD_CHANCE ? 'gold' : 'crystal');
+export const oreIndexAt = (i: number): number => {
+  if (i < 18) return -1;
+  const base = Math.floor((i - 18) / ORE_EVERY_STEPS);
+  for (let n = Math.max(0, base - 1); n <= base + 1; n++) {
+    if (oreStep(n) === i) return n;
+  }
+  return -1;
+};
+export const oreClicks = (kind: OreKind, hammerLv: number): number =>
+  Math.max(1, Math.ceil(ORE_SPECS[kind].hp / hammerDmg(hammerLv)));

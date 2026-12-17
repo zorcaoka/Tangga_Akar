@@ -48,6 +48,23 @@ import {
   gapRange,
   isGapStep,
   GAP_FIRST_STEP,
+  ROCK_MATERIALS,
+  ROCK_CLEAR_COOLDOWN,
+  HAMMER_LEVELS,
+  HAMMER_MAX,
+  hammerDmg,
+  rockClicks,
+  rockIndexAt,
+  rockStep,
+  rockTier,
+  isRockStep,
+  ORE_SPECS,
+  ORE_MAX_PER_RUN_CARRY_SLOTS,
+  oreIndexAt,
+  oreKind,
+  oreStep,
+  oreClicks,
+  type OreKind,
   CLIFF_SPEED_MULT,
   CLIFF_SLIP_EVERY_MIN,
   CLIFF_SLIP_EVERY_MAX,
@@ -213,6 +230,15 @@ export class GameSimulation {
   public readonly bridges = new Map<number, BridgeLog>();
   public pushing: { n: number; t: number } | null = null;
   private gapRewarded = new Set<number>();
+  // Batu penghalang, palu, tambang (V2.4)
+  public hammerLv = 0;
+  public readonly rockHp = new Map<number, number>(); // sisa "nyawa" batu ke-n
+  public readonly rocksDone = new Set<number>();
+  public ores: OreKind[] = []; // hasil tambang di tas (lebih berat dari peti)
+  public readonly oreHp = new Map<number, number>();
+  public readonly oresMined = new Set<number>();
+  public lastHit = { kind: 'rock' as 'rock' | 'ore', n: -1, seq: 0, broke: false, t: 99 };
+  private swingCd = 0;
   // Tebing samping
   public idleT = 0; // detik diam sejak langkah terakhir (animasi capek)
   public inCliff = false;
@@ -343,6 +369,7 @@ export class GameSimulation {
     this.achievements = [...saved.achievements];
     this.stats = { ...saved.stats };
     this.runHistory = [...saved.runHistory];
+    this.hammerLv = Math.max(0, Math.min(HAMMER_MAX, Math.floor(saved.hammer ?? 0)));
     this.audio.setSettings(this.audioSettings);
 
     this.newRunSeed();
@@ -372,6 +399,7 @@ export class GameSimulation {
       achievements: [...this.achievements],
       stats: { ...this.stats },
       runHistory: [...this.runHistory],
+      hammer: this.hammerLv,
     });
   }
 
@@ -787,7 +815,21 @@ export class GameSimulation {
   }
 
   public totalWeight(): number {
-    return this.cargo.reduce((sum, item) => sum + CRATE_TIERS[item.t].weight, 0);
+    return (
+      this.cargo.reduce((sum, item) => sum + CRATE_TIERS[item.t].weight, 0) +
+      this.ores.reduce((sum, o) => sum + ORE_SPECS[o].weight, 0)
+    );
+  }
+
+  // Ruang beban terpakai: peti = 1, hasil tambang = jatah lebih besar (kristal 2, emas 3).
+  public usedSlots(): number {
+    return this.cargo.length + this.oreSlots();
+  }
+
+  private oreSlots(): number {
+    let n = 0;
+    for (const o of this.ores) n += ORE_SPECS[o].slots;
+    return n;
   }
 
   // Intensitas keseimbangan 0..1. 0 = zona A (1-10 peti): keseimbangan mati.
@@ -806,7 +848,7 @@ export class GameSimulation {
   private slowFactor(): number {
     const slow =
       1 +
-      loadSlow(this.load) * (1 - 0.12 * this.upgrades.str) +
+      loadSlow(this.usedSlots()) * (1 - 0.12 * this.upgrades.str) +
       0.3 * this.dizzy +
       (this.oil <= 0 ? 0.18 : 0);
     const speedBonus =
@@ -969,6 +1011,12 @@ export class GameSimulation {
     this.stepContIn = false;
     this.hit = 0;
     this.cargo = [];
+    this.ores = [];
+    this.rockHp.clear();
+    this.rocksDone.clear();
+    this.oreHp.clear();
+    this.oresMined.clear();
+    this.swingCd = 0;
     this.bal.b = 0;
     this.bal.v = 0;
     this.bal.fail = 0;
@@ -1330,6 +1378,11 @@ export class GameSimulation {
         return;
       }
     }
+    if (this.prog >= 1 && d > 0 && this.rockBlocks(this.idx + 1)) {
+      this.skillBanner = { text: 'BATU MENGHALANGI! PALU DENGAN KLIK (E)', t: 1.6 };
+      this.hudDirty = true;
+      return;
+    }
     if (this.knockLeft > 0) {
       // Input buffering: tekan naik di akhir terpental -> langsung jalan begitu selesai.
       if (this.knockLeft <= 1) this.queuedDir = d;
@@ -1368,7 +1421,7 @@ export class GameSimulation {
       }
       return;
     }
-    if (this.load >= MAX_LOAD) {
+    if (this.usedSlots() >= MAX_LOAD) {
       if (adjOilItem) {
         this.collectOilAt(adjOilItem.o.k);
         return;
@@ -1404,7 +1457,7 @@ export class GameSimulation {
     ) {
       return;
     }
-    if (this.load <= 0) {
+    if (this.load <= 0 && this.ores.length === 0) {
       this.openStation(null);
       return;
     }
@@ -1414,7 +1467,9 @@ export class GameSimulation {
 
   public doAction(): void {
     if (this.flow !== 'playing' || this.rescue) return;
-    if (this.stationHere() && (this.load > 0 || (!this.adjCrate() && !this.adjOil()))) {
+    if (this.hammerTarget()) {
+      this.hammerHit();
+    } else if (this.stationHere() && (this.load > 0 || this.ores.length > 0 || (!this.adjCrate() && !this.adjOil()))) {
       this.doPut();
     } else if (this.adjOil() && (!this.adjCrate() || this.load >= MAX_LOAD)) {
       const oilAdj = this.adjOil();
@@ -1640,6 +1695,20 @@ export class GameSimulation {
       }
     }
     for (const o of items) this.addToInventory(o, lockMult);
+    // Hasil tambang: harga tetap (tanpa bonus keserakahan), masuk gudang seperti bahan lain lalu dijual di tab Gudang.
+    if (this.ores.length > 0) {
+      for (const kind of ['crystal', 'gold'] as const) {
+        const cnt = this.ores.filter((x) => x === kind).length;
+        if (cnt === 0) continue;
+        const sp = ORE_SPECS[kind];
+        const it = { t: sp.t, q: 1, r: sp.r, n: sp.name, sp: null };
+        const pr = cratePrice(it) * cnt;
+        totalPoints += pr;
+        grouped.set(`ore|${kind}`, { name: sp.name, stars: sp.r, tierLabel: 'tambang', qualityLabel: 'murni', special: null, count: cnt, points: pr });
+        this.addToInventory(it, 1, cnt);
+      }
+      this.ores = [];
+    }
 
     let contractBonus: RecapResult['contractBonus'] = null;
     if (this.activeContract && this.idx >= this.activeContract.targetPos) {
@@ -1831,7 +1900,7 @@ export class GameSimulation {
       this.allyBlock = block;
       if (!this.ally && gameRand() < ALLY_SPAWN_CHANCE) {
         const k = block * ALLY_BLOCK_STEPS + 8 + Math.floor(gameRand() * 40);
-        if (k > this.idx + 3 && k % STATION_INTERVAL !== 0 && !isGapStep(k) && !isCliffStep(k)) {
+        if (k > this.idx + 3 && k % STATION_INTERVAL !== 0 && !isGapStep(k) && !isCliffStep(k) && !isRockStep(k)) {
           this.ally = { state: 'stuck', k };
           this.hudDirty = true;
         }
@@ -1871,6 +1940,116 @@ export class GameSimulation {
     if (!r) return true;
     const l = this.logOf(n);
     return !l || (l.s >= r[0] && l.t >= 1);
+  }
+
+  // ---- Batu penghalang, palu, tambang ----
+  public rockBlocks(k: number): boolean {
+    const n = rockIndexAt(k);
+    return n >= 0 && !this.rocksDone.has(n);
+  }
+
+  // Lontaran/loncatan otomatis tidak boleh menembus batu yang belum dipecahkan.
+  private clampKnockByRock(n: number): number {
+    for (let j = 1; j <= n; j++) {
+      if (this.rockBlocks(this.idx + j)) return j - 1;
+    }
+    return n;
+  }
+
+  private rockHpMax(n: number): number {
+    return ROCK_MATERIALS[rockTier(n)].hp;
+  }
+
+  // Target palu sekarang: batu tepat di atas (menghalangi) atau simpul tambang di dinding pada anak tangga ini.
+  public hammerTarget(): { kind: 'rock' | 'ore'; n: number } | null {
+    if (
+      this.flow !== 'playing' ||
+      this.prog < 1 ||
+      this.picking ||
+      this.putting ||
+      this.fallS ||
+      this.rescue ||
+      this.pushing ||
+      this.knockLeft > 0
+    ) {
+      return null;
+    }
+    const rn = rockIndexAt(this.idx + 1);
+    if (rn >= 0 && !this.rocksDone.has(rn)) return { kind: 'rock', n: rn };
+    const on = oreIndexAt(this.idx);
+    if (on >= 0 && !this.oresMined.has(on)) return { kind: 'ore', n: on };
+    return null;
+  }
+
+  // Klik/ketuk/E: satu ayunan palu. Batas kecepatan kasar agar auto-clicker tidak menembus balance.
+  public hammerHit(): void {
+    const tg = this.hammerTarget();
+    if (!tg || this.swingCd > 0) return;
+    if (tg.kind === 'ore') {
+      const kind = oreKind(tg.n);
+      const spec = ORE_SPECS[kind];
+      if (this.usedSlots() + spec.slots > MAX_LOAD || this.oreSlots() + spec.slots > ORE_MAX_PER_RUN_CARRY_SLOTS) {
+        this.skillBanner = { text: 'TAS TERLALU BERAT UNTUK BONGKAH INI', t: 1.4 };
+        this.hudDirty = true;
+        return;
+      }
+    }
+    this.swingCd = ROCK_CLEAR_COOLDOWN;
+    const dmg = hammerDmg(this.hammerLv);
+    const map = tg.kind === 'rock' ? this.rockHp : this.oreHp;
+    const full = tg.kind === 'rock' ? this.rockHpMax(tg.n) : ORE_SPECS[oreKind(tg.n)].hp;
+    const left = (map.get(tg.n) ?? full) - dmg;
+    this.lastHit = { kind: tg.kind, n: tg.n, seq: this.lastHit.seq + 1, broke: left <= 0, t: 0 };
+    this.addTrauma(0.05);
+    if (left > 0) {
+      map.set(tg.n, left);
+      this.audio.playWoodTap(0.7);
+      this.audio.playThud();
+      this.hudDirty = true;
+      return;
+    }
+    map.delete(tg.n);
+    this.audio.playShatter();
+    this.addTrauma(0.3);
+    this.addHitStop(60);
+    if (tg.kind === 'rock') {
+      this.rocksDone.add(tg.n);
+      this.addLog(`Batu ${ROCK_MATERIALS[rockTier(tg.n)].name} hancur! Jalan terbuka.`);
+      this.skillBanner = { text: 'BATU HANCUR!', t: 1.1 };
+    } else {
+      this.oresMined.add(tg.n);
+      const kind = oreKind(tg.n);
+      this.ores.push(kind);
+      this.addLog(`${ORE_SPECS[kind].name} didapat. Berat! Beban ${this.usedSlots()}/${MAX_LOAD}.`);
+      this.skillBanner = { text: `${ORE_SPECS[kind].name.toUpperCase()} MASUK TAS`, t: 1.3 };
+    }
+    this.hudDirty = true;
+  }
+
+  public buyHammer(): void {
+    if (this.flow !== 'station') return;
+    if (this.hammerLv >= HAMMER_MAX) {
+      this.addLog('Palu sudah level tertinggi.');
+      return;
+    }
+    const next = HAMMER_LEVELS[this.hammerLv + 1];
+    if (this.pts < next.price) {
+      this.addLog(`Koin tidak cukup untuk ${next.name} (● ${next.price}).`);
+      return;
+    }
+    this.pts -= next.price;
+    this.hammerLv++;
+    this.save();
+    this.audio.playWoodTap(0.9);
+    this.audio.playThud();
+    this.addLog(`Pandai Besi: ${next.name} ditempa (-● ${next.price}).`);
+    this.hudDirty = true;
+  }
+
+  // Hasil tambang di tas lepas bila terbakar lava / jatuh: satu bongkah hilang.
+  private loseOre(): void {
+    const o = this.ores.pop();
+    if (o) this.addLog(`${ORE_SPECS[o].name} terlepas dari tas dan hilang!`);
   }
 
   // Jurang yang bisa didorong balok-nya dari posisi sekarang (pemain tepat di bawah balok), atau -1.
@@ -2137,7 +2316,7 @@ export class GameSimulation {
     this.prog = 1;
     this.queuedDir = 0;
     this.holdDir = 0;
-    this.knockLeft = Math.max(0, n);
+    this.knockLeft = this.clampKnockByRock(Math.max(0, n));
     this.hopT = 0;
     this.lavaPushTo = Math.min(this.lavaStep, this.idx + this.knockLeft - LAVA_POST_HIT_GAP);
   }
@@ -2212,6 +2391,7 @@ export class GameSimulation {
     }
 
     this.clearInputs();
+    this.loseOre();
     const dropCount = Math.min(2, this.cargo.length);
     if (dropCount > 0) {
       const rawLost = this.cargo.splice(this.cargo.length - dropCount, dropCount);
@@ -2384,6 +2564,7 @@ export class GameSimulation {
         f.tm = 0;
         this.audio.playThud();
         this.flashKey++;
+        this.loseOre();
         const dropCount = Math.max(1, Math.ceil(this.load * 0.5));
         const rawLost = this.cargo.splice(this.load - dropCount, dropCount);
         f.lost = [];
@@ -2631,6 +2812,8 @@ export class GameSimulation {
       }
     }
 
+    if (this.swingCd > 0) this.swingCd = Math.max(0, this.swingCd - dt);
+    if (this.lastHit.t < 99) this.lastHit.t += dt;
     this.updateKnockback(dt);
     this.updateOil(dt);
 
@@ -2728,22 +2911,28 @@ export class GameSimulation {
     const adj = this.adjCrate();
     const adjOilItem = this.adjOil();
     const stn = this.stationHere();
-    const canTake = Boolean(adj && this.load < MAX_LOAD);
+    const canTake = Boolean(adj && this.usedSlots() < MAX_LOAD);
     const canTakeOil = Boolean(adjOilItem);
     const pushable = this.pushableGap() >= 0 && !adj;
+    const hTarget = this.hammerTarget();
     const freeable = this.allyReachable() && !adj;
     const canAct = Boolean(
+      hTarget ||
       pushable ||
       freeable ||
       (this.flow === 'playing' &&
         stn &&
-        (this.load > 0 || (!adj && !adjOilItem)) &&
+        (this.load > 0 || this.ores.length > 0 || (!adj && !adjOilItem)) &&
         this.prog >= 1 &&
         !this.putting &&
         !this.fallS &&
         !this.picking),
     );
-    const actLabel = freeable
+    const actLabel = hTarget
+      ? hTarget.kind === 'rock'
+        ? 'PALU BATU (E / KLIK)'
+        : 'TAMBANG (E / KLIK)'
+      : freeable
       ? 'BEBASKAN (E)'
       : pushable
       ? 'DORONG (E)'
@@ -2752,6 +2941,33 @@ export class GameSimulation {
         ? 'TARUH & REKAP (E)'
         : 'POS / KONTRAK (U)'
       : 'POS (U)';
+
+    let mine: HudSnapshot['mine'] = null;
+    if (hTarget) {
+      if (hTarget.kind === 'rock') {
+        const tier = rockTier(hTarget.n);
+        const full = ROCK_MATERIALS[tier].hp;
+        const left = this.rockHp.get(hTarget.n) ?? full;
+        mine = {
+          kind: 'rock',
+          name: `Batu ${ROCK_MATERIALS[tier].name}`,
+          frac: Math.max(0, left / full),
+          clicks: Math.max(1, Math.ceil(left / hammerDmg(this.hammerLv))),
+          tier,
+        };
+      } else {
+        const kind = oreKind(hTarget.n);
+        const full = ORE_SPECS[kind].hp;
+        const left = this.oreHp.get(hTarget.n) ?? full;
+        mine = {
+          kind: 'ore',
+          name: ORE_SPECS[kind].name,
+          frac: Math.max(0, left / full),
+          clicks: Math.max(1, Math.ceil(left / hammerDmg(this.hammerLv))),
+          tier: kind === 'gold' ? 1 : 0,
+        };
+      }
+    }
 
     const lavaGapSteps = Math.max(0, +this.getLavaGapSteps().toFixed(1));
     const lavaDistMeters = +(lavaGapSteps * STEP_H).toFixed(1);
@@ -2819,8 +3035,11 @@ export class GameSimulation {
       catalog: this.catalog,
       achievements: this.achievements,
       stats: this.stats,
-      load: this.load,
+      load: this.usedSlots(),
       maxLoad: MAX_LOAD,
+      oreCount: this.ores.length,
+      hammerLv: this.hammerLv,
+      mine,
       weightKg: Math.round(this.totalWeight() * 3),
       balanceActive,
       showLoadTip: this.loadTip,
@@ -3030,6 +3249,63 @@ export class GameSimulation {
         const nn = gapNear(this.idx);
         const r = nn >= 0 ? gapRange(nn) : null;
         if (r) this.bridges.set(nn, { s: r[0], from: r[0], t: 1 });
+        break;
+      }
+      case 'rockTp': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        let found = -1;
+        for (let m = 0; m < 80 && found < 0; m++) if (rockStep(m) !== null && rockTier(m) === Math.floor(n)) found = m;
+        if (found < 0) {
+          for (let m = 0; m < 80 && found < 0; m++) if (rockStep(m) !== null) found = m;
+        }
+        const rs = found >= 0 ? rockStep(found) : null;
+        if (rs !== null) {
+          const target = rs - 1;
+          this.idx = target;
+          this.from = target;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+          this.lavaStep = Math.max(LAVA_START_STEP, target - 40);
+          this.lavaActive = false;
+          this.lavaHitCooldown = 0;
+          this.rocksDone.delete(found);
+          this.rockHp.delete(found);
+          this.world.ensureChunks(target + 20);
+          this.addLog(`DEV: batu ${ROCK_MATERIALS[rockTier(found)].name} di tangga ${rs}.`);
+        }
+        this.hudDirty = true;
+        break;
+      }
+      case 'oreTp': {
+        this.stopDevScenes();
+        this.ensurePlayingForDev();
+        const want: OreKind = Math.floor(n) === 1 ? 'gold' : 'crystal';
+        let found = -1;
+        for (let m = 0; m < 120 && found < 0; m++) if (oreStep(m) !== null && oreKind(m) === want) found = m;
+        const os = found >= 0 ? oreStep(found) : null;
+        if (os !== null) {
+          this.idx = os;
+          this.from = os;
+          this.prog = 1;
+          this.moveDir = 1;
+          this.stepId++;
+          this.lavaStep = Math.max(LAVA_START_STEP, os - 40);
+          this.lavaActive = false;
+          this.lavaHitCooldown = 0;
+          this.oresMined.delete(found);
+          this.oreHp.delete(found);
+          this.world.ensureChunks(os + 20);
+          this.addLog(`DEV: simpul ${ORE_SPECS[want].name} di tangga ${os}.`);
+        }
+        this.hudDirty = true;
+        break;
+      }
+      case 'hammerSet': {
+        this.hammerLv = Math.max(0, Math.min(HAMMER_MAX, Math.floor(n)));
+        this.save();
+        this.hudDirty = true;
         break;
       }
       case 'cliffTp': {

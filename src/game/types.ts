@@ -134,6 +134,7 @@ export interface SaveDataV2 {
   catalog: Record<string, CatalogEntry>;
   achievements: AchievementId[];
   stats: LifetimeStats;
+  hammer?: number; // level palu Pandai Besi (default 0)
   runHistory: RunHistoryEntry[]; // P19: maks RUN_HISTORY_MAX entri terakhir (migrasi default kosong)
 }
 
@@ -419,8 +420,11 @@ export interface HudSnapshot {
   catalog: Record<string, CatalogEntry>;
   achievements: AchievementId[];
   stats: LifetimeStats;
-  load: number;
+  load: number; // ruang beban terpakai (peti + tambang)
   maxLoad: number;
+  oreCount: number;
+  hammerLv: number;
+  mine: { kind: 'rock' | 'ore'; name: string; frac: number; clicks: number; tier: number } | null;
   weightKg: number;
   balanceActive: boolean;
   showLoadTip: boolean;

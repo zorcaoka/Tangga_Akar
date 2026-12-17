@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, achievementValue, upgradeMax, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
+import { ACHIEVEMENTS, achievementValue, upgradeMax, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp, HAMMER_MAX } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
@@ -52,7 +52,12 @@ export function createDefaultSave(): SaveDataV2 {
     achievements: [],
     stats: createDefaultStats(),
     runHistory: [],
+    hammer: 0,
   };
+}
+
+function sanitizeHammer(raw: unknown): number {
+  return clamp(Math.floor(Number(raw) || 0), 0, HAMMER_MAX);
 }
 
 function sanitizeHistory(raw: unknown): RunHistoryEntry[] {
@@ -220,6 +225,7 @@ export function loadSaveData(): SaveDataV2 {
           achievements: sanitizeAchievements(parsed.achievements, best, stats, Object.keys(sanitizeCatalog(parsed.catalog)).length),
           stats,
           runHistory: sanitizeHistory((parsed as Partial<SaveDataV2>).runHistory),
+          hammer: sanitizeHammer((parsed as Partial<SaveDataV2>).hammer),
         };
       }
     }
@@ -367,6 +373,7 @@ export function importSaveJson(text: string): string | null {
     achievements: sanitizeAchievements(p.achievements, best, stats, Object.keys(sanitizeCatalog(p.catalog)).length),
     stats,
     runHistory: sanitizeHistory(p.runHistory),
+    hammer: sanitizeHammer(p.hammer),
   };
   persistSaveData(clean);
   return storageFailed ? 'Penyimpanan peramban diblokir; impor tidak bisa disimpan.' : null;

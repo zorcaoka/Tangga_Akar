@@ -219,6 +219,26 @@ export function DevPanel({
             <button type="button" onClick={() => engine?.dev('cliffTp')}>
               Ke tebing samping
             </button>
+            {[0, 1, 2, 3, 4].map((t) => (
+              <button key={`rk${t}`} type="button" onClick={() => engine?.dev('rockTp', t)}>
+                Ke batu material {t + 1}
+              </button>
+            ))}
+            <button type="button" onClick={() => engine?.dev('oreTp', 0)}>
+              Ke tambang kristal
+            </button>
+            <button type="button" onClick={() => engine?.dev('oreTp', 1)}>
+              Ke tambang emas
+            </button>
+            <button type="button" onClick={() => engine?.dev('hammerSet', 0)}>
+              Palu level 0
+            </button>
+            <button type="button" onClick={() => engine?.dev('hammerSet', 3)}>
+              Palu level 3
+            </button>
+            <button type="button" onClick={() => engine?.dev('hammerSet', 5)}>
+              Palu level maks
+            </button>
             <button type="button" onClick={() => engine?.dev('tired')}>
               Paksa capek
             </button>

@@ -59,6 +59,7 @@ import {
 import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
 import { createWorldMaterials } from './materials';
 import { RootBridges } from './bridge';
+import { RockField } from './rocks';
 import { AllyFx } from './ally';
 import { GameSimulation } from './simulation';
 import { loadSaveData } from './storage';
@@ -132,6 +133,7 @@ export class GameEngine {
   private readonly cyclops: CyclopsWatcher;
   private readonly crates: CrateManager;
   private readonly bridges: RootBridges;
+  private readonly rocks: RockField;
   private readonly allyFx: AllyFx;
   private readonly world: WorldManager;
   private readonly hero: Hero2D;
@@ -297,6 +299,7 @@ void main(){
 
     this.crates = new CrateManager(this.scene, this.textures, () => this.audio.playWoodTap(0.7));
     this.bridges = new RootBridges(this.scene, this.materials);
+    this.rocks = new RockField(this.scene);
     this.allyFx = new AllyFx(this.scene);
     this.world = new WorldManager(
       this.scene,
@@ -1016,6 +1019,7 @@ void main(){
       this.crates.update(activeDt, this.elapsed, this.sim.idx);
       this.updateAmbientAudio(isPlaying);
       this.bridges.update(this.sim.idx, this.sim.bridges);
+      this.rocks.update(activeDt, this.sim);
       this.allyFx.update(this.elapsed, this.sim.ally, this.lamp.position);
       if (isPlaying && this.sim.lavaActive && !this.sim.fallS) {
         const gap = this.sim.getLavaGapSteps();
@@ -1318,6 +1322,16 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public hammerClick(): void {
+    this.sim.hammerHit();
+    this.pushHudIfNeeded();
+  }
+
+  public buyHammer(): void {
+    this.sim.buyHammer();
+    this.pushHudIfNeeded();
+  }
+
   public doAction(): void {
     this.sim.doAction();
     this.pushHudIfNeeded();
@@ -1442,6 +1456,7 @@ void main(){
     this.world.dispose();
     this.crates.dispose();
     this.bridges.dispose();
+    this.rocks.dispose();
     this.allyFx.dispose();
     this.drops.dispose();
     this.bats.dispose();

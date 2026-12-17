@@ -11,6 +11,12 @@ import {
   STATION_INTERVAL,
   STEP_DIST,
   CONSUMABLES,
+  HAMMER_LEVELS,
+  HAMMER_MAX,
+  ORE_SPECS,
+  ROCK_MATERIALS,
+  oreClicks,
+  rockClicks,
   CONSUMABLE_BY_ID,
   CRATE_TIERS,
   type ConsumableId,
@@ -126,6 +132,9 @@ function createInitialHud(): HudSnapshot {
     stats: { ...saved.stats },
     load: 0,
     maxLoad: 16,
+    oreCount: 0,
+    hammerLv: saved.hammer ?? 0,
+    mine: null,
     weightKg: 0,
     balanceActive: false,
     showLoadTip: false,
@@ -289,7 +298,7 @@ export default function App() {
   const [invMulti, setInvMulti] = useState<number[]>([]);
   const invLongRef = useRef(false);
   const invTimerRef = useRef(0);
-  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop'>('gudang');
+  const [stTab, setStTab] = useState<'rekap' | 'kontrak' | 'gudang' | 'shop' | 'pandai'>('gudang');
   const [homeTab, setHomeTab] = useState<'craft' | 'skill' | 'simpan'>('craft');
   const [homeSel, setHomeSel] = useState<string | null>(null);
   const [homeMat, setHomeMat] = useState<string | null>(null);
@@ -1365,7 +1374,31 @@ export default function App() {
 
   return (
     <>
-      <div ref={canvasHostRef} className="canvas-host" aria-hidden="true" />
+      <div
+        ref={canvasHostRef}
+        className="canvas-host"
+        aria-hidden="true"
+        onPointerDown={() => {
+          // Klik/ketuk di mana saja = ayunan palu bila ada batu/tambang di depan (tidak berefek lain).
+          if (hud.mine) {
+            engineRef.current?.unlockAudio();
+            engineRef.current?.hammerClick();
+          }
+        }}
+      />
+
+      {hud.mine && (
+        <div id="mineBar" role="status" aria-live="polite">
+          <div className="mb-name">
+            {hud.mine.kind === 'rock' ? '⛏ ' : '◆ '}
+            {hud.mine.name.toUpperCase()} · {hud.mine.clicks} klik lagi
+          </div>
+          <div className="mb-track">
+            <div className="mb-fill" style={{ width: `${Math.round(hud.mine.frac * 100)}%` }} />
+          </div>
+          <div className="mb-hint">Klik / ketuk layar atau tekan E cepat-cepat</div>
+        </div>
+      )}
 
       {/* Top-center step, distance & next POS indicator */}
       <div
@@ -2186,6 +2219,9 @@ export default function App() {
               <button type="button" role="tab" aria-selected={stTab === 'shop'} className={stTab === 'shop' ? 'on' : ''} onClick={() => setStTab('shop')}>
                 SHOP
               </button>
+              <button type="button" role="tab" aria-selected={stTab === 'pandai'} className={stTab === 'pandai' ? 'on' : ''} onClick={() => setStTab('pandai')}>
+                PANDAI BESI
+              </button>
             </div>
 
             {stTab === 'rekap' && hud.recap && (
@@ -2325,6 +2361,69 @@ export default function App() {
                 </div>
               ))}
             </div>
+            )}
+
+            {stTab === 'pandai' && (
+              <div id="upShop">
+                <div className="stockHead">
+                  <span>PANDAI BESI · PALU</span>
+                  <span>Koin ● {hud.pts}</span>
+                </div>
+                <div className="stockItem">
+                  <div className="row stock">
+                    <div className="stockInfoBtn">
+                      <span>
+                        {HAMMER_LEVELS[hud.hammerLv].name} <em>Lv {hud.hammerLv}/{HAMMER_MAX}</em>
+                        <small>Kikis {HAMMER_LEVELS[hud.hammerLv].dmg} nyawa batu per klik</small>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={hud.hammerLv >= HAMMER_MAX || hud.pts < (HAMMER_LEVELS[hud.hammerLv + 1]?.price ?? 0)}
+                      onClick={() => engineRef.current?.buyHammer()}
+                    >
+                      {hud.hammerLv >= HAMMER_MAX
+                        ? 'MAKS'
+                        : `TEMPA ${HAMMER_LEVELS[hud.hammerLv + 1].name.toUpperCase()} ● ${HAMMER_LEVELS[hud.hammerLv + 1].price}`}
+                    </button>
+                  </div>
+                </div>
+                <div className="stockHead">
+                  <span>KLIK YANG DIBUTUHKAN</span>
+                </div>
+                {ROCK_MATERIALS.map((m, i) => (
+                  <div className="stockItem" key={m.name}>
+                    <div className="row stock">
+                      <div className="stockInfoBtn">
+                        <span>
+                          {m.name}
+                          <small>
+                            {rockClicks(i, hud.hammerLv)} klik
+                            {hud.hammerLv < HAMMER_MAX ? ` → ${rockClicks(i, hud.hammerLv + 1)} dengan palu berikutnya` : ''}
+                          </small>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div className="stockHead">
+                  <span>TAMBANG DI DINDING POHON</span>
+                </div>
+                {(['crystal', 'gold'] as const).map((k) => (
+                  <div className="stockItem" key={k}>
+                    <div className="row stock">
+                      <div className="stockInfoBtn">
+                        <span>
+                          {ORE_SPECS[k].name}
+                          <small>
+                            {oreClicks(k, hud.hammerLv)} klik · berat {ORE_SPECS[k].weight} · makan {ORE_SPECS[k].slots} ruang tas
+                          </small>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
 
             {stTab === 'shop' && (
