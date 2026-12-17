@@ -5,6 +5,7 @@ import {
   DEV_OIL_PRESETS,
   DEV_STORAGE_PREFIX,
   DEV_TELEPORT_PRESETS,
+  GAME_COMMIT,
   GAME_VERSION,
 } from './game/constants';
 import type { GameEngine } from './game/engine';
@@ -85,7 +86,7 @@ export function DevPanel({
     >
       <div className="dev-head">
         <div>
-          <h2>PANEL DEV · {GAME_VERSION}</h2>
+          <h2>PANEL DEV · {GAME_VERSION} · #{GAME_COMMIT}</h2>
           <span className="dev-flow">Alur: {FLOW_LABELS[flow]}</span>
           <span className="dev-flow">Render: {engine?.getRenderInfo() ?? '-'}</span>
         </div>

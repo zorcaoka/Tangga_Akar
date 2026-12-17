@@ -3,11 +3,24 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {execSync} from 'child_process';
+
+// Nomor commit untuk label versi di Panel Dev. Tanpa git (mis. build di luar repo) jatuh ke 'tanpa-git'.
+function readCommit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', {stdio: ['ignore', 'pipe', 'ignore']}).toString().trim() || 'tanpa-git';
+  } catch {
+    return 'tanpa-git';
+  }
+}
 
 export default defineConfig(() => {
   return {
     // Path relatif agar aset bisa dimuat dari subpath (mis. hosting di /nama-game/).
     base: './',
+    define: {
+      __GIT_COMMIT__: JSON.stringify(readCommit()),
+    },
     plugins: [
       react(),
       tailwindcss(),
