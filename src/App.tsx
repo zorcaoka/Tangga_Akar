@@ -349,6 +349,8 @@ export default function App() {
   const lavaPctRef = useRef<HTMLSpanElement | null>(null);
   const pkRef = useRef<HTMLDivElement | null>(null);
   const mineRingRef = useRef<HTMLDivElement | null>(null);
+  const oreTipRef = useRef<HTMLDivElement | null>(null);
+  const oreTipTextRef = useRef('');
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
@@ -615,6 +617,20 @@ export default function App() {
         cache.fallsTop = ft;
         fallsEl.style.top = `${ft.toFixed(1)}px`;
       }
+    }
+
+    const oreEl = oreTipRef.current;
+    if (oreEl) {
+      const on = isPlaying && overlay.oreTipOn;
+      if (on) {
+        oreEl.style.left = `${clamp(overlay.oreTipX, 110, Math.max(110, vw - 110)).toFixed(1)}px`;
+        oreEl.style.top = `${overlay.oreTipY.toFixed(1)}px`;
+        if (oreTipTextRef.current !== overlay.oreTipText) {
+          oreTipTextRef.current = overlay.oreTipText;
+          oreEl.textContent = overlay.oreTipText;
+        }
+      }
+      if (oreEl.classList.contains('hide') === on) oreEl.classList.toggle('hide', !on);
     }
 
     const ring = mineRingRef.current;
@@ -1397,6 +1413,8 @@ export default function App() {
           }
         }}
       />
+
+      <div ref={oreTipRef} id="oreTip" className="hide" aria-hidden="true" />
 
       {/* Jumlah pukulan tersisa: angka + cincin progres di atas batu/simpul, tanpa kotak */}
       <div ref={mineRingRef} id="mineRing" className="hide" role="status" aria-live="polite">

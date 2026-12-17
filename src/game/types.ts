@@ -369,6 +369,10 @@ export interface OverlayFrameData {
   mineOn: boolean;
   mineX: number;
   mineY: number;
+  oreTipOn: boolean;
+  oreTipX: number;
+  oreTipY: number;
+  oreTipText: string;
 }
 
 export interface GameOverStats {

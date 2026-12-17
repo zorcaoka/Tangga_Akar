@@ -4,6 +4,7 @@ import { AudioEngine } from './audio';
 import {
   CRATE_BASE_SIZE,
   CRATE_TIERS,
+  ORE_SPECS,
   type ConsumableId,
   FIXED_DT,
   getAltitudeTier,
@@ -968,6 +969,23 @@ void main(){
 
     const nearTip = tips[0] ?? null;
 
+    let oreTipOn = false;
+    let oreTipX = 0;
+    let oreTipY = 0;
+    let oreTipText = '';
+    const no = active && !this.sim.fallS ? this.sim.nearbyOre() : null;
+    if (no && this.rocks.labelPos('ore', no.n, this.tmpTip)) {
+      this.tmpTip.y += 0.5;
+      this.tmpTip.project(this.camera);
+      if (this.tmpTip.z <= 1 && Math.abs(this.tmpTip.x) <= 1.05 && Math.abs(this.tmpTip.y) <= 1) {
+        oreTipOn = true;
+        oreTipX = ((this.tmpTip.x + 1) / 2) * window.innerWidth;
+        oreTipY = ((1 - this.tmpTip.y) / 2) * window.innerHeight;
+        const sp = ORE_SPECS[no.kind];
+        oreTipText = `◆ ${sp.name.toUpperCase()}\nBisa ditambang · ${no.dist === 0 ? 'klik / E' : no.dist > 0 ? `${no.dist} tangga lagi` : 'di belakangmu'}\nBerat: ${sp.slots} ruang tas`;
+      }
+    }
+
     let mineOn = false;
     let mineX = 0;
     let mineY = 0;
@@ -998,6 +1016,10 @@ void main(){
       mineOn,
       mineX,
       mineY,
+      oreTipOn,
+      oreTipX,
+      oreTipY,
+      oreTipText,
     };
   }
 

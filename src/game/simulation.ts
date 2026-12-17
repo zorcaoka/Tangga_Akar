@@ -2026,6 +2026,16 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
+  // Simpul tambang terdekat yang belum digali di sekitar pemain (untuk tool tip), atau null.
+  public nearbyOre(): { n: number; kind: OreKind; dist: number } | null {
+    if (this.flow !== 'playing') return null;
+    for (let d = -1; d <= 10; d++) {
+      const n = oreIndexAt(this.idx + d);
+      if (n >= 0 && !this.oresMined.has(n)) return { n, kind: oreKind(n), dist: d };
+    }
+    return null;
+  }
+
   public buyHammer(): void {
     if (this.flow !== 'station') return;
     if (this.hammerLv >= HAMMER_MAX) {

@@ -3103,3 +3103,22 @@ html:not([data-text-scale='0']) #home {
   color: #fff;
   text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
 }
+
+/* Tool tip simpul tambang */
+#oreTip {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  padding: 4px 8px;
+  max-width: 260px;
+  background: #000;
+  color: #fff;
+  border: 2px solid #fff;
+  font: 10px/1.35 'Silkscreen', monospace;
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+  z-index: 19;
+}
+#oreTip.hide {
+  display: none;
+}
