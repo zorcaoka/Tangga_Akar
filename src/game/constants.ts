@@ -43,6 +43,9 @@ export const HITSTOP_LAND_MS = 45;
 export const HITSTOP_LAVA_MS = 85; // jeda singkat saat terkena lava
 
 // Resolusi dinamis: bila rata-rata frame lambat, render lebih kasar (piksel lebih besar)
+// Resolusi dinamis mengubah ukuran piksel 1-bit saat FPS turun, dan itu terlihat sebagai grafik rusak.
+// Dimatikan secara bawaan; aktifkan untuk uji dengan menambahkan ?dynres pada URL.
+export const DYNRES_ENABLED = false;
 export const DYNRES_SCALES = [1, 1.35, 1.8]; // pengali ukuran piksel per tingkat
 export const DYNRES_WINDOW_FRAMES = 90;
 export const DYNRES_WARMUP_FRAMES = 150;

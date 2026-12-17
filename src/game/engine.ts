@@ -21,6 +21,7 @@ import {
   CLIFF_SLIP_EVERY_MIN,
   CLIFF_TIRED_IDLE_SEC,
   TIRED_IDLE_SEC,
+  DYNRES_ENABLED,
   DYNRES_FAST_DT,
   DYNRES_SCALES,
   DYNRES_SLOW_DT,
@@ -104,6 +105,8 @@ export class GameEngine {
   private sqPrevHit = 0;
   private lastLavaCd = 0;
   private readonly tmpGlow = new THREE.Vector3();
+  private readonly dynEnabled =
+    DYNRES_ENABLED || (typeof location !== 'undefined' && location.search.includes('dynres'));
   private dynLevel = 0;
   private dynFastNeeded = 3; // jendela cepat berturut-turut sebelum resolusi dinaikkan lagi
   private dynAcc = 0;
@@ -372,7 +375,7 @@ void main(){
 
   // Resolusi dinamis: turunkan resolusi internal bila FPS jatuh, naikkan lagi bila stabil.
   private sampleDynamicResolution(rawDt: number): void {
-    if (this.isSoftwareGl || this.disposed || document.hidden) return;
+    if (!this.dynEnabled || this.isSoftwareGl || this.disposed || document.hidden) return;
     this.dynFrames++;
     if (this.dynFrames < DYNRES_WARMUP_FRAMES) return;
     this.dynAcc += Math.min(rawDt, 0.1);
