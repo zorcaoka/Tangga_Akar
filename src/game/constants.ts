@@ -45,7 +45,7 @@ export const OIL_PICKUP_AMOUNT = 45;
 export const OIL_DRAIN_MOVE = 1.9;
 export const OIL_DRAIN_IDLE = 1.1;
 export const OIL_DRAIN_PER_CRATE = 0.025;
-export const RUN_FALL_LIMIT = 4; // jatuh ke-4 dalam satu run = diselamatkan Cyclops
+export const RUN_FALL_LIMIT = 4; // 4 kali terbakar lava = game over; jatuh ke-4 dari tangga = diselamatkan Cyclops ke checkpoint
 
 // Camera screen-shake & hit-stop constants
 export const SHAKE_MAX_OFFSET = 0.34;

@@ -287,6 +287,8 @@ export interface HeroPoseInput {
   cling?: number;
   tired?: number;
   slip?: number;
+  // Lemas saat dibawa tangan Cyclops (0..1): kepala terkulai, badan condong, kaki menggantung.
+  limp?: number;
   contIn?: boolean;
   contOut?: boolean;
   sizes: number[];

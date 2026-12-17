@@ -99,6 +99,7 @@ export class GameEngine {
   private readonly isSoftwareGl: boolean;
   private cling = 0;
   private tiredK = 0;
+  private limpK = 0;
   private slipK = 0;
   private slipT = -1;
   private slipNext = 4;
@@ -737,6 +738,7 @@ void main(){
         cling: this.cling,
         tired: this.tiredK,
         slip: this.slipK,
+        limp: this.limpK,
         contIn: this.sim.stepContIn,
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
@@ -838,6 +840,9 @@ void main(){
       const thr = inCliff ? CLIFF_TIRED_IDLE_SEC : TIRED_IDLE_SEC;
       const tiredTarget = this.sim.flow === 'playing' ? clamp((this.sim.idleT - thr) / 1.5, 0, 1) : 0;
       this.tiredK += (tiredTarget - this.tiredK) * Math.min(1, dt * 3);
+      const rs = this.sim.rescue?.stage;
+      const limpTarget = rs === 'lift' || rs === 'carry' || rs === 'place' ? 1 : 0;
+      this.limpK += (limpTarget - this.limpK) * Math.min(1, dt * 5);
       if (this.slipT >= 0) {
         this.slipT += dt;
         const u = this.slipT / CLIFF_SLIP_DUR;

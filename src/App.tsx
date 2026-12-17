@@ -1460,7 +1460,7 @@ export default function App() {
         </div>
       )}
 
-      <div id="story" className={hud.storyText ? 'on' : ''}>
+      <div id="story" className={hud.storyText && !tutActive ? 'on' : ''}>
         {hud.storyText ?? ''}
       </div>
 
@@ -2566,6 +2566,11 @@ export default function App() {
           <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
             <div className="home-box">
               <h2>RUMAH</h2>
+              {hud.stats.alliesSaved > 0 && (
+                <small className="home-residents">
+                  Penghuni: {'✦'.repeat(Math.min(5, hud.stats.alliesSaved))} kunang-kunang ×{hud.stats.alliesSaved} (sahabat yang kau bebaskan)
+                </small>
+              )}
               <p className="home-sub">Tenang. Lava terhenti selama di Rumah. Lentera terisi penuh.</p>
               <div className="home-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
@@ -2982,8 +2987,11 @@ export default function App() {
               <div id="goRecord" className="new">REKOR BARU!</div>
             ) : (
               <div id="goRecord">
-                Kurang {Math.max(1, hud.gameOverStats.bestBefore - hud.gameOverStats.maxStepSession)} anak
-                tangga dari rekor
+                {hud.gameOverStats.bestBefore > hud.gameOverStats.maxStepSession
+                  ? `Kurang ${hud.gameOverStats.bestBefore - hud.gameOverStats.maxStepSession} anak tangga dari rekor`
+                  : hud.gameOverStats.bestBefore > 0
+                    ? 'Menyamai rekor terbaikmu'
+                    : 'Belum ada rekor. Naiklah lebih tinggi!'}
               </div>
             )}
             <div className="stats" id="goStats">

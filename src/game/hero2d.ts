@@ -1296,8 +1296,16 @@ export class Hero2D {
     }
     if (hb > 0) lean = lerp(lean, 0.04 + Math.sin(t * 9) * 0.03, hb);
     if (de > 0) lean += 0.32 * de + Math.sin(t * 31) * 0.015 * de;
+    const limpK = clamp(c.limp ?? 0, 0, 1);
+    if (limpK > 0) lean = lerp(lean, 0.3 + Math.sin(t * 1.7) * 0.04, limpK);
 
-    for (const l of legs) {
+    for (const [li, l] of legs.entries()) {
+      if (limpK > 0) {
+        // Kaki menggantung lemas dan berayun pelan.
+        const sway = Math.sin(t * 1.9 + li * 1.6) * 4;
+        l.a[0] = lerp(l.a[0], hip[0] + 2 + li * 4 + sway, limpK);
+        l.a[1] = lerp(l.a[1], hip[1] - (L1 + L2) * 0.9, limpK);
+      }
       const r = solveIK(
         hip[0],
         hip[1],
@@ -1327,7 +1335,7 @@ export class Hero2D {
     const dizzyOff = rot(Math.sin(t * 3.2 + 1) * 3 * dz, 0, pa);
     const hc: [number, number] = [
       Math.round(neck[0] + headOff[0] + headShiftOff[0] + dizzyOff[0]),
-      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1] - tiredK * 2.5),
+      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1] - tiredK * 2.5 - limpK * 6),
     ];
     const HP = (u: number, v: number): [number, number] => {
       const [x, y] = rot(u, v, phi);

@@ -3122,3 +3122,21 @@ html:not([data-text-scale='0']) #home {
 #tutorial small { font: 11px 'Silkscreen', monospace; opacity: 0.75; }
 #tutorial p { font: 20px/1.15 'VT323', monospace; margin: 3px 0 6px; }
 #tutorial button { font: 12px 'Silkscreen', monospace; background: #000; color: #fff; border: 1px solid #fff; padding: 4px 12px; min-height: 32px; cursor: pointer; }
+
+/* Layar pendek (HP landscape / teks besar): kotak game over dan modal boleh digulir. */
+#gameover .box { max-height: 94vh; max-height: 94dvh; overflow-y: auto; }
+
+/* Tutorial di layar pendek: pindah ke bawah-tengah agar tidak menutupi HUD dan hati. */
+@media (max-height: 500px) {
+  #tutorial { top: auto; bottom: 14px; width: min(60vw, 380px); }
+  #tutorial p { font-size: 18px; margin: 2px 0 4px; }
+}
+
+/* HP sempit: rapatkan tombol kanan atas agar tidak menimpa kotak langkah di tengah. */
+@media (max-width: 480px) {
+  #topR { gap: 4px; right: 8px; }
+  #topR button { min-width: 34px; min-height: 40px; padding: 0 5px; box-shadow: 2px 2px 0 #fff; }
+  #topR #best { font-size: 13px; }
+}
+
+.home-residents { display: block; font: 16px/1.1 'VT323', monospace; opacity: 0.85; margin: 2px 0 6px; }
