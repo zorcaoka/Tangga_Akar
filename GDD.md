@@ -1,6 +1,6 @@
 # GDD — Tangga Akar
 
-Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.4** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
+Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.5** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
 
 > Catatan versi: bagian Changelog memuat riwayat lengkap. Bagian ADR-001 sampai ADR-006 ditulis untuk v1.x; ADR-006 (Cyclops kosmetik) sebagian digantikan ADR-009.
 
@@ -58,6 +58,9 @@ Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan"
 ---
 
 ## 4. Changelog
+
+### V2.5 (Animasi palu, indikator pukulan)
+- Hero mengayun palu setiap klik (hantam saat klik, terangkat lagi saat menunggu). Jumlah pukulan tersisa tampil sebagai angka `Nx` dengan cincin progres di atas batu/simpul (tanpa kotak).
 
 ### V2.4 (Lava naik 5 tangga, batu, palu, tambang)
 - Lava kini melempar pemain naik 5 tangga (bukan mundur 3). Dagang/suap Cyclops dihapus seluruhnya (Cyclops tetap menatap dan menyelamatkan).
@@ -211,7 +214,7 @@ Pengaturan pemain (`tangga-akar-prefs`) dan skor harian (`tangga-akar-daily-v1`)
 
 - **Berikutnya (butuh perangkat dan pemain nyata)**:
   - Playtest di HP nyata: FPS, keterbacaan hero, kehalusan dither, ornamen, hit stop dan getar.
-  - Playtest balance: amukan ×2,4, surut 85%, bobot hadiah suap, tebing 0,6×, harga skill, hadiah achievement.
+  - Playtest balance: amukan ×2,4, surut 85%, kekerasan batu dan harga palu, kelangkaan/harga tambang, tebing 0,6×, harga skill, hadiah achievement.
   - Verifikasi visual retak peti rapuh dan tanda di punggung hero pada layar nyata.
 - **Setelah itu**:
   - Mitra sebagai penghuni Rumah yang berfungsi (kini hanya daftar), dan jenis mitra lain (tupai).

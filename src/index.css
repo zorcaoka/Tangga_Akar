@@ -3065,34 +3065,41 @@ html:not([data-text-scale='0']) #home {
 
 .home-residents { display: block; font: 16px/1.1 'VT323', monospace; opacity: 0.85; margin: 2px 0 6px; }
 
-/* Batu penghalang / tambang: bar nyawa */
-#mineBar {
+/* Batu penghalang / tambang: cincin jumlah pukulan di atas target */
+#mineRing {
   position: fixed;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  min-width: 220px;
-  max-width: 86vw;
-  padding: 8px 12px;
-  background: #000;
-  color: #fff;
-  border: 2px solid #fff;
-  box-shadow: 3px 3px 0 #fff;
-  font: 14px 'Silkscreen', monospace;
-  text-align: center;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
   pointer-events: none;
   z-index: 20;
 }
-#mineBar .mb-track {
-  height: 10px;
-  margin: 6px 0 4px;
-  border: 2px solid #fff;
+#mineRing.hide {
+  display: none;
 }
-#mineBar .mb-fill {
-  height: 100%;
-  background: #fff;
+#mineRing svg {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 2px #000);
 }
-#mineBar .mb-hint {
-  font-size: 10px;
-  opacity: 0.8;
+#mineRing .mr-bg {
+  fill: rgba(0, 0, 0, 0.35);
+  stroke: #555;
+  stroke-width: 6;
+}
+#mineRing .mr-fg {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 6;
+  stroke-linecap: butt;
+}
+#mineRing .mr-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 16px 'Silkscreen', monospace;
+  color: #fff;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
 }

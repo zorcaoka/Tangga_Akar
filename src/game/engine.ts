@@ -760,6 +760,10 @@ void main(){
         edge: null,
         pain: Boolean(this.sim.fallS) || this.sim.flow === 'gameover',
         pick,
+        swing:
+          this.sim.flow === 'playing' && this.sim.prog >= 1 && !pick && this.sim.lastHit.seq > 0 && this.sim.lastHit.t < 0.7
+            ? this.sim.lastHit.t
+            : null,
         rootX: rProj.x * facing,
         rootY: rProj.y,
         stair,
@@ -964,6 +968,20 @@ void main(){
 
     const nearTip = tips[0] ?? null;
 
+    let mineOn = false;
+    let mineX = 0;
+    let mineY = 0;
+    const mt = active ? this.sim.hammerTarget() : null;
+    if (mt && this.rocks.labelPos(mt.kind, mt.n, this.tmpTip)) {
+      this.tmpTip.project(this.camera);
+      if (this.tmpTip.z <= 1 && Math.abs(this.tmpTip.x) <= 1.05 && Math.abs(this.tmpTip.y) <= 1) {
+        mineOn = true;
+        // Digeser ke kanan-atas supaya tidak menutupi tubuh hero yang berdiri di depan batu.
+        mineX = ((this.tmpTip.x + 1) / 2) * window.innerWidth + 48;
+        mineY = ((1 - this.tmpTip.y) / 2) * window.innerHeight - 70;
+      }
+    }
+
     return {
       lavaGapSteps: Math.max(0, +this.sim.getLavaGapSteps().toFixed(1)),
       lavaActive: this.sim.lavaActive,
@@ -977,6 +995,9 @@ void main(){
       nearKind: nearTip ? nearTip.kind : null,
       nearX: nearTip ? nearTip.screenX : 0,
       nearY: nearTip ? nearTip.screenY : 0,
+      mineOn,
+      mineX,
+      mineY,
     };
   }
 

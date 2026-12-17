@@ -894,6 +894,10 @@ export class Hero2D {
               : lerp(0.35, 0, smoothstep01((p - 0.65) / 0.2));
     }
     const hit = c.hit;
+    // Ayunan palu: t=0 saat klik = hantaman, lalu palu terangkat lagi menunggu klik berikutnya.
+    const swT = c.swing ?? null;
+    const swW = swT === null ? 0 : swT < 0.45 ? 1 : 1 - smoothstep01((swT - 0.45) / 0.25);
+    const swR = swT === null ? 0 : smoothstep01(Math.min(1, swT / 0.22));
 
     let env = 0;
     if (!moving) {
@@ -922,7 +926,7 @@ export class Hero2D {
     this.blinkT -= dt;
 
     // Gerakan acak: menggeser kepala menoleh ke kanan dan ke kiri (kapan saja) dan tangan menyentuh pohon (saat naik).
-    const calmPose = !c.fall && !c.edge && !pk && hit <= 0.05;
+    const calmPose = !c.fall && !c.edge && !pk && hit <= 0.05 && swW <= 0.02;
     if (this.turnT < 0) {
       this.nextTurn -= dt;
       if (this.nextTurn <= 0 && calmPose) {
@@ -1496,10 +1500,20 @@ export class Hero2D {
       tF = [lerp(tF[0], putF[0], wgt), lerp(tF[1], putF[1], wgt)];
     }
 
+    if (swW > 0.01) {
+      const strike = TP(34, 14);
+      const raised = TP(-3, 80);
+      const hx = lerp(strike[0], raised[0], swR);
+      const hy = lerp(strike[1], raised[1], swR);
+      tN = [lerp(tN[0], hx + 2, swW), lerp(tN[1], hy + 1, swW)];
+      tF = [lerp(tF[0], hx - 3, swW), lerp(tF[1], hy - 2, swW)];
+    }
+
     const grippingStrap =
       !F &&
       !E &&
       !pk &&
+      swW <= 0.02 &&
       gh <= 0.05 &&
       !(load > 0 && (wob > 0.25 || load > 6)) &&
       this.act !== 'lantern' &&
@@ -1866,6 +1880,19 @@ export class Hero2D {
         0.92 - 0.3 * (1 - (pk.q ?? 1)),
         pk.q ?? 1,
       );
+    }
+
+    // Palu di tangan (digambar sebelum lengan agar tangan menutup gagangnya).
+    if (swW > 0.05) {
+      const ha = lerp(-0.45, 2.1, swR);
+      const dx = Math.cos(ha);
+      const dy = Math.sin(ha);
+      const gx = (hN[0] + hF[0]) / 2;
+      const gy = (hN[1] + hF[1]) / 2;
+      cap(gx - dx * 8, gy - dy * 8, gx + dx * 21, gy + dy * 21, 1.7, 1.7, 0.5, { flat: 1 });
+      const cx2 = gx + dx * 22;
+      const cy2 = gy + dy * 22;
+      cap(cx2 - -dy * 6, cy2 - dx * 6, cx2 + -dy * 6, cy2 + dx * 6, 4.4, 4.4, 0.92, { flat: 1 });
     }
 
     // 7. Arms with wide flaring tattered sleeves (far then near)

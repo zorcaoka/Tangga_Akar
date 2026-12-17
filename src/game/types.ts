@@ -311,6 +311,7 @@ export interface HeroPoseInput {
     sz?: number;
     q?: number;
   } | null;
+  swing?: number | null; // detik sejak ayunan palu terakhir (null = tidak memalu)
   rootX: number;
   rootY: number;
   stair: (k: number) => { x: number; y: number };
@@ -365,6 +366,9 @@ export interface OverlayFrameData {
   nearKind: 'crate' | 'oil' | null;
   nearX: number;
   nearY: number;
+  mineOn: boolean;
+  mineX: number;
+  mineY: number;
 }
 
 export interface GameOverStats {

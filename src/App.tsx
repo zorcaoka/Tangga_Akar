@@ -348,6 +348,7 @@ export default function App() {
   const lavaBarRef = useRef<HTMLElement | null>(null);
   const lavaPctRef = useRef<HTMLSpanElement | null>(null);
   const pkRef = useRef<HTMLDivElement | null>(null);
+  const mineRingRef = useRef<HTMLDivElement | null>(null);
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
@@ -614,6 +615,16 @@ export default function App() {
         cache.fallsTop = ft;
         fallsEl.style.top = `${ft.toFixed(1)}px`;
       }
+    }
+
+    const ring = mineRingRef.current;
+    if (ring) {
+      const on = isPlaying && overlay.mineOn;
+      if (on) {
+        ring.style.left = `${overlay.mineX.toFixed(1)}px`;
+        ring.style.top = `${overlay.mineY.toFixed(1)}px`;
+      }
+      if (ring.classList.contains('hide') === on) ring.classList.toggle('hide', !on);
     }
 
     // Floating crate/oil pins with cached DOM measurements (zero per-frame layout thrash)
@@ -1387,18 +1398,21 @@ export default function App() {
         }}
       />
 
-      {hud.mine && (
-        <div id="mineBar" role="status" aria-live="polite">
-          <div className="mb-name">
-            {hud.mine.kind === 'rock' ? '⛏ ' : '◆ '}
-            {hud.mine.name.toUpperCase()} · {hud.mine.clicks} klik lagi
-          </div>
-          <div className="mb-track">
-            <div className="mb-fill" style={{ width: `${Math.round(hud.mine.frac * 100)}%` }} />
-          </div>
-          <div className="mb-hint">Klik / ketuk layar atau tekan E cepat-cepat</div>
-        </div>
-      )}
+      {/* Jumlah pukulan tersisa: angka + cincin progres di atas batu/simpul, tanpa kotak */}
+      <div ref={mineRingRef} id="mineRing" className="hide" role="status" aria-live="polite">
+        <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+          <circle cx="32" cy="32" r="26" className="mr-bg" />
+          <circle
+            cx="32"
+            cy="32"
+            r="26"
+            className="mr-fg"
+            strokeDasharray={`${(hud.mine ? hud.mine.frac : 0) * 163.36} 163.36`}
+            transform="rotate(-90 32 32)"
+          />
+        </svg>
+        <span className="mr-num">{hud.mine ? `${hud.mine.clicks}x` : ''}</span>
+      </div>
 
       {/* Top-center step, distance & next POS indicator */}
       <div

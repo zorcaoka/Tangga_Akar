@@ -79,6 +79,15 @@ export class RockField {
     return isReducedMotion();
   }
 
+  // Posisi dunia di atas target (batu/simpul) untuk penanda jumlah pukulan.
+  public labelPos(kind: 'rock' | 'ore', n: number, out: THREE.Vector3): boolean {
+    const v = this.views.get(`${kind === 'rock' ? 'r' : 'o'}${n}`);
+    if (!v) return false;
+    out.copy(v.base);
+    out.y += kind === 'rock' ? 1.25 : 0.95;
+    return true;
+  }
+
   private build(kind: 'rock' | 'ore', n: number): RockView {
     const group = new THREE.Group();
     const base = new THREE.Vector3();
