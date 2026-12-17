@@ -1,6 +1,6 @@
 # GDD — Tangga Akar
 
-Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.3** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
+Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.4** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
 
 > Catatan versi: bagian Changelog memuat riwayat lengkap. Bagian ADR-001 sampai ADR-006 ditulis untuk v1.x; ADR-006 (Cyclops kosmetik) sebagian digantikan ADR-009.
 
@@ -10,7 +10,7 @@ Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pe
 
 - **Core Loop (Satu Kalimat)**: Naik tangga batu spiral dengan **lava yang terus naik dari dasar** → pungut peti dan botol minyak di sepanjang jalan → jaga lentera tetap menyala → tiba di pos tiap 50 anak tangga untuk menjual peti, belanja, mengambil kontrak, atau pulang ke Rumah → makin tinggi, makin cepat lava dan makin banyak rintangan.
 - **MDA (Mechanics → Dynamics → Aesthetics)**:
-  - *Mechanics*: Langkah diskret di tangga spiral (`0,7 m` per langkah), lava naik dengan kecepatan dasar yang bertambah per zona, **amukan lava** acak lalu **surut**, tas sampai 16 peti (makin berat makin lambat dan makin boros minyak), minyak lentera, item pakai-habis (botol minyak, tali pengaman, sepatu berpaku, portal pulang), pos tiap 50 tangga (rekap, toko, dua pilihan kontrak), **Rumah** (craft dan pohon skill dengan bahan langka), **dagang Cyclops**, **tebing samping**, **jurang balok akar**, dan **mitra kunang-kunang**.
+  - *Mechanics*: Langkah diskret di tangga spiral (`0,7 m` per langkah), lava naik dengan kecepatan dasar yang bertambah per zona, **amukan lava** acak lalu **surut**, tas sampai 16 peti (makin berat makin lambat dan makin boros minyak), minyak lentera, item pakai-habis (botol minyak, tali pengaman, sepatu berpaku, portal pulang), pos tiap 50 tangga (rekap, toko, dua pilihan kontrak), **Rumah** (craft dan pohon skill dengan bahan langka), **batu penghalang** (palu + Pandai Besi), **tambang kristal/emas**, **tebing samping**, **jurang balok akar**, dan **mitra kunang-kunang**.
   - *Dynamics*: Pemain terus berlomba dengan lava. Setiap peti yang diambil memperlambat langkah, tetapi peti adalah satu-satunya sumber koin dan bahan. Pemain memutuskan kapan berhenti memungut, kapan memakai item, dan apakah berani memakai pos dan Rumah selagi lava mengejar.
   - *Aesthetics*: Tegang, claustrophobic, sunyi seperti menara tua di tengah hutan berpendar (lumut, tanaman menggantung, akar menjuntai). Lentera satu-satunya cahaya. Musik ambient menjadi lebih rendah dan tertekan saat minyak menipis, dan detak jantung muncul saat minyak di bawah 20%.
 
@@ -22,9 +22,8 @@ Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pe
 |---|---|---|
 | Naik / maju | `↑`, `W`, `Spasi`, `Enter` | Tombol `▲` |
 | Turun / mundur | `↓`, `S` | Tombol `▼` |
-| Ambil peti / botol, setor di pos, dorong balok, bebaskan mitra | `E`, `F` | Tombol aksi (label berubah: `AMBIL`, `TARUH`, `DORONG (E)`, `BEBASKAN (E)`) |
+| Ambil peti / botol, setor di pos, dorong balok, bebaskan mitra, palu batu / tambang | `E`, `F` (palu: klik mouse juga) | Tombol aksi (label: `AMBIL`, `TARUH`, `DORONG (E)`, `BEBASKAN (E)`, `PALU BATU`, `TAMBANG`); ketuk layar = ayunan palu |
 | Inventory dan item | `I`, lalu `1` `2` `3` untuk memakai item | Tombol `PETI` dan tombol item |
-| Suap Cyclops | `G` | Tombol suap di HUD |
 | Buka pos | `U` | Tombol `POS / KONTRAK` |
 | Jeda / lanjut | `Esc`, `P` | Tombol `II` / `▶` |
 | Bisukan suara | `M` | Tombol `♪` (dicoret saat mati) |
@@ -39,14 +38,16 @@ Pengaturan di layar judul dan menu jeda: **Kurangi gerakan**, **Ukuran teks** (n
 Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan" belum diuji main manusia.**
 
 - **Lava**: mulai di tangga `-12`, kecepatan dasar `0,75` tangga/dtk, `+0,16` per zona ketinggian (tiap 30 tangga), `+tangga/420`, maksimum `1,28`. Bila pemain >42 tangga di atas lava, lava mengejar lebih cepat (rubber-band, maks `+0,55`). Peringatan di jarak 16 tangga, kritis di 8. Saat menu pos terbuka lava melambat ke `0,35×`.
-- **Terkena lava**: terpental mundur `3` tangga plus loncat kesakitan. **Terbakar ke-4 dalam satu run = game over** (`RUN_FALL_LIMIT = 4`). Jatuh ke-4 dari tangga (bukan lava) diselamatkan tangan Cyclops ke checkpoint terakhir.
+- **Terkena lava**: terlempar **naik** `5` tangga dengan langkah cepat beranimasi (`LAVA_KNOCKBACK_STEPS`), lava surut halus (`LAVA_PUSHBACK_SPEED = 16`), berhenti di bawah batu yang belum pecah. **Terbakar ke-4 dalam satu run = game over** (`RUN_FALL_LIMIT = 4`). Jatuh ke-4 dari tangga (bukan lava) diselamatkan tangan Cyclops ke checkpoint terakhir.
 - **Amukan dan surut lava** (usulan): mulai setelah tangga 40, interval acak 55–110 dtk (menyusut 4% per zona), hanya bila jarak lava ≥14 tangga. Peringatan 3 dtk, lalu lava berlari `2,4×` maksimum 7 dtk atau sampai jarak tinggal 8 tangga. Lalu **surut** 8–12 dtk mengembalikan 85% jarak hasil amukan; peti sisa 2–4 muncul di bagian yang ditinggalkan lava.
 - **Peti**: tier Kecil/Sedang/Besar (`basePrice 1/3/8`), kelangkaan bintang 1–5 (pengali `[1, 1.4, 2, 3, 5]`), sifat khusus `fragile` (+35%) dan `vib` (+25%). Tas maksimum `16`; langkah melambat `2,5%` per peti sampai 10 peti (maks 25%), lalu `2%` per peti (batas 40%), dikurangi 12% per tingkat skill Tenaga. Pengali keserakahan `+0,15` per peti di atas 10, maksimum ×1,9. **Mekanik keseimbangan (oleng) saat ini dinonaktifkan** (`balanceK = 0`); kode dan tombol disembunyikan.
 - **Minyak lentera**: menyusut `1,9`/dtk saat melangkah dan `1,1`/dtk saat diam, `+2,5%` per peti dibawa. Botol minyak `+45%`. Pada 0% cahaya menyempit dan hero goyah. Cabang skill **Lentera Irit** (maks 3 tingkat) mengurangi pengurasan 8% per tingkat (usulan).
 - **Item pakai-habis**: Botol Minyak 25 koin (maks 3), Tali Pengaman 60 (maks 2), Sepatu Berpaku 35 (maks 3), Portal Pulang 150 (maks 1; menghentikan lava selama di Rumah).
 - **Pos (tiap 50 tangga)**: rekap hitung-naik, jual ke gudang, toko, dan **dua dari empat kontrak** ditawarkan (pilih satu atau tolak): Utuh (18), Cepat (15), Langka (20), Besar (25, risiko tinggi). Hadiah berupa bahan.
 - **Rumah dan skill**: craft item permanen (Lentera Hemat, Sarung Karet) dan pohon skill lima cabang dengan bahan langka: Tahan Panas, Tenaga, Kelincahan (maks 5 tingkat), Lentera Irit dan Tangan Cekatan (maks 3). Penghuni Rumah menampilkan kunang-kunang yang pernah dibebaskan.
-- **Dagang Cyclops** (usulan): jatah `2` suap per 50 tangga. Kenyang `40` dtk (`90` dtk untuk persembahan sangat bagus). Hadiah acak berbobot `[45, 25, 15, 10, 4, 1]`; persembahan bagus tidak pernah kosong; koin hadiah dibatasi `1,5×` harga jual.
+- **Batu penghalang** (usulan, V2.4): mulai tangga 40, satu batu per jendela 34 tangga (jitter 10), tidak di pos/tebing/jurang. Menutup satu anak tangga; pecahkan dengan klik/ketuk/`E` (maks ±8 klik/dtk). Lima material, nyawa pada palu level 0: Tanah Liat 12, Batu Kapur 24, Granit 42, Basal 66, Obsidian 100. Tingkat naik menurut kedalaman (tiap 150 tangga) ±1 acak deterministik. Lontaran lava/tali tidak menembus batu.
+- **Palu dan Pandai Besi** (tab di POS): level 0–5 (Palu Kayu, Besi, Baja, Tempa, Gunung, Cyclops), kikis per klik `1; 1,6; 2,5; 3,8; 5,5; 8`, harga koin `35, 90, 180, 340, 600`. Level tersimpan di save (`hammer`). Palu maks memecah Obsidian dalam 13 klik.
+- **Tambang di dinding pohon** (usulan): ±1 simpul per 70–100 tangga (peluang jendela 0,7 minus bentrokan), 28% emas. Kristal Akar: 14 klik, berat 3,4, 2 ruang tas, ≈11 koin. Bongkah Emas: 26 klik, berat 5,2, 3 ruang tas, ≈16 koin. Maks 8 ruang tas untuk tambang; ruang tas dihitung bersama peti (`MAX_LOAD`) dan memperlambat jalan. Masuk gudang saat setor di pos (tanpa bonus keserakahan). Satu bongkah hilang tiap terbakar lava/jatuh.
 - **Tebing samping** (usulan): mulai tangga 120, tiap 80 tangga, panjang 8–14, memanjat `0,6×` kecepatan, animasi tergelincir kosmetik dan capek bila diam >4 dtk.
 - **Jurang dan balok akar** (usulan): mulai tangga 60, tiap ±32, panjang 1–3. Dorong balok (`E`) untuk menjembataninya; tangga tidak bisa dilewati sebelum dijembatani.
 - **Mitra kunang-kunang** (usulan): 15% per blok 60 tangga tersangkut; bila dibebaskan mengikuti, menambah radius lentera 15%, meringankan gelap, memakai minyak `0,1`/dtk, dan pergi bila minyak habis 20 dtk atau terkena lava.
@@ -57,6 +58,10 @@ Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan"
 ---
 
 ## 4. Changelog
+
+### V2.4 (Lava naik 5 tangga, batu, palu, tambang)
+- Lava kini melempar pemain naik 5 tangga (bukan mundur 3). Dagang/suap Cyclops dihapus seluruhnya (Cyclops tetap menatap dan menyelamatkan).
+- Batu penghalang 5 material, palu 6 level di tab Pandai Besi, tambang kristal/emas di batang pohon dengan bobot/ruang tas lebih besar dari peti. Panel Dev: tombol ke batu material 1–5, ke tambang, level palu. Semua angka usulan, belum diuji playtest.
 
 ### V2.3 — 2026-12-17 (Penyelesaian audit juice, tutorial, kontrak, mode harian, pengaturan)
 - Nama zona di HUD dan banner masuk zona; game over baru (rekor baru / kurang N tangga, rekor dan artefak baru, tombol koleksi, jeda 1 dtk); riwayat 20 run terakhir; ekspor-impor data dan peringatan "tidak tersimpan" bila `localStorage` diblokir.
@@ -195,7 +200,7 @@ Setiap sumber koin dan bahan berasal dari peti yang dijual di pos; lava memberi 
 Dither 1-bit bergantung pada ukuran piksel; mengubahnya saat bermain terlihat sebagai "piksel berubah". Resolusi dinamis dimatikan secara default dan hanya aktif dengan `?dynres`. Sprite hero dihitung dalam satuan piksel tingkat 0 agar ukurannya tetap bila resolusi berubah.
 
 ### ADR-009: Cyclops Sebagai Pedagang dan Penyelamat
-Cyclops tidak menangkap pemain. Ia menatap (kosmetik), dapat disuap, dan menyelamatkan pemain pada jatuh ke-4 dari tangga. Ini menggantikan ADR-006 untuk perilaku Cyclops.
+Cyclops tidak menangkap pemain. Ia menatap (kosmetik) dan menyelamatkan (fitur suap dihapus di V2.4) pemain pada jatuh ke-4 dari tangga. Ini menggantikan ADR-006 untuk perilaku Cyclops.
 
 ### ADR-010: Pengaturan dan Data Terpisah
 Pengaturan pemain (`tangga-akar-prefs`) dan skor harian (`tangga-akar-daily-v1`) disimpan di luar `SaveDataV2` agar impor/ekspor save tidak menimpanya dan kegagalan menyimpan tidak merusak progres.
