@@ -1,16 +1,18 @@
 # GDD — Tangga Akar
 
-Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`).
+Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.3** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
+
+> Catatan versi: bagian Changelog memuat riwayat lengkap. Bagian ADR-001 sampai ADR-006 ditulis untuk v1.x; ADR-006 (Cyclops kosmetik) sebagian digantikan ADR-009.
 
 ---
 
 ## 1. Konsep Inti & MDA
 
-- **Core Loop (Satu Kalimat)**: Naik/turun tangga batu spiral → pungut peti (10 peti aman, 11–16 peti berisiko tapi lebih mahal) → jaga lentera tetap menyala dan hindari batu rapuh yang meninggalkan lubang → tiba di pos tiap 30 anak tangga → setor peti, lihat rekap poin yang dihitung naik, selesaikan kontrak opsional, dan beli upgrade.
+- **Core Loop (Satu Kalimat)**: Naik tangga batu spiral dengan **lava yang terus naik dari dasar** → pungut peti dan botol minyak di sepanjang jalan → jaga lentera tetap menyala → tiba di pos tiap 50 anak tangga untuk menjual peti, belanja, mengambil kontrak, atau pulang ke Rumah → makin tinggi, makin cepat lava dan makin banyak rintangan.
 - **MDA (Mechanics → Dynamics → Aesthetics)**:
-  - *Mechanics*: Langkah diskret di tangga spiral (`0.42 m` per langkah), tas 10 peti (zona A) sampai 16 peti (zona B), peti 3 tier berat dengan sifat khusus `fragile` dan `vib`, minyak lentera yang menyusut dan terisi penuh di pos, **batu rapuh** yang roboh dan menjadi lubang, **tanda bahaya** di tepi lubang (menggantung lalu memanjat), batas **4 kali jatuh per run**, lumut licin, angin jendela (hanya zona B), dan pos setor + kontrak + upgrade tiap 30 anak tangga.
-  - *Dynamics*: Keputusan inti adalah seberapa serakah memanggul peti. Sampai 10 peti pemain tenang tetapi untungnya kecil. Di atas 10 peti keseimbangan menyala, langkah melambat, minyak lebih cepat habis, tetapi pengali poin naik. Batu rapuh menjaga ancaman tetap ada walau pemain memanggul sedikit.
-  - *Aesthetics*: Kesunyian dan teror menara tua 1-bit yang claustrophobic (lampu lentera bergerak + bayangan `PCFShadowMap`), ketegangan fisik kurir menara, kelegaan memanjat dari tepi lubang, dan kepuasan rekap poin yang dihitung naik di pos. Tangan Cyclops di jendela menjadi unsur suasana, bukan ancaman.
+  - *Mechanics*: Langkah diskret di tangga spiral (`0,7 m` per langkah), lava naik dengan kecepatan dasar yang bertambah per zona, **amukan lava** acak lalu **surut**, tas sampai 16 peti (makin berat makin lambat dan makin boros minyak), minyak lentera, item pakai-habis (botol minyak, tali pengaman, sepatu berpaku, portal pulang), pos tiap 50 tangga (rekap, toko, dua pilihan kontrak), **Rumah** (craft dan pohon skill dengan bahan langka), **dagang Cyclops**, **tebing samping**, **jurang balok akar**, dan **mitra kunang-kunang**.
+  - *Dynamics*: Pemain terus berlomba dengan lava. Setiap peti yang diambil memperlambat langkah, tetapi peti adalah satu-satunya sumber koin dan bahan. Pemain memutuskan kapan berhenti memungut, kapan memakai item, dan apakah berani memakai pos dan Rumah selagi lava mengejar.
+  - *Aesthetics*: Tegang, claustrophobic, sunyi seperti menara tua di tengah hutan berpendar (lumut, tanaman menggantung, akar menjuntai). Lentera satu-satunya cahaya. Musik ambient menjadi lebih rendah dan tertekan saat minyak menipis, dan detak jantung muncul saat minyak di bawah 20%.
 
 ---
 
@@ -19,56 +21,59 @@ Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pe
 | Aksi | Keyboard | Sentuh / Layar |
 |---|---|---|
 | Naik / maju | `↑`, `W`, `Spasi`, `Enter` | Tombol `▲` |
-| Turun / mundur | `↓`, `S` | Tombol `▼` (diabaikan saat tanda bahaya aktif) |
-| Geser beban kiri | `←`, `A` | Tombol `◀` (tahan), hanya muncul di zona B |
-| Geser beban kanan | `→`, `D` | Tombol `▶` (tahan), hanya muncul di zona B |
-| Ambil / setor peti | `E`, `F` | Tombol `AMBIL` / `TARUH & REKAP` / menu peti |
-| Buka upgrade di pos | `U` | Tombol `UPGRADE` |
+| Turun / mundur | `↓`, `S` | Tombol `▼` |
+| Ambil peti / botol, setor di pos, dorong balok, bebaskan mitra | `E`, `F` | Tombol aksi (label berubah: `AMBIL`, `TARUH`, `DORONG (E)`, `BEBASKAN (E)`) |
+| Inventory dan item | `I`, lalu `1` `2` `3` untuk memakai item | Tombol `PETI` dan tombol item |
+| Suap Cyclops | `G` | Tombol suap di HUD |
+| Buka pos | `U` | Tombol `POS / KONTRAK` |
 | Jeda / lanjut | `Esc`, `P` | Tombol `II` / `▶` |
-| Bisukan suara | `M` | Tombol `SFX` / `MUTE` + slider volume |
-| Lewati hitung-naik rekap | - | Sentuh / klik area rekap |
+| Bisukan suara | `M` | Tombol `♪` (dicoret saat mati) |
+| Panel Dev | `?dev` di URL | Tombol `DEV` di layar judul |
 
-Dukungan **multi-touch** aktif independen per tombol (`pointerId`), sehingga menahan `◀`/`▶` sambil mengetuk `▲` tidak saling membatalkan. Meter keseimbangan dan tombol `◀▶` disembunyikan selama tas berisi 10 peti atau kurang.
+Pengaturan di layar judul dan menu jeda: **Kurangi gerakan**, **Ukuran teks** (normal/besar/sangat besar), **Getaran**, **Musik**, volume efek. Dukungan multi-touch independen per tombol (`pointerId`).
 
 ---
 
 ## 3. Balancing & Ekonomi
 
-Angka di bagian ini berasal dari `src/game/constants.ts`. Angka zona A/B, pengurasan minyak, dan angin belum diuji main dan harus diukur saat playtest (target sisa minyak 30–50% di tiap pos).
+Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan" belum diuji main manusia.**
 
-- **Kapasitas & Zona**:
-  - `BASE_LOAD = 10` dan `MAX_LOAD = 16`.
-  - *Zona A (≤ 10 peti)*: keseimbangan mati (`balanceK = 0`), tanpa angin.
-  - *Zona B (11–16 peti)*: `balanceK = (jumlah − 10) / 6 + 0.03 × (berat total − jumlah) + 0.06 × peti getar`, dibatasi 0–1. Keseimbangan aktif, angin jendela aktif.
-  - *Perlambatan beban*: `min(0.4, 0.025 × min(n, 10) + 0.02 × max(0, n − 10))`, dikurangi 12% per level upgrade Tenaga.
-  - *Pengali keserakahan* (aditif): `1 + 0.15 × (n − 10)`, maksimum ×1,9 pada 16 peti. Ditampilkan sebagai baris KESERAKAHAN di rekap.
-- **Peti**:
-  - Tier Kecil (`scale 0.75`, `weight 1`, `basePrice 1`) 50%; Sedang (`1.0`, `1.6`, `3`) 32%; Besar (`1.4`, `2.6`, `8`) 18%.
-  - Sifat khusus: `fragile` (`RAPUH`, pecah bila jatuh, bonus **+35%**) dan `vib` (`GETAR`, menambah guncangan, bonus **+25%**), minimum `+1 ★`.
-  - Kelangkaan bintang 1–5 (`42% / 28% / 17% / 9% / 4%`), pengali harga `[1, 1.4, 2, 3, 5]`.
-- **Minyak Lentera (`oil`)**: Menyusut seiring waktu, lebih cepat saat melangkah (`OIL_DRAIN_MOVE 1.9`, `OIL_DRAIN_IDLE 1.1`), ditambah `OIL_DRAIN_PER_CRATE = 0.025` per peti sehingga tas penuh menguras minyak lebih cepat. Botol minyak memberi `+45%` dan muncul darurat saat minyak `< 32%`. Pada `0%`: langkah melambat, cahaya dan kabut menyempit, oleng `1.55×`, dan jendela tanda bahaya memendek dari `1,0` ke `0,7` detik.
-- **Batu Rapuh & Lubang**:
-  - Peluang batu rapuh per anak tangga: `0%` untuk 1–20, `4%` untuk 21–30, `7%` untuk 31–60, `11%` untuk 61–90, `15%` untuk 91+.
-  - Tangga pos dan tetangganya tidak pernah rapuh, dan dua batu rapuh tidak pernah berurutan. Susunannya tetap selama satu run (seed per run) dan tidak hilang saat chunk dibangun ulang.
-  - Batu getar `0,8` detik saat retak parah, lalu runtuh `0,5` detik setelah pemain pergi.
-- **Tanda Bahaya, Menggantung & Jatuh**:
-  - Di tepi lubang pemain punya `1,0` detik (`0,7` saat minyak `0%`) untuk menekan naik. Tombol turun diabaikan selama bahaya aktif (keputusan desain: tidak membatalkan bahaya).
-  - Berhasil: menggantung dan memanjat selama `1,5` detik (kamera ikut naik). Gagal: jatuh ke lubang dengan turun minimal `2` anak tangga.
-  - `runFalls` menghitung semua jatuh dalam satu run. Jatuh ke-**4** (`RUN_FALL_LIMIT`) mengakhiri run. `legFalls` menghitung jatuh per ruas antar pos dan hanya dipakai kontrak (mis. "tanpa jatuh").
-- **Lumut & Angin**: Lumut licin memberi dorongan geser di semua zona. Angin jendela hanya bertiup di zona B dan makin kuat di ketinggian lanjut (`getAltitudeTier` tiap 30 tangga).
-- **Cyclops (kosmetik)**: Tangan Cyclops menjulur satu animasi `reach` (`4,4` detik) lewat jendela dengan jeda acak, tanpa efek gameplay. Tidak ada peringatan, tatapan yang berefek, atau Game Over dari Cyclops. Pencapaian `gaze_cyclops_20` menghitung berapa kali pemain ditatap dan tetap melangkah.
-- **Koleksi Artefak & Rekor (`SaveDataV2`)**:
-  - Katalog 25 artefak dengan lencana sifat `RAPUH` / `GETAR`.
-  - 8 pencapaian: tonggak ketinggian (30/90/150), `Tetap Melangkah` (ditatap Cyclops 20×), `Pemburu Minyak` (5 botol), `Bertahan dalam Gelap` (tiba di pos saat minyak 0%), `Punggung Baja` (setor 16 peti sekaligus), dan `Kurir Terpercaya` (3 kontrak).
-- **Sink & Source Poin (`★`)**:
-  - *Source*: Menyetor peti di pos tiap 30 anak tangga (`basePrice × pengali bintang × kualitas × bonus spesial`), dikali pengali keserakahan. Peti yang pernah jatuh turun nilainya (`× 0.7`, minimum `0.3`).
-  - *Kontrak opsional*: satu kontrak per pos menuju pos berikutnya, bonus `+★` bila tuntas.
-  - *Rekap pos*: baris tampil satu per satu tiap `120 ms` (`playWoodTap` per baris, maksimal 8 kali), lalu Total menghitung naik dari 0 dalam `800 ms`. Tombol LANJUT aktif setelah animasi selesai, atau sentuh area rekap untuk melewati. Dengan `prefers-reduced-motion` rekap langsung tampil penuh. Perhitungan poin di `simulation.ts` tidak diubah.
-  - *Sink*: 3 upgrade hingga level 5 (`biaya = 10 × (level + 1)`): **Keseimbangan** (beban lebih stabil, lumut dan angin lebih jinak), **Tenaga** (beban terasa ringan, langkah lebih cepat), **Refleks** (geser beban lebih kuat dan cepat).
+- **Lava**: mulai di tangga `-12`, kecepatan dasar `0,75` tangga/dtk, `+0,16` per zona ketinggian (tiap 30 tangga), `+tangga/420`, maksimum `1,28`. Bila pemain >42 tangga di atas lava, lava mengejar lebih cepat (rubber-band, maks `+0,55`). Peringatan di jarak 16 tangga, kritis di 8. Saat menu pos terbuka lava melambat ke `0,35×`.
+- **Terkena lava**: terpental mundur `3` tangga plus loncat kesakitan. **Terbakar ke-4 dalam satu run = game over** (`RUN_FALL_LIMIT = 4`). Jatuh ke-4 dari tangga (bukan lava) diselamatkan tangan Cyclops ke checkpoint terakhir.
+- **Amukan dan surut lava** (usulan): mulai setelah tangga 40, interval acak 55–110 dtk (menyusut 4% per zona), hanya bila jarak lava ≥14 tangga. Peringatan 3 dtk, lalu lava berlari `2,4×` maksimum 7 dtk atau sampai jarak tinggal 8 tangga. Lalu **surut** 8–12 dtk mengembalikan 85% jarak hasil amukan; peti sisa 2–4 muncul di bagian yang ditinggalkan lava.
+- **Peti**: tier Kecil/Sedang/Besar (`basePrice 1/3/8`), kelangkaan bintang 1–5 (pengali `[1, 1.4, 2, 3, 5]`), sifat khusus `fragile` (+35%) dan `vib` (+25%). Tas maksimum `16`; langkah melambat `2,5%` per peti sampai 10 peti (maks 25%), lalu `2%` per peti (batas 40%), dikurangi 12% per tingkat skill Tenaga. Pengali keserakahan `+0,15` per peti di atas 10, maksimum ×1,9. **Mekanik keseimbangan (oleng) saat ini dinonaktifkan** (`balanceK = 0`); kode dan tombol disembunyikan.
+- **Minyak lentera**: menyusut `1,9`/dtk saat melangkah dan `1,1`/dtk saat diam, `+2,5%` per peti dibawa. Botol minyak `+45%`. Pada 0% cahaya menyempit dan hero goyah. Cabang skill **Lentera Irit** (maks 3 tingkat) mengurangi pengurasan 8% per tingkat (usulan).
+- **Item pakai-habis**: Botol Minyak 25 koin (maks 3), Tali Pengaman 60 (maks 2), Sepatu Berpaku 35 (maks 3), Portal Pulang 150 (maks 1; menghentikan lava selama di Rumah).
+- **Pos (tiap 50 tangga)**: rekap hitung-naik, jual ke gudang, toko, dan **dua dari empat kontrak** ditawarkan (pilih satu atau tolak): Utuh (18), Cepat (15), Langka (20), Besar (25, risiko tinggi). Hadiah berupa bahan.
+- **Rumah dan skill**: craft item permanen (Lentera Hemat, Sarung Karet) dan pohon skill lima cabang dengan bahan langka: Tahan Panas, Tenaga, Kelincahan (maks 5 tingkat), Lentera Irit dan Tangan Cekatan (maks 3). Penghuni Rumah menampilkan kunang-kunang yang pernah dibebaskan.
+- **Dagang Cyclops** (usulan): jatah `2` suap per 50 tangga. Kenyang `40` dtk (`90` dtk untuk persembahan sangat bagus). Hadiah acak berbobot `[45, 25, 15, 10, 4, 1]`; persembahan bagus tidak pernah kosong; koin hadiah dibatasi `1,5×` harga jual.
+- **Tebing samping** (usulan): mulai tangga 120, tiap 80 tangga, panjang 8–14, memanjat `0,6×` kecepatan, animasi tergelincir kosmetik dan capek bila diam >4 dtk.
+- **Jurang dan balok akar** (usulan): mulai tangga 60, tiap ±32, panjang 1–3. Dorong balok (`E`) untuk menjembataninya; tangga tidak bisa dilewati sebelum dijembatani.
+- **Mitra kunang-kunang** (usulan): 15% per blok 60 tangga tersangkut; bila dibebaskan mengikuti, menambah radius lentera 15%, meringankan gelap, memakai minyak `0,1`/dtk, dan pergi bila minyak habis 20 dtk atau terkena lava.
+- **Achievement**: 22 pencapaian dengan tier perunggu (hadiah 10), perak (25), emas (60), dua tersembunyi (`Ditatap Balik`, `Kuli Lamban`). Hadiah berupa bahan dan nilainya usulan.
+- **Mode harian**: seed dari tanggal UTC. Urutan acak (peti, amukan, hadiah) sama untuk semua pemain, tetapi tidak dijamin identik langkah demi langkah karena kejadian acak dipicu perilaku pemain. Skor harian terpisah (`tangga-akar-daily-v1`).
+- **Render**: resolusi internal tinggi 600 px, dither Bayer 1-bit. Resolusi dinamis **mati secara default** (aktif lewat `?dynres`) karena mengubah ukuran piksel saat berjalan.
 
 ---
 
 ## 4. Changelog
+
+### V2.3 — 2026-12-17 (Penyelesaian audit juice, tutorial, kontrak, mode harian, pengaturan)
+- Nama zona di HUD dan banner masuk zona; game over baru (rekor baru / kurang N tangga, rekor dan artefak baru, tombol koleksi, jeda 1 dtk); riwayat 20 run terakhir; ekspor-impor data dan peringatan "tidak tersimpan" bila `localStorage` diblokir.
+- Pengaturan: kurangi gerakan, ukuran teks, getaran HP, musik ambient (drone sine bernada zona dan melemah saat minyak habis), detak jantung saat minyak <20%.
+- 22 achievement bertier plus dua tersembunyi; tanda silang (rapuh) dan garis bergelombang (getar) di punggung hero; retak berkedip pada peti rapuh di tanah.
+- Tutorial 3 langkah (dapat dilewati dan diulang), dua pilihan kontrak per pos (kontrak Besar baru), mode harian, dua cabang skill baru, hero terkulai saat dibawa Cyclops, teks HP lebih besar, tombol status suara.
+- `three.js` dipisah menjadi chunk sendiri (bundle awal 494 KB + three 592 KB, sebelumnya satu berkas ±1,09 MB). Panel Dev dimuat malas.
+
+### V2.2 — 2026-12-17
+- Nomor commit otomatis di judul Panel Dev (`#abcdef0`; `tanpa-git` bila build tanpa git).
+
+### V2.1 (Amukan lava, dagang Cyclops, tebing, balok akar, mitra, ornamen)
+- Amukan dan surut lava, dagang Cyclops, tebing samping, jurang balok akar, mitra kunang-kunang, ornamen hutan berpendar (lumut, tanaman menggantung, akar, tanaman bercahaya).
+- Audio spasial (`StereoPanner`), kedip lentera diredam, hit stop lava 85 ms, squash and stretch hero, pendar lava di shader.
+
+### V2.0 (Ekonomi lava)
+- Lava sebagai bahaya inti, item pakai-habis, Rumah, craft dan pohon skill; pos tiap 50 tangga.
 
 ### v1.4.0 - 2026-12-14 (Zona A/B, Batu Rapuh & Lubang, Cyclops Kosmetik, Rekap Hitung-Naik)
 - **Pembersihan (langkah 1)**: Menghapus ular, kamera HP (`portraitBias`), `PCFSoftShadowMap` (diganti `PCFShadowMap`), dependensi `@google/genai`, aset `public/assets/aistudio/`, dan menetapkan `base: './'` di `vite.config.ts`.
@@ -130,16 +135,21 @@ Angka di bagian ini berasal dari `src/game/constants.ts`. Angka zona A/B, pengur
 
 ---
 
-## 5. Bagian Terdampak (v1.4.0)
 
-- **Sistem**:
-  - `src/game/simulation.ts` - zona A/B, batu rapuh dan lubang, tanda bahaya, menggantung dan memanjat, `runFalls` / `legFalls`, pengurasan minyak per peti, angin zona B.
-  - `src/game/hero2d.ts` - pose menggantung dan memanjat.
-  - `src/game/environment.ts` & `src/game/cyclopsArm.ts` - tangan Cyclops satu animasi `reach` kosmetik.
-  - `src/game/world.ts` - render batu rapuh dari status per run (`bindRun`).
-  - `src/game/engine.ts` - `PCFShadowMap`, kamera tanpa `portraitBias`.
-- **Data**: `src/game/constants.ts` (konstanta zona, `fragileProb`, `DANGER_WINDOW`, `RUN_FALL_LIMIT`, pencapaian baru), `src/game/types.ts`.
-- **UI**: `src/App.tsx` & `src/index.css` - meter keseimbangan dan `◀▶` hanya di zona B, ikon tanda bahaya, rekap hitung-naik (`useCountUp`, `RecapPoints`).
+---
+
+## 5. Peta Kode Singkat
+
+| Area | Berkas |
+|---|---|
+| Simulasi (fixed-timestep, aturan game) | `src/game/simulation.ts` |
+| Render, kamera, pasca-proses 1-bit | `src/game/engine.ts` |
+| Konstanta dan balance | `src/game/constants.ts` |
+| Dunia dan ornamen | `world.ts`, `environment.ts`, `bridge.ts`, `ally.ts` |
+| Hero 2D, lengan Cyclops | `hero2d.ts`, `cyclopsArm.ts` |
+| Audio (SFX, musik, detak) dan getar | `audio.ts`, `haptics.ts` |
+| Save, riwayat, ekspor-impor | `storage.ts`; pengaturan `prefs.ts`; acak/harian `rng.ts` |
+| UI | `src/App.tsx`, `src/Settings.tsx`, `src/DevPanel.tsx`, `src/index.css` |
 
 ---
 
@@ -177,25 +187,41 @@ Angka di bagian ini berasal dari `src/game/constants.ts`. Angka zona A/B, pengur
 
 ---
 
+
+### ADR-007: Lava Sebagai Bahaya Inti dan Ekonomi Berbasis Peti
+Setiap sumber koin dan bahan berasal dari peti yang dijual di pos; lava memberi tekanan waktu. Keputusan "kecepatan lava lebih lambat dari pemain tak berbeban, lebih cepat dari pemain berbeban penuh" menjaga pilihan memungut vs lari.
+
+### ADR-008: Resolusi Tetap, Resolusi Dinamis Opsional
+Dither 1-bit bergantung pada ukuran piksel; mengubahnya saat bermain terlihat sebagai "piksel berubah". Resolusi dinamis dimatikan secara default dan hanya aktif dengan `?dynres`. Sprite hero dihitung dalam satuan piksel tingkat 0 agar ukurannya tetap bila resolusi berubah.
+
+### ADR-009: Cyclops Sebagai Pedagang dan Penyelamat
+Cyclops tidak menangkap pemain. Ia menatap (kosmetik), dapat disuap, dan menyelamatkan pemain pada jatuh ke-4 dari tangga. Ini menggantikan ADR-006 untuk perilaku Cyclops.
+
+### ADR-010: Pengaturan dan Data Terpisah
+Pengaturan pemain (`tangga-akar-prefs`) dan skor harian (`tangga-akar-daily-v1`) disimpan di luar `SaveDataV2` agar impor/ekspor save tidak menimpanya dan kegagalan menyimpan tidak merusak progres.
+
+---
+
 ## 7. Roadmap
 
-- **Berikutnya**:
-  - Playtest nyata: pose menggantung, posisi ikon bahaya (`top: 24%`), kehalusan kamera saat memanjat, dan frekuensi lubang per zona.
-  - Ukur pengurasan minyak (target sisa `30–50%` di tiap pos) dan kekuatan angin di zona B.
-  - Tinjau durasi tangan Cyclops (`4,4` dtk, jarak `11`, jeda `8–24` dtk) secara visual.
-  - Rapikan sisa CSS lama (`.escape-pin`, `#hazardBanner.safe`) dan fungsi `playCyclopsWarn` di `audio.ts` yang tidak terpakai.
-- **Setelah Itu**:
-  - Toggle audio ambient menara dan penanda arah suara halus.
-  - Variasi rintangan di ketinggian sangat lanjut (mis. akar menjuntai).
-- **Ide**:
-  - Mode tantangan harian dengan seed menara deterministik yang sama.
+- **Berikutnya (butuh perangkat dan pemain nyata)**:
+  - Playtest di HP nyata: FPS, keterbacaan hero, kehalusan dither, ornamen, hit stop dan getar.
+  - Playtest balance: amukan ×2,4, surut 85%, bobot hadiah suap, tebing 0,6×, harga skill, hadiah achievement.
+  - Verifikasi visual retak peti rapuh dan tanda di punggung hero pada layar nyata.
+- **Setelah itu**:
+  - Mitra sebagai penghuni Rumah yang berfungsi (kini hanya daftar), dan jenis mitra lain (tupai).
+  - Kosmetik lentera (ditunda: pipeline 1-bit tidak menampilkan warna).
+  - Penanda arah untuk jurang dan tanda bahaya (sistem lubang lama sudah tidak ada).
+- **Ide**: leaderboard harian daring (butuh server; saat ini hanya lokal).
 
 ---
 
 ## 8. Batasan & Bug yang Diketahui
 
-- **Build dan tipe lolos, runtime belum diuji**: `tsc --noEmit` dan `vite build` lolos pada v1.4.0, tetapi WebGL, audio, gestur sentuh, dan seluruh mekanik baru belum dimainkan langsung.
-- **Angka belum diuji main**: pengurasan minyak, angin, dan peluang lubang adalah angka rencana (bagian 10 dokumen keputusan), bukan hasil ukur.
-- **Penyimpangan kecil dari rencana bagian 9**: dorongan saat mengambil peti (`0,06 + 0,14k`) dan melangkah ke peti (`0,06 + 0,12k`), serta dorongan geser pada lumut zona A, perlu ditinjau ulang terhadap rencana.
-- **Mode Debug `#raw`**: Hash URL `#raw` mematikan shader post-process Bayer 8×8 untuk inspeksi pencahayaan 3D.
-- **Keterbatasan `localStorage`**: Progres (`tangga-akar-save-v2`) tersimpan lokal per browser; mode privat ketat dapat mengembalikan nilai default saat tab ditutup.
+- **Belum diuji di perangkat nyata**: seluruh uji otomatis memakai renderer perangkat lunak yang lambat. FPS dan tampilan di GPU/HP belum terbukti.
+- **Mekanik keseimbangan nonaktif** (`balanceK = 0`): achievement dan umpan balik "seimbang" yang bergantung padanya dihapus dari rencana; haptic "oleng" tidak akan pernah menyala.
+- **Mode harian tidak identik langkah demi langkah**: acak mengikuti kejadian yang dipicu pemain.
+- **Model lava** (`lava_model_v2.py`) kasar: tidak memodelkan perilaku pemain nyata; gunakan hanya untuk tren.
+- **Mode Debug `#raw`**: mematikan shader post-process 1-bit untuk inspeksi.
+- **`localStorage`**: progres tersimpan lokal per peramban; mode privat memunculkan peringatan "Progres tidak disimpan" dan menyediakan ekspor-impor.
+- **HUD HP sempit (≤390 px)**: kotak langkah di tengah sedikit menimpa ujung kotak lentera/lava di kiri atas.
