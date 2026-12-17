@@ -461,21 +461,21 @@ export class WorldManager {
       const a = stepAngle(i);
       const top = (i + 1) * STEP_H;
       // Lumut di permukaan tangga (dekat batang, jauh dari jalur peti).
-      if (orn() < 0.5) {
+      if (orn() < 0.3) {
         const p = polar(1.9 + orn() * 2.7, a + (orn() - 0.5) * DT * 0.7, top + 0.01);
         mossLump(mossG, p, new THREE.Vector3(0, 1, 0), 0.22 + orn() * 0.4, i);
       }
       // Tanaman dan akar menggantung dari bawah tangga.
-      if (orn() < 0.4) {
+      if (orn() < 0.25) {
         const p = polar(2.4 + orn() * 3.2, a + (orn() - 0.5) * DT * 0.8, top - 0.58);
-        hangingPlant(vineG, vineG, glowG, p, 1.0 + orn() * 2.6, 0.035 + orn() * 0.02, orn, true, orn() < 0.35);
+        hangingPlant(vineG, vineG, glowG, p, 1.0 + orn() * 2.6, 0.035 + orn() * 0.02, orn, true, orn() < 0.12);
       }
-      if (orn() < 0.28) {
+      if (orn() < 0.2) {
         const p = polar(3.0 + orn() * 2.6, a + (orn() - 0.5) * DT * 0.6, top - 0.55);
         hangingPlant(barkG, vineG, glowG, p, 2.0 + orn() * 3.4, 0.07 + orn() * 0.06, orn, false, false);
       }
       // Tanaman berpendar tumbuh di dekat batang pohon.
-      if (orn() < 0.3) {
+      if (orn() < 0.1) {
         const p = polar(1.95 + orn() * 0.7, a + (orn() - 0.5) * DT * 0.7, top + 0.02);
         glowPlant(vineG, vineG, glowG, p, new THREE.Vector3(0, 1, 0), orn, 0.7 + orn() * 0.5);
       }
@@ -487,18 +487,18 @@ export class WorldManager {
       const p = polar(trunkRadius(y) * 0.99, a, y);
       mossLump(mossG, p, p.clone().setY(0), 0.5 + orn() * 0.8, k + c * 7);
     }
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 2; k++) {
       const y = y0 + orn() * CHUNK_H;
       const a = orn() * TAU;
       const p = polar(trunkRadius(y) * 0.97, a, y);
       const out = p.clone().setY(0).normalize();
       glowPlant(vineG, vineG, glowG, p, out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.35, 0)), orn, 0.8 + orn() * 0.6);
     }
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 4; k++) {
       // Sulur panjang dari atas chunk, tersangkut di batang.
       const a = orn() * TAU;
       const p = polar(trunkRadius(y1) * 1.04, a, y1 - 0.1);
-      hangingPlant(vineG, vineG, glowG, p, 3 + orn() * 4, 0.05 + orn() * 0.03, orn, true, orn() < 0.5);
+      hangingPlant(vineG, vineG, glowG, p, 3 + orn() * 4, 0.05 + orn() * 0.03, orn, true, orn() < 0.15);
     }
 
     // Base floor, giant roots, and scatter rocks for chunk 0

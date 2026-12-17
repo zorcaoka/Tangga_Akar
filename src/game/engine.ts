@@ -229,9 +229,9 @@ void main(){
   raw*=1.-DARK_MULT*uDark;
   // Pendar: lava memancar dari bawah layar, lentera punya halo lembut (keduanya ikut didither).
   float lavaD=uv.y-uLava.y;
-  raw+=uLava.z*.20*smoothstep(.34,.0,lavaD);
+  raw+=uLava.z*.11*smoothstep(.26,.0,lavaD);
   vec2 lq=(uv-uLamp.xy)*vec2(res.x/res.y,1.);
-  raw+=uLamp.z*.09*exp(-dot(lq,lq)*38.);
+  raw+=uLamp.z*.0*exp(-dot(lq,lq)*38.); // halo lentera dimatikan: mengangkat latar sekitar hero sehingga hero tenggelam
   raw=clamp(raw,0.,1.);
   float l=pow(raw,.48);
   l=smoothstep(.10,.84,l);
@@ -801,7 +801,7 @@ void main(){
       ny * zq + this.hero.centerOffsetY * wq,
       -zq - 0.03,
     );
-    this.backShadow.scale.set(HERO_W * wq * 1.35, 272 * wq * 1.25, 1);
+    this.backShadow.scale.set(HERO_W * wq * 1.7, 272 * wq * 1.5, 1);
 
     this.halo.position.set(nx * zq + lx * wq, ny * zq + ly * wq, -zq - 0.08);
     this.halo.scale.setScalar(
