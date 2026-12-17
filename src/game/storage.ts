@@ -346,7 +346,7 @@ export function importSaveJson(text: string): string | null {
     return 'The file is not valid JSON.';
   }
   if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 2) {
-    return 'The file is not Tree Tower save data (version 2).';
+    return 'The file is not Ember Ascent save data (version 2).';
   }
   const p = parsed as Partial<SaveDataV2>;
   if (typeof p.best !== 'number' || typeof p.pts !== 'number' || typeof p.delivered !== 'number') {

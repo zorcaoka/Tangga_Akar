@@ -60,7 +60,7 @@ Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan"
 ## 4. Changelog
 
 ### V2.8 (Rilis itch.io)
-- Judul game menjadi **Tree Tower**. Seluruh teks game diterjemahkan ke bahasa Inggris (nama item, kontrak, achievement, log, UI). Panel Dev dihapus dari build (`?dev` dan tombol DEV tidak ada lagi). `index.html` berbahasa Inggris, README Inggris, paket `tree-tower-itch.zip`. Catatan: nama artefak di save lama (katalog/gudang) memakai nama Indonesia dan tidak cocok dengan nama baru; pemain lama akan melihat katalog kosong.
+- Judul game menjadi **Ember Ascent** (sempat Tree Tower). Seluruh teks game diterjemahkan ke bahasa Inggris (nama item, kontrak, achievement, log, UI). Panel Dev dihapus dari build (`?dev` dan tombol DEV tidak ada lagi). `index.html` berbahasa Inggris, README Inggris, paket `tree-tower-itch.zip`. Catatan: nama artefak di save lama (katalog/gudang) memakai nama Indonesia dan tidak cocok dengan nama baru; pemain lama akan melihat katalog kosong.
 
 ### V2.7 (Tool tip tambang)
 - Simpul kristal/emas dalam jarak 10 tangga menampilkan tool tip melayang: nama, jarak, dan ruang tas yang dimakan.

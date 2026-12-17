@@ -1,4 +1,4 @@
-# Tree Tower
+# Ember Ascent
 
 A 1-bit 3D browser game. Climb a spiral staircase winding around a giant tree, carry crates on your back, keep your lantern burning and outrun the lava rising from the base of the tower. Built with Vite, React, TypeScript and three.js (no backend, no API keys).
 

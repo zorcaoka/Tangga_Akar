@@ -15,7 +15,7 @@ import type {
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
 // V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus, tutorial, 2 pilihan kontrak, mode harian, 2 cabang skill, bundle terpisah, favicon dan metadata,
-// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas, V2.5 = animasi memalu hero per klik + indikator jumlah pukulan melingkar di atas batu, V2.6 = serpihan tiap pukulan, V2.7 = tool tip simpul tambang, V2.8 = seluruh teks bahasa Inggris, Panel Dev dihapus, judul Tree Tower, siap itch.io.
+// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas, V2.5 = animasi memalu hero per klik + indikator jumlah pukulan melingkar di atas batu, V2.6 = serpihan tiap pukulan, V2.7 = tool tip simpul tambang, V2.8 = seluruh teks bahasa Inggris, Panel Dev dihapus, judul Ember Ascent, siap itch.io.
 export const GAME_VERSION = 'V2.8';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build

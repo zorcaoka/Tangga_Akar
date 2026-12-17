@@ -1865,10 +1865,10 @@ export default function App() {
             if (!catalogOpen) engineRef.current?.start();
           }}
           role="dialog"
-          aria-label="Tree Tower"
+          aria-label="Ember Ascent"
         >
           <div className="title-card" onClick={(e) => e.stopPropagation()}>
-            <h1>Tree Tower</h1>
+            <h1>Ember Ascent</h1>
             <small className="title-ver">{GAME_VERSION}</small>
             <p>A tree grows through an old tower.</p>
             <p>The stairs have no end. Your lantern still burns.</p>
@@ -2976,7 +2976,7 @@ export default function App() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = 'tree-tower-save.json';
+                    a.download = 'ember-ascent-save.json';
                     a.click();
                     URL.revokeObjectURL(url);
                     setDataMsg('Data exported.');
