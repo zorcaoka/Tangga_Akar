@@ -154,9 +154,6 @@ function createInitialHud(): HudSnapshot {
     tidePhase: 'none',
     tideSec: 0,
     allyActive: false,
-    bribeAvailable: false,
-    bribeOpen: false,
-    bribeLeft: 0,
     gameOverReason: 'fall',
     hazardBannerText: null,
     hazardBannerCrit: false,
@@ -1129,13 +1126,6 @@ export default function App() {
         return;
       }
 
-      if (e.code === 'KeyG' && !e.repeat) {
-        e.preventDefault();
-        if (hudRef.current.bribeOpen) engineRef.current?.closeBribe();
-        else engineRef.current?.openBribe();
-        return;
-      }
-
       if (e.code === 'KeyU' && !e.repeat) {
         e.preventDefault();
         engineRef.current?.openStationFromKey();
@@ -1477,42 +1467,6 @@ export default function App() {
       {hud.flow === 'playing' && hud.allyActive && (
         <div id="allyTag" aria-label="Mitra kunang-kunang aktif">
           ✦ KUNANG-KUNANG
-        </div>
-      )}
-
-      {/* Dagang dengan Cyclops */}
-      {hud.flow === 'playing' && hud.bribeAvailable && !hud.bribeOpen && (
-        <button
-          type="button"
-          id="bribeBtn"
-          onClick={() => engineRef.current?.openBribe()}
-          aria-label="Beri peti kepada Cyclops"
-        >
-          BERI PETI? <i>G</i>
-        </button>
-      )}
-      {hud.flow === 'playing' && hud.bribeOpen && (
-        <div id="bribeMenu" role="dialog" aria-label="Beri peti kepada Cyclops">
-          <h3>BERI PETI KEPADA CYCLOPS</h3>
-          <p>Sisa jatah: {hud.bribeLeft}. Peti bagus, hadiah lebih mungkin bagus.</p>
-          <div className="bribe-list">
-            {hud.cargoView.map((c, i) => (
-              <button
-                key={`${c.n}-${i}`}
-                type="button"
-                onClick={() => engineRef.current?.bribe(i)}
-              >
-                <b>{c.n}</b>
-                <span>
-                  {rarityStars(c.r)} · tier {c.t + 1} · {Math.round(c.q * 100)}%
-                  {c.sp ? ` · ${c.sp.toUpperCase()}` : ''}
-                </span>
-              </button>
-            ))}
-          </div>
-          <button type="button" className="bribe-cancel" onClick={() => engineRef.current?.closeBribe()}>
-            BATAL
-          </button>
         </div>
       )}
 

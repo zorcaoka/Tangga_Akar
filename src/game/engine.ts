@@ -15,7 +15,6 @@ import {
   PATH_R,
   ALLY_DARK_RELIEF,
   ALLY_LIGHT_BONUS,
-  BRIBE_EAT_SEC,
   DYNRES_UP_MAX_WINDOWS,
   LAMP_FLICKER_MULT,
   CLIFF_SLIP_DUR,
@@ -1157,17 +1156,6 @@ void main(){
     if (activeDt > 0) {
       this.drops.update(activeDt, this.camSmooth.y, this.camera);
       this.updateRescueArm();
-      const offer = this.cyclops.offerReady();
-      if (offer !== this.sim.cyclopsOffer) {
-        this.sim.cyclopsOffer = offer;
-        this.sim.markHudDirty();
-      }
-      this.cyclops.holdPeek = this.sim.bribeOpen;
-      if (this.sim.pendingFeed) {
-        const f = this.sim.pendingFeed;
-        this.sim.pendingFeed = null;
-        this.cyclops.feed(f.sec, f.mood, BRIBE_EAT_SEC);
-      }
       this.cyclops.update(
         activeDt,
         this.elapsed,
@@ -1388,21 +1376,6 @@ void main(){
 
   public buyItem(id: ConsumableId): void {
     this.sim.buyItem(id);
-    this.pushHudIfNeeded();
-  }
-
-  public openBribe(): void {
-    this.sim.openBribe();
-    this.pushHudIfNeeded();
-  }
-
-  public closeBribe(): void {
-    this.sim.closeBribe();
-    this.pushHudIfNeeded();
-  }
-
-  public bribe(index: number): void {
-    this.sim.bribe(index);
     this.pushHudIfNeeded();
   }
 

@@ -453,9 +453,6 @@ export interface HudSnapshot {
   tidePhase: 'none' | 'warn' | 'surge' | 'ebb';
   tideSec: number;
   allyActive: boolean;
-  bribeAvailable: boolean;
-  bribeOpen: boolean;
-  bribeLeft: number;
   hazardBannerCrit: boolean;
   stationHere: boolean;
   canTake: boolean;

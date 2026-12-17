@@ -348,8 +348,9 @@ export const LAVA_RUBBER_DIST = 42; // jika pemain >42 tangga di atas lava, lava
 export const LAVA_RUBBER_MAX_BONUS = 0.55; // tambahan kecepatan mengejar saat jauh tertinggal
 export const LAVA_CLOSE_STEPS = 16; // jarak mulai tampil peringatan panas/lava
 export const LAVA_CRIT_STEPS = 8; // jarak bahaya kritis (banner berkedip + layar bergetar)
-export const LAVA_KNOCKBACK_STEPS = 3; // terkena lava: pemain langsung mundur (turun) sekian anak tangga
-export const LAVA_KNOCKBACK_STEP_DUR = 0.2; // detik per langkah mundur
+export const LAVA_KNOCKBACK_STEPS = 5; // terkena lava: pemain terlempar NAIK sekian anak tangga (berjalan cepat, bukan teleport)
+export const LAVA_KNOCKBACK_STEP_DUR = 0.17; // detik per langkah terlempar naik
+export const LAVA_PUSHBACK_SPEED = 16; // tangga/dtk: lava turun halus ke jarak aman setelah mengenai pemain
 export const LAVA_HOP_COUNT = 4; // jumlah loncat kecil kesakitan setelah terkena lava
 export const LAVA_HOP_DUR = 1.4; // detik total loncat kecil
 export const LAVA_HOP_HEIGHT = 0.55; // tinggi loncatan pertama (unit dunia), mengecil tiap loncat
@@ -374,17 +375,6 @@ export const TIDE_WARN_SEC = 3; // peringatan sebelum pasang kembali
 export const TIDE_LEFTOVER_MIN = 2; // peti sisa yang muncul saat surut
 export const TIDE_LEFTOVER_MAX = 4;
 export const MAGMA_STONE = 'Batu Magma'; // bahan langka hanya dari dasar saat surut
-// ---- Dagang dengan Cyclops (mekanisme 8) ----
-export const BRIBE_PER_50_STEPS = 2; // jatah suap per 50 tangga
-export const BRIBE_FULL_SEC = 40; // Cyclops kenyang: tidak menatap selama ini
-export const BRIBE_RARE_SEC = 90; // untuk persembahan sangat bagus
-export const BRIBE_RARE_S = 0.7; // skor persembahan minimal untuk kenyang panjang
-export const BRIBE_GUARANTEE_S = 0.85; // di atas ini hasil tidak pernah kosong
-export const BRIBE_COIN_CAP_MULT = 1.5; // koin hadiah <= harga jual peti x ini
-export const BRIBE_SHORTCUT_STEPS = 5; // pintasan tangga dari hadiah terbaik
-export const BRIBE_EAT_SEC = 1.8; // animasi mengunyah
-// Bobot dasar hasil: [kosong, koin, peti, item, bahan langka, jackpot]
-export const BRIBE_WEIGHTS: readonly number[] = [45, 25, 15, 10, 4, 1];
 export const BAL_LAVA_SLOW_PER_LEVEL = 0.04; // Tahan Panas: perlambat lava 4% per level
 export const GRIP_SPEED_PER_LEVEL = 0.035; // Kelincahan: percepat langkah 3.5% per level
 
