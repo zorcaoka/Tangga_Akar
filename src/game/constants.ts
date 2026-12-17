@@ -10,6 +10,11 @@ import type {
 } from './types';
 
 // Fixed-timestep simulation settings
+// Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
+// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra,
+// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan).
+export const GAME_VERSION = 'V2.1';
+
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
 
