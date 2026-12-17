@@ -57,7 +57,7 @@ import {
   LavaFloor,
   RainDrops,
 } from './environment';
-import { HERO_H, HERO_QOFF, HERO_W, Hero2D } from './hero2d';
+import { HERO_QOFF, HERO_WORLD_H, HERO_WORLD_W, Hero2D } from './hero2d';
 import { createWorldMaterials } from './materials';
 import { RootBridges } from './bridge';
 import { RockField } from './rocks';
@@ -93,6 +93,9 @@ export interface GameEngineCallbacks {
   onHudChange: (snapshot: HudSnapshot) => void;
   onOverlayFrame: (overlay: OverlayFrameData) => void;
 }
+
+// Jeda minimum antar frame di perangkat sentuh (~30 FPS pada layar 60 Hz, dengan toleransi jitter rAF).
+const MOBILE_FRAME_MIN_MS = 28;
 
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -403,6 +406,14 @@ void main(){
       this.dynFastRuns = 0;
     }
   }
+
+  // Deteksi perangkat sentuh utama (HP/tablet): pointer kasar tanpa hover.
+  private readonly capFps: boolean =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    !window.matchMedia('(hover: hover)').matches;
+  private lastFrameMs = 0;
 
   private handleResize = (): void => {
     if (this.disposed) return;
@@ -790,7 +801,7 @@ void main(){
           : zq;
     const wd = (2 * tanH * zd) / h;
     this.hero.quad.position.set(nx * zd, ny * zd + HERO_QOFF * wd, -zd);
-    this.hero.quad.scale.set(HERO_W * wd * facing, HERO_H * wd, 1);
+    this.hero.quad.scale.set(HERO_WORLD_W * wd * facing, HERO_WORLD_H * wd, 1);
 
     const lx = this.hero.lantern.x * facing;
     const ly = this.hero.lantern.y;
@@ -813,7 +824,7 @@ void main(){
       ny * zq + this.hero.centerOffsetY * wq,
       -zq - 0.03,
     );
-    this.backShadow.scale.set(HERO_W * wq * 1.7, 272 * wq * 1.5, 1);
+    this.backShadow.scale.set(HERO_WORLD_W * wq * 1.7, 272 * wq * 1.5, 1);
 
     this.halo.position.set(nx * zq + lx * wq, ny * zq + ly * wq, -zq - 0.08);
     this.halo.scale.setScalar(
@@ -880,8 +891,8 @@ void main(){
     if (this.sq !== 0 && !this.sim.fallS && !this.rescueCarrying) {
       const k = 1 + this.sq;
       // Skala dari telapak kaki: dasar sprite tetap, tinggi/lebar berubah (volume dijaga).
-      this.hero.quad.scale.set(HERO_W * wd * facing / Math.sqrt(k), HERO_H * wd * k, 1);
-      this.hero.quad.position.y += (HERO_H * wd * (k - 1)) / 2;
+      this.hero.quad.scale.set(HERO_WORLD_W * wd * facing / Math.sqrt(k), HERO_WORLD_H * wd * k, 1);
+      this.hero.quad.position.y += (HERO_WORLD_H * wd * (k - 1)) / 2;
     }
 
     const sc = window.innerHeight / h;
@@ -1025,6 +1036,17 @@ void main(){
 
   private tick = (): void => {
     if (this.disposed) return;
+
+    // Perangkat sentuh/HP: batasi ke ~30 FPS (lewati setiap frame kedua) agar CPU raster hero & GPU
+    // tidak kewalahan. Dilewati sebelum clock.getDelta supaya dt simulasi tetap akurat.
+    if (this.capFps) {
+      const nowMs = performance.now();
+      if (nowMs - this.lastFrameMs < MOBILE_FRAME_MIN_MS) {
+        this.scheduleNextTick();
+        return;
+      }
+      this.lastFrameMs = nowMs;
+    }
 
     const rawDt = this.clock.getDelta();
     this.sampleDynamicResolution(rawDt);

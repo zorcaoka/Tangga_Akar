@@ -2,12 +2,18 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep01 } from './constants';
 import type { HeroPoseInput } from './types';
 
-export const HERO_SCALE = 1.2;
-export const HERO_W = 352;
-export const HERO_H = 432;
-export const HERO_AX = 176;
-export const HERO_AY = 232;
-export const HERO_QOFF = HERO_AY - HERO_H / 2;
+// Skala dunia (input/output pose, ukuran sprite di layar) tetap 1.2. Kanvas raster CPU diperkecil
+// sebesar HERO_RES agar biaya per frame turun ~44% (ukuran tampil dijaga lewat HERO_WORLD_W/H).
+export const HERO_IO = 1.2;
+export const HERO_RES = 0.75;
+export const HERO_SCALE = HERO_IO * HERO_RES;
+export const HERO_W = 264;
+export const HERO_H = 324;
+export const HERO_AX = 132;
+export const HERO_AY = 174;
+export const HERO_WORLD_W = HERO_W / HERO_RES;
+export const HERO_WORLD_H = HERO_H / HERO_RES;
+export const HERO_QOFF = (HERO_AY - HERO_H / 2) / HERO_RES;
 
 // Panjang tiap ruas kaki saat berjalan/berdiri (paha = betis). Saat jatuh/menggantung memakai 36
 // agar kunci pose lama tetap terjangkau.
@@ -23,6 +29,8 @@ const TURN_MIN_GAP = 4;
 const TURN_GAP_RANGE = 7;
 const TURN_DUR_MIN = 1.8;
 const TURN_DUR_RANGE = 0.8;
+
+const IDLE_RASTER_EVERY = 3; // saat diam & tenang, raster ulang tiap N frame
 
 const buf = new Uint8Array(HERO_W * HERO_H * 4);
 const idb = new Uint16Array(HERO_W * HERO_H);
@@ -706,7 +714,7 @@ export class Hero2D {
   private prevToeX: [number, number] = [0, 0];
   private toeVelX: [number, number] = [0, 0];
   private hasRendered = false;
-  private idleFrameToggle = false;
+  private idleSkip = 0;
 
   constructor(camera: THREE.PerspectiveCamera, scene: THREE.Scene) {
     this.tex = new THREE.DataTexture(buf, HERO_W, HERO_H, THREE.RGBAFormat);
@@ -786,7 +794,7 @@ export class Hero2D {
     this.sp.hF.vx = 0;
     this.sp.hF.vy = 0;
     this.hasRendered = false;
-    this.idleFrameToggle = false;
+    this.idleSkip = 0;
   }
 
   public update(dt: number, t: number, c: HeroPoseInput, preferLowRate = false): void {
@@ -795,7 +803,7 @@ export class Hero2D {
     }
     const st = (k: number) => {
       const p = c.stair(k);
-      return { x: p.x / HERO_SCALE, y: p.y / HERO_SCALE };
+      return { x: p.x / HERO_IO, y: p.y / HERO_IO };
     };
 
     const facing = c.facing ?? 1;
@@ -1279,7 +1287,7 @@ export class Hero2D {
     this.phx = this.hx;
     this.phy = this.hy;
     const hip: [number, number] = [Math.round(this.hx), Math.round(this.hy)];
-    this.centerOffsetY = (hip[1] + 24) * HERO_SCALE;
+    this.centerOffsetY = (hip[1] + 24) * HERO_IO;
 
     // Torso & head: semua transformasi kepala mengikuti kemiringan badan (pa = -lean - tr)
     const headUp = (this.act === 'look' ? 0.48 * env : 0) + (this.act === 'lantern' ? 0.44 * env : 0);
@@ -1365,7 +1373,7 @@ export class Hero2D {
     const pv: [number, number] = [poleE[0], poleE[1] - 2];
     const lLen = 11.5;
     const ln = this.lan;
-    const pva: [number, number] = [pv[0] + c.rootX / HERO_SCALE, pv[1] - c.rootY / HERO_SCALE];
+    const pva: [number, number] = [pv[0] + c.rootX / HERO_IO, pv[1] - c.rootY / HERO_IO];
     if (ln.px) {
       const vx = (pva[0] - ln.px[0]) / Math.max(dt, 1e-3);
       const a_ = clamp((vx - ln.vx) / Math.max(dt, 1e-3), -4000, 4000);
@@ -1387,8 +1395,8 @@ export class Hero2D {
       pv[0] + Math.sin(ln.th) * (lLen + 7),
       pv[1] - Math.cos(ln.th) * (lLen + 7),
     ];
-    this.lantern.x = lc[0] * HERO_SCALE;
-    this.lantern.y = lc[1] * HERO_SCALE;
+    this.lantern.x = lc[0] * HERO_IO;
+    this.lantern.y = lc[1] * HERO_IO;
 
     // Arms: pose utama memegang tali selempang depan (tN) & lengan jauh berayun natural (tF)
     const sn = TP(2, 39 + breath);
@@ -1467,7 +1475,7 @@ export class Hero2D {
     let cang = 0;
     if (pk && pk.crate) {
       const p = pk.p;
-      const g: [number, number] = [(pk.cx ?? 0) / HERO_SCALE + 4, (pk.cy ?? 0) / HERO_SCALE + 9];
+      const g: [number, number] = [(pk.cx ?? 0) / HERO_IO + 4, (pk.cy ?? 0) / HERO_IO + 9];
       const chest: [number, number] = TP(18, 31);
       const over = TP(-10, 76);
       const slotSpec = layoutCrates([...sizes, pk.sz || 1])[load];
@@ -1593,12 +1601,12 @@ export class Hero2D {
       dz <= 0.01 &&
       Math.abs(tr) < 0.04 &&
       (preferLowRate || load === 0);
+    // Pose nyaris tak berubah: raster hanya setiap ke-3 frame (tiap ke-2 bila membawa muatan).
     if (isCalmIdle) {
-      this.idleFrameToggle = !this.idleFrameToggle;
-      if (this.idleFrameToggle) return;
-    } else {
-      this.idleFrameToggle = false;
+      this.idleSkip++;
+      if (this.idleSkip < (load === 0 ? IDLE_RASTER_EVERY : 2)) return;
     }
+    this.idleSkip = 0;
 
     // =============== 1-BIT RASTER PASS ===============
     buf.fill(0);

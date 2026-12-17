@@ -1,6 +1,6 @@
 # GDD — Tangga Akar
 
-Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.8** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
+Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.9** (tampil kecil di layar judul).
 
 > Catatan versi: bagian Changelog memuat riwayat lengkap. Bagian ADR-001 sampai ADR-006 ditulis untuk v1.x; ADR-006 (Cyclops kosmetik) sebagian digantikan ADR-009.
 
@@ -58,6 +58,12 @@ Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan"
 ---
 
 ## 4. Changelog
+
+### V2.9 (Optimasi performa)
+- Kanvas raster hero diperkecil ke 0.75× (352×432 → 264×324; `HERO_RES`), ukuran tampil di layar tetap (`HERO_WORLD_W/H`, `HERO_IO` untuk input/output pose).
+- Perangkat sentuh (pointer kasar tanpa hover) dibatasi ~30 FPS (`MOBILE_FRAME_MIN_MS`).
+- Saat hero diam tenang, raster CPU hanya tiap ke-3 frame (`IDLE_RASTER_EVERY`; tiap ke-2 bila membawa muatan).
+- Tidak diterapkan: menurunkan resolusi internal di HP — ukuran sprite/efek terikat ke tinggi internal sehingga tampilan berubah.
 
 ### V2.8 (Rilis itch.io)
 - Judul game menjadi **Ember Ascent** (sempat Tree Tower). Seluruh teks game diterjemahkan ke bahasa Inggris (nama item, kontrak, achievement, log, UI). Panel Dev dihapus dari build (`?dev` dan tombol DEV tidak ada lagi). `index.html` berbahasa Inggris, README Inggris, paket `tree-tower-itch.zip`. Catatan: nama artefak di save lama (katalog/gudang) memakai nama Indonesia dan tidak cocok dengan nama baru; pemain lama akan melihat katalog kosong.
