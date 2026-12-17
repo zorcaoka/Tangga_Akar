@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, achievementValue, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
+import { ACHIEVEMENTS, achievementValue, upgradeMax, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
@@ -46,7 +46,7 @@ export function createDefaultSave(): SaveDataV2 {
     items: {},
     mats: {},
     crafted: [],
-    upgrades: { bal: 0, str: 0, grip: 0 },
+    upgrades: { bal: 0, str: 0, grip: 0, oil: 0, pick: 0 },
     audio: { muted: false, sfxVolume: 0.72 },
     catalog: {},
     achievements: [],
@@ -103,6 +103,8 @@ function sanitizeUpgrades(raw: Partial<UpgradeLevels> | null | undefined): Upgra
     bal: clamp(Math.floor(Number(raw?.bal) || 0), 0, MAX_UPGRADE_LEVEL),
     str: clamp(Math.floor(Number(raw?.str) || 0), 0, MAX_UPGRADE_LEVEL),
     grip: clamp(Math.floor(Number(raw?.grip) || 0), 0, MAX_UPGRADE_LEVEL),
+    oil: clamp(Math.floor(Number(raw?.oil) || 0), 0, upgradeMax('oil')),
+    pick: clamp(Math.floor(Number(raw?.pick) || 0), 0, upgradeMax('pick')),
   };
 }
 

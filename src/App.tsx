@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
   ACH_TIER_LABEL,
@@ -6,7 +6,6 @@ import {
   ZONE_NAMES,
   rarityStars,
   ALL_CATALOG_ITEMS,
-  MAX_UPGRADE_LEVEL,
   PICKUP_TOAST_DURATION_MS,
   PICKUP_TOAST_MAX,
   STATION_INTERVAL,
@@ -30,9 +29,10 @@ import {
   SKILL_COSTS,
 } from './game/constants';
 import { ItemIcon, TrashIcon } from './CrateIcon';
-import { DevPanel } from './DevPanel';
+const DevPanel = lazy(() => import('./DevPanel').then((m) => ({ default: m.DevPanel })));
 import { SettingsPanel } from './Settings';
 import { isReducedMotion } from './game/prefs';
+import { dailySeed, loadDaily } from './game/rng';
 import { GameEngine } from './game/engine';
 import { exportSaveJson, importSaveJson, isStoragePersistent, loadSaveData, probeStorage } from './game/storage';
 import type {
@@ -65,6 +65,35 @@ const ITEM_ICON: Record<ConsumableId, string> = {
 };
 const PERM_ICON: Record<PermanentId, string> = { lantern: 'Lentera Hemat', gloves: 'Sarung Karet' };
 
+// Tanggal seed harian (YYYYMMDD) -> "YYYY-MM-DD".
+function dailyLabel(seed: number): string {
+  const s = String(seed);
+  return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : '';
+}
+
+const TUTORIAL_KEY = 'tangga-akar-tutorial-done';
+function tutorialDone(): boolean {
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function markTutorialDone(): void {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, '1');
+  } catch {
+    // mode privat: tutorial muncul lagi di sesi berikutnya
+  }
+}
+function clearTutorialDone(): void {
+  try {
+    localStorage.removeItem(TUTORIAL_KEY);
+  } catch {
+    // diabaikan
+  }
+}
+
 function createInitialHud(): HudSnapshot {
   probeStorage();
   const saved = loadSaveData();
@@ -78,6 +107,9 @@ function createInitialHud(): HudSnapshot {
     metersToPos: +(STATION_INTERVAL * STEP_DIST).toFixed(1),
     altitudeTier: 0,
     zoneKey: 0,
+    mode: 'normal',
+    dailySeed: dailySeed(),
+    dailyBest: loadDaily(dailySeed()).best,
     runHistory: saved.runHistory,
     best: saved.best,
     delivered: saved.delivered,
@@ -142,7 +174,7 @@ function createInitialHud(): HudSnapshot {
     recap: null,
     activeContract: null,
     contractStatus: null,
-    offeredContract: null,
+    offeredContracts: [],
     gameOverStats: null,
     pickupEvent: null,
     pointsEvent: null,
@@ -249,6 +281,11 @@ export default function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [zoneBanner, setZoneBanner] = useState<string | null>(null);
   const [goReady, setGoReady] = useState(false);
+  // P11: onboarding 3 langkah. step -1 = belum mulai, 0..2 = berjalan, 3 = selesai.
+  const [tut, setTut] = useState<{ step: number; base: number }>(() => ({
+    step: tutorialDone() ? 3 : -1,
+    base: 0,
+  }));
   const [invOpen, setInvOpen] = useState(false);
   const [invSel, setInvSel] = useState(-1);
   const [invMode, setInvMode] = useState(false);
@@ -897,6 +934,22 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [hud.zoneKey, hud.altitudeTier]);
 
+  useEffect(() => {
+    if (hud.flow !== 'playing' || tut.step === 3) return;
+    if (tut.step === -1) {
+      setTut({ step: 0, base: hud.idx });
+      return;
+    }
+    if (tut.step === 0 && hud.idx >= tut.base + 1) setTut({ step: 1, base: hud.idx });
+    else if (tut.step === 1 && (hud.load >= 1 || hud.idx >= tut.base + 16)) setTut({ step: 2, base: hud.idx });
+    else if (tut.step === 2 && hud.idx >= tut.base + 6) {
+      markTutorialDone();
+      setTut({ step: 3, base: hud.idx });
+    }
+  }, [hud.flow, hud.idx, hud.load, tut]);
+
+  const tutActive = hud.flow === 'playing' && tut.step >= 0 && tut.step < 3;
+
   // Tombol mulai ulang baru aktif 1 dtk setelah game over (P6) agar tak tertekan tidak sengaja.
   useEffect(() => {
     if (hud.flow !== 'gameover') {
@@ -1310,8 +1363,9 @@ export default function App() {
   const showPlay = hud.flow === 'playing';
   const contractTargetAccepted = Boolean(
     hud.activeContract &&
-      hud.offeredContract &&
-      hud.activeContract.targetPos === hud.offeredContract.targetPos,
+      hud.offeredContracts.some(
+        (c) => c.id === hud.activeContract?.id && c.targetPos === hud.activeContract.targetPos,
+      ),
   );
   const flagSvgColor = hud.falling ? '#000' : '#fff';
 
@@ -1350,7 +1404,10 @@ export default function App() {
             : `POS ${hud.nextPosStep} · ${hud.stepsToPos}▲ (${hud.metersToPos.toFixed(1)}m)`}
           {hud.checkpointIdx > 0 ? ` · CP ${hud.checkpointIdx}` : ''}
         </div>
-        <div id="zoneName">{ZONE_NAMES[hud.altitudeTier] ?? ''}</div>
+        <div id="zoneName">
+          {ZONE_NAMES[hud.altitudeTier] ?? ''}
+          {hud.mode === 'daily' ? ' · HARIAN' : ''}
+        </div>
       </div>
 
       {/* Top-right best stats, pause & inventory (suara ada di menu jeda) */}
@@ -1798,7 +1855,27 @@ export default function App() {
         />
       )}
 
-      <div id="hint" className={showPlay && hud.showHint ? '' : 'hide'}>
+      {tutActive && (
+        <div id="tutorial" role="status" aria-live="polite">
+          <small>TUTORIAL {tut.step + 1}/3</small>
+          <p>
+            {tut.step === 0 && 'Tekan ▲ (atau panah atas) untuk naik satu anak tangga.'}
+            {tut.step === 1 && 'Dekati peti di tangga, lalu tekan E untuk mengambilnya.'}
+            {tut.step === 2 && 'Lava naik dari bawah. Jangan berhenti lama. Setor peti di POS (tangga 50).'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              markTutorialDone();
+              setTut({ step: 3, base: hud.idx });
+            }}
+          >
+            LEWATI
+          </button>
+        </div>
+      )}
+
+      <div id="hint" className={showPlay && hud.showHint && !tutActive ? '' : 'hide'}>
         ▲▼ cepat naik · E ambil peti · I inventory · awas lava dari bawah!
       </div>
 
@@ -1834,6 +1911,18 @@ export default function App() {
                 }}
               >
                 Ketuk untuk mulai
+              </button>
+              <button
+                type="button"
+                className="catalog-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  engineRef.current?.unlockAudio();
+                  engineRef.current?.startDaily();
+                }}
+              >
+                HARIAN {dailyLabel(hud.dailySeed)}
+                {hud.dailyBest > 0 ? ` · terbaik ${hud.dailyBest}` : ''}
               </button>
               <button
                 type="button"
@@ -2078,6 +2167,16 @@ export default function App() {
             <div className="pause-actions">
               <button
                 type="button"
+                onClick={() => {
+                  clearTutorialDone();
+                  setTut({ step: 0, base: hud.idx });
+                  engineRef.current?.resume();
+                }}
+              >
+                ULANGI TUTORIAL
+              </button>
+              <button
+                type="button"
                 className="primary"
                 onClick={() => engineRef.current?.resume()}
               >
@@ -2122,7 +2221,7 @@ export default function App() {
                   REKAP
                 </button>
               )}
-              {hud.stationHere && hud.offeredContract && (
+              {hud.stationHere && hud.offeredContracts.length > 0 && (
                 <button type="button" role="tab" aria-selected={stTab === 'kontrak'} className={stTab === 'kontrak' ? 'on' : ''} onClick={() => setStTab('kontrak')}>
                   KONTRAK{contractTargetAccepted ? ' ✓' : ''}
                 </button>
@@ -2205,25 +2304,35 @@ export default function App() {
               </div>
             )}
 
-            {stTab === 'kontrak' && hud.stationHere && hud.offeredContract && (
+            {stTab === 'kontrak' && hud.stationHere && hud.offeredContracts.length > 0 && (
               <div id="upContract">
-                <div className="ctHead">
-                  <span>
-                    {hud.offeredContract.title} (POS {hud.offeredContract.targetPos})
-                  </span>
-                  <span>+BAHAN</span>
-                </div>
-                <div className="ctDesc">{hud.offeredContract.desc}</div>
-                <button
-                  type="button"
-                  className={contractTargetAccepted ? 'on' : ''}
-                  onClick={() => {
-                    engineRef.current?.unlockAudio();
-                    engineRef.current?.toggleContract();
-                  }}
-                >
-                  {contractTargetAccepted ? 'KONTRAK AKTIF ✓' : 'TERIMA KONTRAK OPSIONAL'}
-                </button>
+                <small>Pilih satu kontrak opsional, atau lewati keduanya.</small>
+                {hud.offeredContracts.map((ct) => {
+                  const accepted =
+                    hud.activeContract?.id === ct.id && hud.activeContract.targetPos === ct.targetPos;
+                  return (
+                    <div className={`ctCard${accepted ? ' on' : ''}`} key={ct.id}>
+                      <div className="ctHead">
+                        <span>
+                          {ct.title} (POS {ct.targetPos})
+                        </span>
+                        <span>+BAHAN</span>
+                      </div>
+                      <div className="ctDesc">{ct.desc}</div>
+                      <div className="ctRisk">Risiko: {ct.risk.toUpperCase()} · hadiah {ct.reward}</div>
+                      <button
+                        type="button"
+                        className={accepted ? 'on' : ''}
+                        onClick={() => {
+                          engineRef.current?.unlockAudio();
+                          engineRef.current?.toggleContract(ct.id);
+                        }}
+                      >
+                        {accepted ? 'KONTRAK AKTIF ✓ (ketuk untuk batal)' : 'TERIMA KONTRAK INI'}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -2474,14 +2583,14 @@ export default function App() {
                   <h3>POHON SKILL (BUTUH BAHAN LANGKA)</h3>
                   {UPGRADES.map((u) => {
                     const level = hud.upgrades[u.key];
-                    const maxed = level >= MAX_UPGRADE_LEVEL;
+                    const maxed = level >= u.max;
                     const needs = maxed ? [] : SKILL_COSTS[u.key][level];
                     const ok = needs.every((nd) => (owned.get(nd.name) ?? 0) >= nd.n);
                     return (
                       <div className="hr skill" key={u.key}>
                         <div className="hr-main">
                           <b>
-                            {u.name} <span>{'■'.repeat(level) + '□'.repeat(MAX_UPGRADE_LEVEL - level)}</span>
+                            {u.name} <span>{'■'.repeat(level) + '□'.repeat(u.max - level)}</span>
                           </b>
                           <small>{u.description}</small>
                           <small>
@@ -2918,6 +3027,18 @@ export default function App() {
             <button id="bRestart" type="button" onClick={handleRestart} disabled={!goReady}>
               MULAI PENDAKIAN BARU
             </button>
+            {hud.mode === 'daily' && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  clearAllInputs();
+                  engineRef.current?.leaveDaily();
+                }}
+              >
+                KEMBALI KE MODE BIASA
+              </button>
+            )}
             <button
               id="bGoCatalog"
               type="button"
@@ -2947,6 +3068,7 @@ export default function App() {
       )}
 
       {devOpen && (
+        <Suspense fallback={null}>
         <DevPanel
           engine={engineRef.current}
           flow={hud.flow}
@@ -2954,6 +3076,7 @@ export default function App() {
           onOpenInventory={handleDevOpenInventory}
           onOpenCatalog={handleDevOpenCatalog}
         />
+        </Suspense>
       )}
     </>
   );

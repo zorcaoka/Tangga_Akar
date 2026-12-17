@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gameRand } from './rng';
 import type {
   AchievementId,
   AchievementSpec,
@@ -13,7 +14,7 @@ import type {
 
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
-// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus,
+// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus, tutorial, 2 pilihan kontrak, mode harian, 2 cabang skill, bundle terpisah,
 // ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan).
 export const GAME_VERSION = 'V2.3';
 export const RUN_HISTORY_MAX = 20;
@@ -148,10 +149,19 @@ export const ACHIEVEMENTS: readonly AchievementSpec[] = [
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
-  { key: 'bal', name: 'Tahan Panas', description: 'Memperlambat laju naik lava dari bawah' },
-  { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah naik lebih cepat' },
-  { key: 'grip', name: 'Kelincahan', description: 'Mempercepat langkah dasar saat mendaki tangga' },
+  { key: 'bal', name: 'Tahan Panas', description: 'Memperlambat laju naik lava dari bawah', max: MAX_UPGRADE_LEVEL },
+  { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah naik lebih cepat', max: MAX_UPGRADE_LEVEL },
+  { key: 'grip', name: 'Kelincahan', description: 'Mempercepat langkah dasar saat mendaki tangga', max: MAX_UPGRADE_LEVEL },
+  { key: 'oil', name: 'Lentera Irit', description: 'Minyak lentera terkuras 8% lebih lambat per tingkat', max: 3 },
+  { key: 'pick', name: 'Tangan Cekatan', description: 'Mengambil peti 8% lebih cepat per tingkat', max: 3 },
 ];
+
+// Efek cabang baru (usulan, belum diuji balance): pengurangan per tingkat.
+export const OIL_SAVE_PER_LEVEL = 0.08;
+export const PICK_SPEED_PER_LEVEL = 0.08;
+
+export const upgradeMax = (key: UpgradeKey): number =>
+  UPGRADES.find((u) => u.key === key)?.max ?? MAX_UPGRADE_LEVEL;
 
 export const STORY_LINES: Record<number, string> = {
   1: 'Lava naik dari dasar menara! Dekati peti dan tekan E, lalu cepat naik sebelum tersusul.',
@@ -294,7 +304,7 @@ export const stairPosition = (k: number, out = new THREE.Vector3()): THREE.Vecto
   polar(PATH_R, stepAngle(k), (k + 1) * STEP_H, out);
 
 export const randTier = (): number => {
-  const r = Math.random();
+  const r = gameRand();
   return r < 0.5 ? 0 : r < 0.82 ? 1 : 2;
 };
 
@@ -381,31 +391,48 @@ export const GRIP_SPEED_PER_LEVEL = 0.035; // Kelincahan: percepat langkah 3.5% 
 // Nama zona untuk banner di tangga 31, 61, 91 (indeks = getAltitudeTier).
 export const ZONE_NAMES = ['Akar Dangkal', 'Hutan Jamur', 'Akar Berbisik', 'Menara Tua'];
 
-export function makeContractForStation(posIdx: number): StationContract {
+// P12: di tiap POS ditawarkan DUA dari empat kontrak (acak-deterministik menurut indeks POS).
+// Pemain memilih satu atau menolak keduanya. Bonus lama tidak diubah; "KONTRAK BESAR" baru (25).
+export function makeContractsForStation(posIdx: number): StationContract[] {
+  const target = posIdx + STATION_INTERVAL;
   const pool: StationContract[] = [
     {
       id: 'intact4',
-      targetPos: posIdx + STATION_INTERVAL,
+      targetPos: target,
       title: 'KONTRAK UTUH',
       desc: 'Kirim min. 4 peti utuh tanpa jatuh ke POS berikutnya',
       reward: 18,
+      risk: 'sedang',
     },
     {
       id: 'fastOil',
-      targetPos: posIdx + STATION_INTERVAL,
+      targetPos: target,
       title: 'KONTRAK CEPAT',
       desc: 'Capai POS berikutnya sebelum minyak lentera habis',
       reward: 15,
+      risk: 'rendah',
     },
     {
       id: 'rare2',
-      targetPos: posIdx + STATION_INTERVAL,
+      targetPos: target,
       title: 'KONTRAK LANGKA',
       desc: 'Kirim min. 2 peti bintang ★★★+ ke POS berikutnya',
       reward: 20,
+      risk: 'sedang',
+    },
+    {
+      id: 'big1',
+      targetPos: target,
+      title: 'KONTRAK BESAR',
+      desc: 'Kirim min. 1 peti Besar tanpa jatuh ke POS berikutnya',
+      reward: 25,
+      risk: 'tinggi',
     },
   ];
-  return pool[Math.floor(posIdx / STATION_INTERVAL) % pool.length];
+  const n = Math.floor(posIdx / STATION_INTERVAL);
+  const first = (n * 7 + 3) % pool.length;
+  const second = (first + 1 + ((n * 5 + 1) % (pool.length - 1))) % pool.length;
+  return [pool[first], pool[second]];
 }
 
 export const qualityLabel = (q: number): string =>
@@ -617,6 +644,16 @@ export const SKILL_COSTS: Record<UpgradeKey, readonly (readonly RecipeNeed[])[]>
     [{ name: 'Biji Unicorn', n: 2 }, { name: 'Serbuk Cahaya', n: 2 }],
     [{ name: 'Jam Pasir Terbalik', n: 1 }, { name: 'Tanduk Kristal', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
     [{ name: 'Mahkota Raja Akar', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+  ],
+  oil: [
+    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Madu Peri', n: 1 }, { name: 'Lilin Hitam', n: 2 }, { name: 'Batu Magma', n: 1 }],
+    [{ name: 'Debu Bulan', n: 2 }, { name: 'Madu Peri', n: 1 }, { name: 'Batu Magma', n: 2 }],
+  ],
+  pick: [
+    [{ name: 'Tali Rami', n: 2 }, { name: 'Taring Serigala', n: 1 }],
+    [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Tali Rami', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
+    [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
   ],
 };
 

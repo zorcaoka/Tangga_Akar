@@ -2,12 +2,14 @@ import type * as THREE from 'three';
 
 export type GameFlowState = 'title' | 'playing' | 'paused' | 'station' | 'home' | 'gameover';
 
-export type UpgradeKey = 'bal' | 'str' | 'grip';
+export type UpgradeKey = 'bal' | 'str' | 'grip' | 'oil' | 'pick';
 
 export interface UpgradeLevels {
   bal: number;
   str: number;
   grip: number;
+  oil: number; // P17: hemat minyak (maks 3)
+  pick: number; // P17: ambil peti lebih cepat (maks 3)
 }
 
 export interface AudioSettings {
@@ -147,11 +149,12 @@ export interface UpgradeSpec {
   readonly key: UpgradeKey;
   readonly name: string;
   readonly description: string;
+  readonly max: number; // tingkat maksimum cabang ini
 }
 
 export type CrateSpecialType = 'fragile' | 'vib';
 
-export type ContractId = 'intact4' | 'fastOil' | 'rare2';
+export type ContractId = 'intact4' | 'fastOil' | 'rare2' | 'big1';
 
 export interface StationContract {
   id: ContractId;
@@ -159,6 +162,7 @@ export interface StationContract {
   title: string;
   desc: string;
   reward: number;
+  risk: 'rendah' | 'sedang' | 'tinggi';
 }
 
 export type ContractHudStatus = 'active' | 'ready' | 'failed';
@@ -396,6 +400,9 @@ export interface HudSnapshot {
   metersToPos: number;
   altitudeTier: number;
   runHistory: RunHistoryEntry[];
+  mode: 'normal' | 'daily';
+  dailySeed: number; // YYYYMMDD (UTC)
+  dailyBest: number; // tangga terbaik hari ini di mode harian
   zoneKey: number; // naik tiap masuk zona baru (memicu banner)
   best: number;
   delivered: number;
@@ -460,7 +467,7 @@ export interface HudSnapshot {
   recap: RecapResult | null;
   activeContract: StationContract | null;
   contractStatus: ContractHudStatus | null;
-  offeredContract: StationContract | null;
+  offeredContracts: StationContract[];
   gameOverStats: GameOverStats | null;
   pickupEvent: PickupFeedbackEvent | null;
   pointsEvent: PointsFeedbackEvent | null;

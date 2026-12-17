@@ -1,10 +1,14 @@
 import type { BridgeLog } from './bridge';
+import { dailySeed, gameRand, loadDaily, saveDaily, seedGameRandom } from './rng';
 import { HAPTIC, vibrate } from './haptics';
 import type { Ally } from './types';
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
   achievementValue,
+  OIL_SAVE_PER_LEVEL,
+  PICK_SPEED_PER_LEVEL,
+  upgradeMax,
   CLEAN_DELIVERY_MIN,
   LOADED_WALK_CRATES,
   LOW_OIL_ARRIVAL_PCT,
@@ -128,7 +132,7 @@ import {
   greedMult,
   GUDANG_LOSS_CHANCE,
   loadSlow,
-  makeContractForStation,
+  makeContractsForStation,
   pickItemName,
   qualityLabel,
   randTier,
@@ -164,6 +168,7 @@ import type {
   RecapResult,
   RecapRow,
   StationContract,
+  ContractId,
   UpgradeKey,
   UpgradeLevels,
   WorldCrate,
@@ -255,6 +260,8 @@ export class GameSimulation {
   private skillBanner: { text: string; t: number } | null = null;
   private loadTip = false; // tooltip beban: muncul saat mengambil peti, hilang saat berjalan lagi
   public runSeed = 0;
+  public mode: 'normal' | 'daily' = 'normal';
+  private dailyRec = loadDaily(dailySeed());
   public runFalls = 0;
   private zoneSeen = new Set<number>();
   private zoneKey = 0;
@@ -269,7 +276,7 @@ export class GameSimulation {
 
   public maxStepSession = 0;
   public activeContract: StationContract | null = null;
-  public offeredContract: StationContract | null = null;
+  public offeredContracts: StationContract[] = [];
   public legFalls = 0;
   private passedBaseLoadLogged = false;
   public gameOverStats: GameOverStats | null = null;
@@ -422,7 +429,7 @@ export class GameSimulation {
   // Hadiah kontrak/achievement: satu bahan, rarity menurut besar hadiah. Mengembalikan namanya.
   private grantRewardMaterial(reward: number): string {
     const rar = rewardMaterialRarity(reward);
-    const name = pickItemName(rar, Math.random());
+    const name = pickItemName(rar, gameRand());
     this.addToInventory({ t: 1, q: 1, r: rar, n: name, sp: null }, 1);
     return name;
   }
@@ -662,7 +669,7 @@ export class GameSimulation {
     for (const [key, st] of Object.entries(this.inventory)) {
       let survive = 0;
       for (let i = 0; i < st.c; i++) {
-        if (Math.random() < GUDANG_LOSS_CHANCE) lost++;
+        if (gameRand() < GUDANG_LOSS_CHANCE) lost++;
         else survive++;
       }
       kept += survive;
@@ -806,7 +813,7 @@ export class GameSimulation {
   private kickBalance(base: number, perK: number): void {
     const k = this.balK();
     if (k <= 0) return;
-    this.bal.v += (Math.random() < 0.5 ? -1 : 1) * (base + perK * k);
+    this.bal.v += (gameRand() < 0.5 ? -1 : 1) * (base + perK * k);
   }
 
   private slowFactor(): number {
@@ -912,6 +919,21 @@ export class GameSimulation {
     this.queuedDir = 0;
   }
 
+  // Mode harian (P16): seed dari tanggal UTC; skor harian disimpan terpisah.
+  public startDaily(): void {
+    if (this.flow !== 'title') return;
+    this.mode = 'daily';
+    this.dailyRec = loadDaily(dailySeed());
+    this.newRunSeed();
+    this.start();
+  }
+
+  public leaveDaily(): void {
+    if (this.mode !== 'daily') return;
+    this.mode = 'normal';
+    this.restartRun();
+  }
+
   public start(): void {
     if (this.flow !== 'title') return;
     this.audio.unlock();
@@ -1012,7 +1034,7 @@ export class GameSimulation {
     this.snapshotRunStart();
     this.maxStepSession = 0;
     this.activeContract = null;
-    this.offeredContract = null;
+    this.offeredContracts = [];
     this.legFalls = 0;
     this.passedBaseLoadLogged = false;
     this.gameOverStats = null;
@@ -1051,6 +1073,10 @@ export class GameSimulation {
     this.addTrauma(0.9);
     this.addHitStop(HITSTOP_GAMEOVER_MS);
     const [lostUnits, keptUnits] = this.loseInventorySome();
+    if (this.mode === 'daily' && this.maxStepSession > this.dailyRec.best) {
+      this.dailyRec = { seed: dailySeed(), best: this.maxStepSession };
+      saveDaily(this.dailyRec);
+    }
     // P19: riwayat lokal, ditulis hanya saat game over.
     this.runHistory = [
       ...this.runHistory,
@@ -1103,7 +1129,8 @@ export class GameSimulation {
 
   // ===== Hazard RNG seed & slide limit =====
   private newRunSeed(): void {
-    this.runSeed = Math.floor(Math.random() * 1000000) + 1;
+    seedGameRandom(this.mode === 'daily' ? dailySeed() : null);
+    this.runSeed = this.mode === 'daily' ? dailySeed() : Math.floor(gameRand() * 1000000) + 1;
   }
 
   // Jumlah anak tangga yang bisa dituruni (maks n) sampai dasar tangga.
@@ -1368,7 +1395,7 @@ export class GameSimulation {
 
     const { c, d } = adj;
     const spec = CRATE_TIERS[c.tier];
-    this.picking = { cr: c, d, t: 0, dur: 1.2 + 0.4 * spec.scale };
+    this.picking = { cr: c, d, t: 0, dur: (1.2 + 0.4 * spec.scale) * (1 - PICK_SPEED_PER_LEVEL * this.upgrades.pick) };
     this.moveDir = d;
     this.stepId++;
     this.from = this.idx - d;
@@ -1443,6 +1470,9 @@ export class GameSimulation {
     if (ct.id === 'rare2') {
       return items.filter((o) => (o.r || 1) >= 3).length >= 2;
     }
+    if (ct.id === 'big1') {
+      return this.legFalls === 0 && items.some((o) => o.t === 2);
+    }
     return false;
   }
 
@@ -1465,14 +1495,15 @@ export class GameSimulation {
     }
   }
 
-  public toggleContract(): void {
+  public toggleContract(id: ContractId): void {
     if (this.flow !== 'station' || !this.stationHere()) return;
-    if (!this.offeredContract || this.offeredContract.targetPos !== this.idx + STATION_INTERVAL) {
-      this.offeredContract = makeContractForStation(this.idx);
+    if (this.offeredContracts.length === 0 || this.offeredContracts[0].targetPos !== this.idx + STATION_INTERVAL) {
+      this.offeredContracts = makeContractsForStation(this.idx);
     }
-    const alreadyAccepted =
-      this.activeContract?.targetPos === this.offeredContract.targetPos;
-    this.activeContract = alreadyAccepted ? null : { ...this.offeredContract };
+    const pick = this.offeredContracts.find((c) => c.id === id);
+    if (!pick) return;
+    const alreadyAccepted = this.activeContract?.id === pick.id && this.activeContract.targetPos === pick.targetPos;
+    this.activeContract = alreadyAccepted ? null : { ...pick };
     this.legFalls = 0;
     this.oilDepletedThisLeg = false;
     this.audio.playWoodTap(0.7);
@@ -1499,11 +1530,11 @@ export class GameSimulation {
     }
 
     if (this.stationHere()) {
-      if (!this.offeredContract || this.offeredContract.targetPos !== this.idx + STATION_INTERVAL) {
-        this.offeredContract = makeContractForStation(this.idx);
+      if (this.offeredContracts.length === 0 || this.offeredContracts[0].targetPos !== this.idx + STATION_INTERVAL) {
+        this.offeredContracts = makeContractsForStation(this.idx);
       }
     } else {
-      this.offeredContract = null;
+      this.offeredContracts = [];
     }
 
     this.flow = 'station';
@@ -1523,7 +1554,7 @@ export class GameSimulation {
   public buySkill(key: UpgradeKey): void {
     if (this.flow !== 'home') return;
     const level = this.upgrades[key];
-    if (level >= MAX_UPGRADE_LEVEL) return;
+    if (level >= upgradeMax(key)) return;
     const needs = SKILL_COSTS[key][level];
     for (const nd of needs) {
       if (this.countMaterial(nd.name) < nd.n) {
@@ -1665,7 +1696,7 @@ export class GameSimulation {
   private applyStepImpulse(_d: 1 | -1): void {
     const k = this.balK();
     if (k <= 0) return;
-    this.bal.v += (Math.random() < 0.5 ? -1 : 1) * (0.1 + 0.2 * k) * (1 - 0.09 * this.upgrades.bal);
+    this.bal.v += (gameRand() < 0.5 ? -1 : 1) * (0.1 + 0.2 * k) * (1 - 0.09 * this.upgrades.bal);
   }
 
   private updateOil(dt: number): void {
@@ -1688,7 +1719,14 @@ export class GameSimulation {
       const drain =
         (this.prog < 1 ? OIL_DRAIN_MOVE : OIL_DRAIN_IDLE) * (1 + OIL_DRAIN_PER_CRATE * this.load) +
         tier * 0.12;
-      this.oil = Math.max(0, this.oil - drain * (this.crafted.includes('lantern') ? LANTERN_DRAIN_MULT : 1) * dt);
+      this.oil = Math.max(
+        0,
+        this.oil -
+          drain *
+            (this.crafted.includes('lantern') ? LANTERN_DRAIN_MULT : 1) *
+            (1 - OIL_SAVE_PER_LEVEL * this.upgrades.oil) *
+            dt,
+      );
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
         this.oilDepletedThisLeg = true;
         this.addLog(
@@ -1829,7 +1867,7 @@ export class GameSimulation {
     const none = S >= BRIBE_GUARANTEE_S ? 0 : Math.max(0.08, 1.4 - 1.2 * S);
     const w = BRIBE_WEIGHTS.map((b, i) => b * (i === 0 ? none : i === 1 ? 1 : good));
     const total = w.reduce((a, b) => a + b, 0);
-    let roll = Math.random() * total;
+    let roll = gameRand() * total;
     let outcome = 0;
     for (let i = 0; i < w.length; i++) {
       roll -= w[i];
@@ -1846,7 +1884,7 @@ export class GameSimulation {
           1,
           Math.min(
             Math.round(value * BRIBE_COIN_CAP_MULT),
-            Math.round(value * (0.3 + Math.random() * 0.6)),
+            Math.round(value * (0.3 + gameRand() * 0.6)),
           ),
         );
         this.pts += coins;
@@ -1855,14 +1893,14 @@ export class GameSimulation {
         break;
       }
       case 2: {
-        const ra = rollRarity(Math.min(0.999, Math.random() * (0.5 + 0.5 * S) + 0.3 * S));
-        this.crates.dropNear(this.idx + 2, { t: Math.round(Math.random() * 2), q: 0.7, r: ra, n: pickItemName(ra, Math.random()), sp: null }, 5);
+        const ra = rollRarity(Math.min(0.999, gameRand() * (0.5 + 0.5 * S) + 0.3 * S));
+        this.crates.dropNear(this.idx + 2, { t: Math.round(gameRand() * 2), q: 0.7, r: ra, n: pickItemName(ra, gameRand()), sp: null }, 5);
         msg = 'Dia menjatuhkan sebuah peti ke tangga di atas.';
         break;
       }
       case 3: {
         const pool: ConsumableId[] = ['oil', 'rope', 'spikes'];
-        const id = pool[Math.floor(Math.random() * pool.length)];
+        const id = pool[Math.floor(gameRand() * pool.length)];
         const spec = CONSUMABLE_BY_ID[id];
         const have = this.items[id] ?? 0;
         if (have < spec.max) {
@@ -1876,12 +1914,12 @@ export class GameSimulation {
         break;
       }
       case 4: {
-        if (Math.random() < 0.5 && (this.mats['Serbuk Cahaya'] ?? 0) < MAT_MAX) {
+        if (gameRand() < 0.5 && (this.mats['Serbuk Cahaya'] ?? 0) < MAT_MAX) {
           this.mats = { ...this.mats, 'Serbuk Cahaya': (this.mats['Serbuk Cahaya'] ?? 0) + 1 };
           msg = 'Dia memberimu Serbuk Cahaya!';
         } else {
-          const ra = Math.random() < 0.6 ? 3 : 4;
-          const name = pickItemName(ra, Math.random());
+          const ra = gameRand() < 0.6 ? 3 : 4;
+          const name = pickItemName(ra, gameRand());
           this.addToInventory({ t: 1, q: 1, r: ra, n: name, sp: null }, 1);
           msg = `Dia memberimu bahan langka: ${name}!`;
         }
@@ -1889,7 +1927,7 @@ export class GameSimulation {
       }
       case 5: {
         const portal = CONSUMABLE_BY_ID.portal;
-        if (Math.random() < 0.5 && portal.enabled && (this.items.portal ?? 0) < portal.max) {
+        if (gameRand() < 0.5 && portal.enabled && (this.items.portal ?? 0) < portal.max) {
           this.items = { ...this.items, portal: (this.items.portal ?? 0) + 1 };
           msg = 'Dia memberimu Portal! Hadiah terbesar!';
         } else {
@@ -1917,8 +1955,8 @@ export class GameSimulation {
       this.cliffRewarded.add(n);
       if (hash3(n, 29, 5) >= CLIFF_REWARD_CHANCE) continue;
       const [, end] = cliffRange(n);
-      const ra = Math.random() < 0.6 ? 3 : 4;
-      this.crates.addCrate(end, null, 4, 2, 1, ra, pickItemName(ra, Math.random()), null);
+      const ra = gameRand() < 0.6 ? 3 : 4;
+      this.crates.addCrate(end, null, 4, 2, 1, ra, pickItemName(ra, gameRand()), null);
     }
   }
 
@@ -1963,8 +2001,8 @@ export class GameSimulation {
     const block = Math.floor(this.idx / ALLY_BLOCK_STEPS);
     if (block > this.allyBlock) {
       this.allyBlock = block;
-      if (!this.ally && Math.random() < ALLY_SPAWN_CHANCE) {
-        const k = block * ALLY_BLOCK_STEPS + 8 + Math.floor(Math.random() * 40);
+      if (!this.ally && gameRand() < ALLY_SPAWN_CHANCE) {
+        const k = block * ALLY_BLOCK_STEPS + 8 + Math.floor(gameRand() * 40);
         if (k > this.idx + 3 && k % STATION_INTERVAL !== 0 && !isGapStep(k) && !isCliffStep(k)) {
           this.ally = { state: 'stuck', k };
           this.hudDirty = true;
@@ -2083,8 +2121,8 @@ export class GameSimulation {
         this.gapRewarded.add(n);
         const r = gapRange(n);
         if (r && hash3(n, 47, 5) < GAP_REWARD_CHANCE) {
-          const ra = Math.random() < 0.6 ? 3 : 4;
-          this.crates.addCrate(r[0] + r[1], null, 4, 2, 1, ra, pickItemName(ra, Math.random()), null);
+          const ra = gameRand() < 0.6 ? 3 : 4;
+          this.crates.addCrate(r[0] + r[1], null, 4, 2, 1, ra, pickItemName(ra, gameRand()), null);
         }
       }
     }
@@ -2098,7 +2136,7 @@ export class GameSimulation {
     this.tideWarnedReturn = false;
     this.tideSecLeft = 0;
     this.tideNextIn =
-      SURGE_INTERVAL_MIN + Math.random() * (SURGE_INTERVAL_MAX - SURGE_INTERVAL_MIN);
+      SURGE_INTERVAL_MIN + gameRand() * (SURGE_INTERVAL_MAX - SURGE_INTERVAL_MIN);
   }
 
   // Memajukan state amukan/pasang-surut. Mengembalikan kecepatan lava (tangga/dtk) untuk frame ini.
@@ -2145,7 +2183,7 @@ export class GameSimulation {
           this.tidePhase = 'ebb';
           this.tideT = 0;
           this.tideEbbDur =
-            SURGE_EBB_SEC_MIN + Math.random() * (SURGE_EBB_SEC_MAX - SURGE_EBB_SEC_MIN);
+            SURGE_EBB_SEC_MIN + gameRand() * (SURGE_EBB_SEC_MAX - SURGE_EBB_SEC_MIN);
           this.tideEbbTotal = this.tideGain * SURGE_EBB_RETURN;
           this.tideWarnedReturn = false;
           this.spawnTideLeftovers();
@@ -2176,14 +2214,14 @@ export class GameSimulation {
   // Saat surut: peti sisa bernilai rendah muncul di tangga yang tadinya tertutup lava; kadang Batu Magma.
   private spawnTideLeftovers(): void {
     const n =
-      TIDE_LEFTOVER_MIN + Math.floor(Math.random() * (TIDE_LEFTOVER_MAX - TIDE_LEFTOVER_MIN + 1));
+      TIDE_LEFTOVER_MIN + Math.floor(gameRand() * (TIDE_LEFTOVER_MAX - TIDE_LEFTOVER_MIN + 1));
     const top = Math.floor(this.lavaStep) - 1;
     const bottom = Math.max(1, Math.floor(this.lavaStep - Math.max(2, this.tideEbbTotal)));
     for (let i = 0; i < n; i++) {
-      const k = Math.max(bottom, top - Math.floor(Math.random() * Math.max(1, top - bottom + 1)));
-      const magma = i === 0 && Math.random() < 0.6;
-      const ra = magma ? 3 : rollRarity(Math.random() * 0.5);
-      const name = magma ? MAGMA_STONE : pickItemName(ra, Math.random());
+      const k = Math.max(bottom, top - Math.floor(gameRand() * Math.max(1, top - bottom + 1)));
+      const magma = i === 0 && gameRand() < 0.6;
+      const ra = magma ? 3 : rollRarity(gameRand() * 0.5);
+      const name = magma ? MAGMA_STONE : pickItemName(ra, gameRand());
       this.crates.dropNear(k, { t: 0, q: 0.5, r: ra, n: name, sp: null }, 0);
     }
     this.addLog('Peti-peti sisa muncul di tangga bawah.');
@@ -2233,7 +2271,7 @@ export class GameSimulation {
     if (crit && this.flow === 'playing') {
       this.lavaRumbleTimer -= dt;
       if (this.lavaRumbleTimer <= 0) {
-        this.lavaRumbleTimer = 1.6 + Math.random() * 1.1;
+        this.lavaRumbleTimer = 1.6 + gameRand() * 1.1;
         this.audio.playLavaRumble(clamp(1 - currGap / (LAVA_CRIT_STEPS * 1.5), 0.35, 1));
       }
     } else {
@@ -2417,10 +2455,10 @@ export class GameSimulation {
 
     this.bal.nt -= dt;
     if (this.bal.nt <= 0) {
-      const interval = (3.0 + Math.random() * 2.0) * (moving ? 1 : 1.6) * (oilEmpty ? 0.75 : 1);
+      const interval = (3.0 + gameRand() * 2.0) * (moving ? 1 : 1.6) * (oilEmpty ? 0.75 : 1);
       this.bal.nt = interval;
       this.bal.v +=
-        (Math.random() < 0.5 ? -1 : 1) *
+        (gameRand() < 0.5 ? -1 : 1) *
         (0.14 + 0.16 * k) *
         (moving ? 1 : 0.6) *
         (oilEmpty ? 1.3 : 1) *
@@ -2810,17 +2848,17 @@ export class GameSimulation {
     this.crateSpawnTimer -= dt;
     if (this.crateSpawnTimer <= 0) {
       const tier = getAltitudeTier(this.idx);
-      this.crateSpawnTimer = (tier >= 2 ? 8.5 : 11) + Math.random() * 7;
+      this.crateSpawnTimer = (tier >= 2 ? 8.5 : 11) + gameRand() * 7;
       let ahead = 0;
       for (const c of this.crates.crates.values()) {
         if (c.k > this.idx) ahead++;
       }
       const maxAhead = tier >= 2 ? 4 : 3;
       if (ahead < maxAhead) {
-        const k = this.idx + 3 + Math.floor(Math.random() * 6);
-        const ra = rollRarity(Math.random());
-        const sp = rollCrateSpecial(k, Math.random());
-        this.crates.addCrate(k, null, 5, randTier(), 1, ra, pickItemName(ra, Math.random()), sp);
+        const k = this.idx + 3 + Math.floor(gameRand() * 6);
+        const ra = rollRarity(gameRand());
+        const sp = rollCrateSpecial(k, gameRand());
+        this.crates.addCrate(k, null, 5, randTier(), 1, ra, pickItemName(ra, gameRand()), sp);
       }
 
       if (this.oil < 32) {
@@ -2851,7 +2889,7 @@ export class GameSimulation {
   private getContractHudStatus(): ContractHudStatus | null {
     if (!this.activeContract) return null;
     const failed =
-      (this.activeContract.id === 'intact4' && this.legFalls > 0) ||
+      ((this.activeContract.id === 'intact4' || this.activeContract.id === 'big1') && this.legFalls > 0) ||
       (this.activeContract.id === 'fastOil' && this.oilDepletedThisLeg);
     if (failed) return 'failed';
     const ready =
@@ -2859,6 +2897,7 @@ export class GameSimulation {
         this.cargo.filter((o) => o.q >= 0.95).length >= 4) ||
       (this.activeContract.id === 'rare2' &&
         this.cargo.filter((o) => (o.r || 1) >= 3).length >= 2) ||
+      (this.activeContract.id === 'big1' && this.cargo.some((o) => o.t === 2)) ||
       this.activeContract.id === 'fastOil';
     return ready ? 'ready' : 'active';
   }
@@ -2946,6 +2985,9 @@ export class GameSimulation {
       metersToPos: +(stepsToPos * STEP_DIST).toFixed(1),
       altitudeTier: getAltitudeTier(this.idx),
       zoneKey: this.zoneKey,
+      mode: this.mode,
+      dailySeed: dailySeed(),
+      dailyBest: this.dailyRec.seed === dailySeed() ? this.dailyRec.best : 0,
       runHistory: this.runHistory,
       best: this.best,
       delivered: this.delivered,
@@ -3010,7 +3052,7 @@ export class GameSimulation {
       recap: this.recap,
       activeContract: this.activeContract,
       contractStatus: this.getContractHudStatus(),
-      offeredContract: this.offeredContract,
+      offeredContracts: this.offeredContracts,
       gameOverStats: this.gameOverStats,
       pickupEvent: null,
       pointsEvent: null,
@@ -3333,12 +3375,14 @@ export class GameSimulation {
           bal: MAX_UPGRADE_LEVEL,
           str: MAX_UPGRADE_LEVEL,
           grip: MAX_UPGRADE_LEVEL,
+          oil: upgradeMax('oil'),
+          pick: upgradeMax('pick'),
         };
         this.save();
         break;
       }
       case 'skillReset': {
-        this.upgrades = { bal: 0, str: 0, grip: 0 };
+        this.upgrades = { bal: 0, str: 0, grip: 0, oil: 0, pick: 0 };
         this.save();
         break;
       }

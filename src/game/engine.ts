@@ -69,6 +69,7 @@ import type {
   HudSnapshot,
   OverlayFrameData,
   UpgradeKey,
+  ContractId,
 } from './types';
 import { WorldManager } from './world';
 
@@ -1249,6 +1250,20 @@ void main(){
     this.pushHudIfNeeded();
   }
 
+  public startDaily(): void {
+    this.sim.startDaily();
+    this.pushHudIfNeeded();
+  }
+
+  public leaveDaily(): void {
+    this.hero.resetPose();
+    this.camSmooth.init = false;
+    this.stepCurve.stepId = -1;
+    this.needsInitialShadow = true;
+    this.sim.leaveDaily();
+    this.pushHudIfNeeded();
+  }
+
   public pause(): void {
     this.sim.pause(false);
     this.pushHudIfNeeded();
@@ -1325,8 +1340,8 @@ void main(){
     this.pushHudIfNeeded();
   }
 
-  public toggleContract(): void {
-    this.sim.toggleContract();
+  public toggleContract(id: ContractId): void {
+    this.sim.toggleContract(id);
     this.pushHudIfNeeded();
   }
 

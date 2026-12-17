@@ -21,6 +21,18 @@ export default defineConfig(() => {
     define: {
       __GIT_COMMIT__: JSON.stringify(readCommit()),
     },
+    build: {
+      // P21: three.js (besar, jarang berubah) dipisah dari kode game agar cache peramban tidak
+      // terbuang tiap game diperbarui dan unduhan bisa paralel. Batas peringatan disesuaikan.
+      chunkSizeWarningLimit: 800,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{name: 'three', test: /node_modules[\\/]three/}],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),
