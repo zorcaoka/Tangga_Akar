@@ -1,7 +1,7 @@
 import type { CrateSpecialType } from './game/types';
 
-// Ikon peti piksel 1-bit. Ukuran kotak mengikuti tier (kecil/sedang/besar), tanda retak untuk RAPUH,
-// tanda getar untuk GETAR.
+// Ikon peti piksel 1-bit. Ukuran kotak mengikuti tier (kecil/sedang/besar), tanda retak untuk FRAGILE,
+// tanda getar untuk VIBRATING.
 const SIDE = [8, 11, 14];
 
 export function CrateIcon({
@@ -82,7 +82,7 @@ const GLYPHS: Record<string, string[]> = {
   "....XX....",
   "....XX...."
  ],
- "Jamur Layu": [
+ "Wilted Mushroom": [
   "..XXXXXXX...",
   ".XXX.XX.XXX.",
   "XXXXXXXXXXXX",
@@ -93,13 +93,13 @@ const GLYPHS: Record<string, string[]> = {
   "....XXXX....",
   "...XXXXXX..."
  ],
- "Tulang Tikus": [
+ "Rat Bone": [
   "..XX....XX..",
   ".XXXXXXXXXX.",
   ".XXXXXXXXXX.",
   "..XX....XX.."
  ],
- "Lumut Kering": [
+ "Dry Moss": [
   "..X..X..X...",
   ".XXX.XX.XX..",
   ".XXXXXXXXXX.",
@@ -107,7 +107,7 @@ const GLYPHS: Record<string, string[]> = {
   "X.XXXX.XXX.X",
   ".XXXXXXXXXX."
  ],
- "Kulit Kadal": [
+ "Lizard Skin": [
   "XXXXXXXXXXXX",
   "X.X.X.X.X.XX",
   "XX.X.X.X.X.X",
@@ -115,7 +115,7 @@ const GLYPHS: Record<string, string[]> = {
   "XX.X.X.X.X.X",
   "XXXXXXXXXXXX"
  ],
- "Sarang Laba-laba": [
+ "Spider Nest": [
   "X....X....X",
   ".X...X...X.",
   "..X..X..X..",
@@ -126,7 +126,7 @@ const GLYPHS: Record<string, string[]> = {
   ".X...X...X.",
   "X....X....X"
  ],
- "Sayap Kelelawar": [
+ "Bat Wing": [
   "X..........X",
   "XX........XX",
   "XXX..XX..XXX",
@@ -135,7 +135,7 @@ const GLYPHS: Record<string, string[]> = {
   "X...XXXX...X",
   ".....XX....."
  ],
- "Taring Serigala": [
+ "Wolf Fang": [
   ".XXXXXXXXXX.",
   ".XXXXXXXXXX.",
   "..XXXXXXXX..",
@@ -147,7 +147,7 @@ const GLYPHS: Record<string, string[]> = {
   ".....XX.....",
   ".....XX....."
  ],
- "Getah Pohon Tua": [
+ "Old Tree Sap": [
   ".....XX.....",
   ".....XX.....",
   "....XXXX....",
@@ -158,7 +158,7 @@ const GLYPHS: Record<string, string[]> = {
   "...XXXXXX...",
   "....XXXX...."
  ],
- "Akar Berbisik": [
+ "Whispering Root": [
   "..X.........",
   "..XX..X.....",
   "...XX.XX....",
@@ -169,7 +169,7 @@ const GLYPHS: Record<string, string[]> = {
   "XX....XX....",
   "X.....X....."
  ],
- "Lilin Hitam": [
+ "Black Candle": [
   ".....X......",
   "....XXX.....",
   "....XXX.....",
@@ -181,7 +181,7 @@ const GLYPHS: Record<string, string[]> = {
   "...XXXXX....",
   "..XXXXXXX..."
  ],
- "Bola Mata Cyclops": [
+ "Cyclops Eyeball": [
   "...XXXXXX...",
   ".XXX....XXX.",
   "XX..XXXX..XX",
@@ -191,7 +191,7 @@ const GLYPHS: Record<string, string[]> = {
   ".XXX....XXX.",
   "...XXXXXX..."
  ],
- "Biji Unicorn": [
+ "Unicorn Seed": [
   ".....X......",
   "....XX......",
   "....XX......",
@@ -203,7 +203,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XXXXXX....",
   "...XXXX....."
  ],
- "Sisik Ular Perak": [
+ "Silver Snake Scale": [
   ".....XX.....",
   "....XXXX....",
   "...XX..XX...",
@@ -216,7 +216,7 @@ const GLYPHS: Record<string, string[]> = {
   "....XXXX....",
   ".....XX....."
  ],
- "Debu Bulan": [
+ "Moon Dust": [
   "...XXXX.....",
   "..XXX.......",
   ".XXX........",
@@ -226,7 +226,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XXX.......",
   "...XXXXX...."
  ],
- "Lonceng Retak": [
+ "Cracked Bell": [
   ".....XX.....",
   "....XXXX....",
   "...XXXXXX...",
@@ -238,7 +238,7 @@ const GLYPHS: Record<string, string[]> = {
   "XXXXXXXXXXXX",
   ".....XX....."
  ],
- "Jantung Troll": [
+ "Troll Heart": [
   ".XXX....XXX.",
   "XXXXX..XXXXX",
   "XXXXXXXXXXXX",
@@ -249,7 +249,7 @@ const GLYPHS: Record<string, string[]> = {
   "....XXXX....",
   ".....XX....."
  ],
- "Air Mata Hantu": [
+ "Ghost Tear": [
   ".....XX.....",
   "....XXXX....",
   "...XXXXXX...",
@@ -260,7 +260,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XXXXXXXX..",
   "...XXXXXX..."
  ],
- "Tanduk Kristal": [
+ "Crystal Horn": [
   ".....XX.....",
   "....XXXX....",
   "...XX.XXX...",
@@ -271,7 +271,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XXX.XXXX..",
   "...XXXXXX..."
  ],
- "Jam Pasir Terbalik": [
+ "Upside-Down Hourglass": [
   "XXXXXXXXXXXX",
   ".X........X.",
   "..XX....XX..",
@@ -285,7 +285,7 @@ const GLYPHS: Record<string, string[]> = {
   ".X.XXXXXX.X.",
   "XXXXXXXXXXXX"
  ],
- "Madu Peri": [
+ "Fairy Honey": [
   "...XXXXXX...",
   "..XXXXXXXX..",
   ".X........X.",
@@ -296,7 +296,7 @@ const GLYPHS: Record<string, string[]> = {
   ".X.XXXXXX.X.",
   "..XXXXXXXX.."
  ],
- "Telur Naga": [
+ "Dragon Egg": [
   "....XXXX....",
   "...XXXXXX...",
   "..XX.XX.XX..",
@@ -308,7 +308,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XX.XX.XX..",
   "...XXXXXX..."
  ],
- "Mahkota Raja Akar": [
+ "Root King's Crown": [
   "X....X....X.",
   "XX..XXX..XX.",
   "XXX.XXX.XXX.",
@@ -317,7 +317,7 @@ const GLYPHS: Record<string, string[]> = {
   "X.X.X.X.X.X.",
   "XXXXXXXXXXX."
  ],
- "Bintang Jatuh": [
+ "Fallen Star": [
   ".....XX.....",
   ".....XX.....",
   "....XXXX....",
@@ -328,7 +328,7 @@ const GLYPHS: Record<string, string[]> = {
   ".XXXX..XXXX.",
   ".XX......XX."
  ],
- "Tulang Rusuk Menara": [
+ "Tower Rib Bone": [
   ".....XX.....",
   "..XXXXXXXX..",
   ".XX..XX..XX.",
@@ -340,7 +340,7 @@ const GLYPHS: Record<string, string[]> = {
   ".XX..XX..XX.",
   ".....XX....."
  ],
- "Bisikan Bulan": [
+ "Moon Whisper": [
   "...XXXXXX...",
   "..X......X..",
   ".X..XX....X.",
@@ -352,7 +352,7 @@ const GLYPHS: Record<string, string[]> = {
   "..X......X..",
   "...XXXXXX..."
  ],
- "Botol Minyak": [
+ "Oil Bottle": [
   "....XXXX....",
   "....XXXX....",
   ".....XX.....",
@@ -364,7 +364,7 @@ const GLYPHS: Record<string, string[]> = {
   "..X......X..",
   "..XXXXXXXX.."
  ],
- "Tali Pengaman": [
+ "Safety Rope": [
   "..XXXXXXXX..",
   ".XX......XX.",
   "XX..XXXX..XX",
@@ -377,7 +377,7 @@ const GLYPHS: Record<string, string[]> = {
   ".....XX.....",
   ".....XXX...."
  ],
- "Sepatu Berpaku": [
+ "Spiked Boots": [
   "...XXXX.....",
   "...XXXX.....",
   "...XXXX.....",
@@ -389,7 +389,7 @@ const GLYPHS: Record<string, string[]> = {
   "..X.X.X.X.X.",
   "..X.X.X.X.X."
  ],
- "Portal Pulang": [
+ "Home Portal": [
   "...XXXXXX...",
   "..XX....XX..",
   ".XX.XXXX.XX.",
@@ -400,7 +400,7 @@ const GLYPHS: Record<string, string[]> = {
   "..XX....XX..",
   "...XXXXXX..."
  ],
- "Botol Kaca": [
+ "Glass Bottle": [
   "....XXXX....",
   "....X..X....",
   "....X..X....",
@@ -411,13 +411,13 @@ const GLYPHS: Record<string, string[]> = {
   "..X......X..",
   "..XXXXXXXX.."
  ],
- "Tali Rami": [
+ "Hemp Rope": [
   "XX.XX.XX.XX.",
   ".XX.XX.XX.XX",
   "XX.XX.XX.XX.",
   ".XX.XX.XX.XX"
  ],
- "Paku Besi": [
+ "Iron Nail": [
   ".XXXXXX.",
   "...XX...",
   "...XX...",
@@ -426,7 +426,7 @@ const GLYPHS: Record<string, string[]> = {
   "...XX...",
   "....X..."
  ],
- "Serbuk Cahaya": [
+ "Light Powder": [
   ".....X......",
   ".....X......",
   "...X.X.X....",
@@ -437,7 +437,7 @@ const GLYPHS: Record<string, string[]> = {
   ".....X......",
   ".....X......"
  ],
- "Lentera Hemat": [
+ "Thrifty Lantern": [
   "....XXXX....",
   "...XXXXXX...",
   "...X....X...",
@@ -447,7 +447,7 @@ const GLYPHS: Record<string, string[]> = {
   "...X....X...",
   "...XXXXXX..."
  ],
- "Sarung Karet": [
+ "Rubber Gloves": [
   "..X.X.X.....",
   "..X.X.X.....",
   ".XXXXXXX....",
@@ -477,7 +477,7 @@ function pathFor(name: string): string | null {
   return p;
 }
 
-// Ikon per item (sesuai nama); tanda RAPUH/GETAR tetap ditumpuk di atasnya.
+// Ikon per item (sesuai nama); tanda FRAGILE/VIBRATING tetap ditumpuk di atasnya.
 export function ItemIcon({
   name,
   tier = 1,

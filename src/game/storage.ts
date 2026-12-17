@@ -343,14 +343,14 @@ export function importSaveJson(text: string): string | null {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return 'Berkas bukan JSON yang valid.';
+    return 'The file is not valid JSON.';
   }
   if (!parsed || typeof parsed !== 'object' || (parsed as { version?: unknown }).version !== 2) {
-    return 'Berkas bukan data Tangga Akar (versi 2).';
+    return 'The file is not Tree Tower save data (version 2).';
   }
   const p = parsed as Partial<SaveDataV2>;
   if (typeof p.best !== 'number' || typeof p.pts !== 'number' || typeof p.delivered !== 'number') {
-    return 'Data tidak lengkap (best/pts/delivered).';
+    return 'Incomplete data (best/pts/delivered).';
   }
   // Lewatkan melalui sanitasi yang sama dengan pemuatan normal.
   const best = Math.max(0, Math.floor(p.best));
@@ -376,5 +376,5 @@ export function importSaveJson(text: string): string | null {
     hammer: sanitizeHammer(p.hammer),
   };
   persistSaveData(clean);
-  return storageFailed ? 'Penyimpanan peramban diblokir; impor tidak bisa disimpan.' : null;
+  return storageFailed ? 'Browser storage is blocked; the import cannot be saved.' : null;
 }

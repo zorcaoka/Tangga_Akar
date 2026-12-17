@@ -193,7 +193,7 @@ export class RockField {
         v.group.position.set(v.base.x + sh, v.base.y, v.base.z + sh);
       }
     }
-    // Reset mendadak (run baru): jika sim.rocksDone kosong tapi view kosong, update idx lama menjaga; paksa bangun ulang.
+    // Reset mendadak (run baru): jika sim.rocksDone empty tapi view empty, update idx lama menjaga; paksa bangun ulang.
     if (sim.rocksDone.size === 0 && sim.oresMined.size === 0 && this.views.size === 0) this.lastIdx = -9999;
 
     this.updateHammer(dt);

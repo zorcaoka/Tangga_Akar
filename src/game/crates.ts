@@ -103,7 +103,7 @@ export class CrateManager {
     this.onLanded = onLanded;
 
     this.crateGeo = new THREE.BoxGeometry(CRATE_BASE_SIZE, CRATE_BASE_SIZE, CRATE_BASE_SIZE);
-    // Garis retak peti RAPUH (P14): zigzag di sisi atas dan keempat sisi samping, sedikit di luar permukaan.
+    // Garis retak peti FRAGILE (P14): zigzag di sisi atas dan keempat sisi samping, sedikit di luar permukaan.
     {
       const h = CRATE_BASE_SIZE / 2 + 0.004;
       const w = CRATE_BASE_SIZE * 0.34;
@@ -263,7 +263,7 @@ export class CrateManager {
       crack: null,
     };
 
-    // P14: peti RAPUH di tanah diberi garis retak putih yang berkedip pelan (geometri/material dibagi
+    // P14: peti FRAGILE di tanah diberi garis retak putih yang berkedip pelan (geometri/material dibagi
     // antar peti dan tidak dibuang per peti).
     if (special === 'fragile') {
       const crack = new THREE.LineSegments(this.crackGeo, this.crackMat);

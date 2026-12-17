@@ -135,7 +135,7 @@ export interface SaveDataV2 {
   achievements: AchievementId[];
   stats: LifetimeStats;
   hammer?: number; // level palu Pandai Besi (default 0)
-  runHistory: RunHistoryEntry[]; // P19: maks RUN_HISTORY_MAX entri terakhir (migrasi default kosong)
+  runHistory: RunHistoryEntry[]; // P19: maks RUN_HISTORY_MAX entri terakhir (migrasi default empty)
 }
 
 export interface CrateTierSpec {
@@ -163,7 +163,7 @@ export interface StationContract {
   title: string;
   desc: string;
   reward: number;
-  risk: 'rendah' | 'sedang' | 'tinggi';
+  risk: 'low' | 'medium' | 'high';
 }
 
 export type ContractHudStatus = 'active' | 'ready' | 'failed';

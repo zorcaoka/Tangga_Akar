@@ -950,10 +950,10 @@ void main(){
             kind: 'oil',
             k: oil.k,
             dd: oil.k - this.sim.idx,
-            name: 'MINYAK LENTERA',
+            name: 'LANTERN OIL',
             starsText: `+${OIL_PICKUP_AMOUNT}%`,
             tierLabel: 'botol',
-            qualityText: 'isi ulang',
+            qualityText: 'refill',
             special: null,
             price: 0,
             distanceMeters: +(d * STEP_DIST).toFixed(1),
@@ -982,7 +982,7 @@ void main(){
         oreTipX = ((this.tmpTip.x + 1) / 2) * window.innerWidth;
         oreTipY = ((1 - this.tmpTip.y) / 2) * window.innerHeight;
         const sp = ORE_SPECS[no.kind];
-        oreTipText = `◆ ${sp.name.toUpperCase()}\nBisa ditambang · ${no.dist === 0 ? 'klik / E' : no.dist > 0 ? `${no.dist} tangga lagi` : 'di belakangmu'}\nBerat: ${sp.slots} ruang tas`;
+        oreTipText = `◆ ${sp.name.toUpperCase()}\nCan be mined · ${no.dist === 0 ? 'click / E' : no.dist > 0 ? `${no.dist} step(s) away` : 'behind you'}\nHeavy: takes ${sp.slots} bag slots`;
       }
     }
 
@@ -1222,7 +1222,7 @@ void main(){
           onPeek: () => {
             this.playCyclopsGrowl();
             if (this.sim.flow === 'playing') {
-              this.sim.addLog('Ada yang mengintip dari balik jendela...');
+              this.sim.addLog('Something is peeking from behind the window...');
             }
           },
           onGazeStart: () => {
@@ -1475,7 +1475,7 @@ void main(){
 
   // Info render untuk Panel Dev: resolusi internal dan status resolusi dinamis.
   public getRenderInfo(): string {
-    return `${this.view.w}x${this.view.h} · resolusi dinamis ${this.dynEnabled ? `aktif (tingkat ${this.dynLevel})` : 'mati'}`;
+    return `${this.view.w}x${this.view.h} · dynamic resolution ${this.dynEnabled ? `on (level ${this.dynLevel})` : 'off'}`;
   }
 
   public devSlip(): void {

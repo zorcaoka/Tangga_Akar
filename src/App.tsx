@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
   ACH_TIER_LABEL,
@@ -11,6 +11,7 @@ import {
   STATION_INTERVAL,
   STEP_DIST,
   CONSUMABLES,
+  GAME_VERSION,
   HAMMER_LEVELS,
   HAMMER_MAX,
   ORE_SPECS,
@@ -35,7 +36,6 @@ import {
   SKILL_COSTS,
 } from './game/constants';
 import { ItemIcon, TrashIcon } from './CrateIcon';
-const DevPanel = lazy(() => import('./DevPanel').then((m) => ({ default: m.DevPanel })));
 import { SettingsPanel } from './Settings';
 import { isReducedMotion } from './game/prefs';
 import { dailySeed, loadDaily } from './game/rng';
@@ -50,28 +50,16 @@ import type {
   UpgradeKey,
 } from './game/types';
 
-function hasDevUrlFlag(): boolean {
-  if (typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  if (params.has('dev')) return true;
-  const hash = window.location.hash.toLowerCase();
-  return (
-    hash === '#dev' ||
-    hash.startsWith('#dev=') ||
-    hash.startsWith('#dev/') ||
-    hash.startsWith('#dev?')
-  );
-}
 
 const ITEM_ICON: Record<ConsumableId, string> = {
-  oil: 'Botol Minyak',
-  rope: 'Tali Pengaman',
-  spikes: 'Sepatu Berpaku',
-  portal: 'Portal Pulang',
+  oil: 'Oil Bottle',
+  rope: 'Safety Rope',
+  spikes: 'Spiked Boots',
+  portal: 'Home Portal',
 };
-const PERM_ICON: Record<PermanentId, string> = { lantern: 'Lentera Hemat', gloves: 'Sarung Karet' };
+const PERM_ICON: Record<PermanentId, string> = { lantern: 'Thrifty Lantern', gloves: 'Rubber Gloves' };
 
-// Tanggal seed harian (YYYYMMDD) -> "YYYY-MM-DD".
+// Date seed harian (YYYYMMDD) -> "YYYY-MM-DD".
 function dailyLabel(seed: number): string {
   const s = String(seed);
   return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : '';
@@ -172,7 +160,7 @@ function createInitialHud(): HudSnapshot {
     canTake: false,
     canTakeOil: false,
     canAct: false,
-    actLabel: 'AMBIL (E)',
+    actLabel: 'PICK UP (E)',
     storyText: null,
     showHint: false,
     flashKey: 0,
@@ -282,7 +270,6 @@ function RecapPoints({
 
 export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud());
-  const [devOpen, setDevOpen] = useState<boolean>(() => hasDevUrlFlag());
   const [flagPop, setFlagPop] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [zoneBanner, setZoneBanner] = useState<string | null>(null);
@@ -497,7 +484,7 @@ export default function App() {
 
     const lavaTextStr = overlay.lavaActive
       ? `${Math.max(0, Math.ceil(overlay.lavaGapSteps))}t`
-      : 'SIAP';
+      : 'READY';
     if (lavaPctRef.current && cache.lavaText !== lavaTextStr) {
       cache.lavaText = lavaTextStr;
       lavaPctRef.current.textContent = lavaTextStr;
@@ -517,7 +504,7 @@ export default function App() {
         if (cache.pkKey !== pkKey) {
           cache.pkKey = pkKey;
           if (pkTitleRef.current) {
-            pkTitleRef.current.textContent = `BEBAN · ${currentHud.load}/${currentHud.maxLoad}`;
+            pkTitleRef.current.textContent = `LOAD · ${currentHud.load}/${currentHud.maxLoad}`;
           }
           if (pkWeightRef.current) {
             pkWeightRef.current.textContent = `${currentHud.weightKg} kg`;
@@ -545,33 +532,33 @@ export default function App() {
       let sayText = '';
       if (isPlaying) {
         if (currentHud.falling) {
-          if (currentHud.fallPhase === 0) sayText = 'Hilang keseimbangan!';
+          if (currentHud.fallPhase === 0) sayText = 'Lost balance!';
           else if (currentHud.fallPhase === 1) {
             sayText =
               currentHud.fallSlid > 0
-                ? `Meluncur! (-${currentHud.fallSlid} tangga)`
-                : 'Terjatuh di tangga!';
+                ? `Sliding! (-${currentHud.fallSlid} steps)`
+                : 'Fell on the stairs!';
           } else if (currentHud.fallPhase === 2) {
             sayText =
               currentHud.fallDropped > 0
-                ? `Aduh! ${currentHud.fallDropped} peti jatuh`
-                : 'Untung peti selamat';
+                ? `Ouch! ${currentHud.fallDropped} crate(s) dropped`
+                : 'Lucky, the crates are safe';
           } else {
-            sayText = 'Bangkit perlahan...';
+            sayText = 'Getting up slowly...';
           }
         } else if (currentHud.lavaCritical && !currentHud.rescueStage) {
-          sayText = 'Panas sekali! Cepat naik!';
+          sayText = 'So hot! Climb!';
         } else if (currentHud.oilEmpty && currentHud.load > 0) {
-          sayText = 'Gelap! Beban terasa makin liar...';
+          sayText = 'Dark! The load feels wilder...';
         } else if (currentHud.dizzy) {
-          sayText = 'Pusing...';
+          sayText = 'Dizzy...';
         } else if (currentHud.load > 0 && currentHud.warning && currentHud.balanceDir) {
           const dirTxt = currentHud.balanceDir === 'right' ? 'kanan' : 'kiri';
           const btnTxt = currentHud.balanceDir === 'right' ? '◀' : '▶';
           sayText =
             currentHud.balanceAbs > 0.62
-              ? `Hampir jatuh! Tekan ${btnTxt}!`
-              : `Beban oleng ke ${dirTxt}!`;
+              ? `About to fall! Press ${btnTxt}!`
+              : `Load swaying ${dirTxt}!`;
         }
       }
 
@@ -687,11 +674,11 @@ export default function App() {
         if (slot.name) {
           slot.name.textContent =
             tip.name +
-            (tip.special ? ` [${tip.special === 'fragile' ? 'RAPUH' : 'GETAR'}]` : '');
+            (tip.special ? ` [${tip.special === 'fragile' ? 'FRAGILE' : 'VIBRATING'}]` : '');
         }
         if (slot.sub) {
           if (tip.kind === 'oil') {
-            slot.sub.textContent = `${tip.starsText} minyak · ${tip.qualityText}`;
+            slot.sub.textContent = `${tip.starsText} oil · ${tip.qualityText}`;
           } else {
             const spLabel =
               tip.special === 'fragile'
@@ -1095,17 +1082,6 @@ export default function App() {
   }, []);
 
   // Pintasan terpisah untuk membuka/menutup Panel Dev (` atau F2)
-  useEffect(() => {
-    const onDevKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.code === 'Backquote' || e.key === '`' || e.code === 'F2' || e.key === 'F2') {
-        e.preventDefault();
-        setDevOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onDevKeyDown);
-    return () => window.removeEventListener('keydown', onDevKeyDown);
-  }, []);
 
   // Global keyboard & blur/visibility input cleanup
   useEffect(() => {
@@ -1323,23 +1299,6 @@ export default function App() {
     setInvOpen(true);
   }, []);
 
-  const handleDevOpenInventory = useCallback(() => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    setCatalogOpen(false);
-    if (hudRef.current.flow === 'title') {
-      eng.start();
-    } else if (hudRef.current.flow !== 'playing') {
-      eng.dev('stop');
-    }
-    openInventory();
-  }, [openInventory]);
-
-  const handleDevOpenCatalog = useCallback((tab: 'catalog' | 'achievements') => {
-    setCatalogTab(tab);
-    setCatalogOpen(true);
-  }, []);
-
   const openInventoryRef = useRef(openInventory);
   openInventoryRef.current = openInventory;
 
@@ -1455,21 +1414,21 @@ export default function App() {
         </div>
         <div className={`flag-pos${hud.stationHere ? ' here' : ''}`}>
           {hud.stationHere
-            ? `DI POS #${hud.idx}`
-            : `POS ${hud.nextPosStep} · ${hud.stepsToPos}▲ (${hud.metersToPos.toFixed(1)}m)`}
+            ? `AT POST #${hud.idx}`
+            : `POST ${hud.nextPosStep} · ${hud.stepsToPos}▲ (${hud.metersToPos.toFixed(1)}m)`}
           {hud.checkpointIdx > 0 ? ` · CP ${hud.checkpointIdx}` : ''}
         </div>
         <div id="zoneName">
           {ZONE_NAMES[hud.altitudeTier] ?? ''}
-          {hud.mode === 'daily' ? ' · HARIAN' : ''}
+          {hud.mode === 'daily' ? ' · DAILY' : ''}
         </div>
       </div>
 
       {/* Top-right best stats, pause & inventory (suara ada di menu jeda) */}
       <div id="topR">
         <div id="best" className={bestPop ? 'pop' : ''}>
-          {(hud.best > 0 ? `terjauh ${hud.best}` : '') +
-            (hud.delivered > 0 ? ` · kirim ${hud.delivered}` : '') +
+          {(hud.best > 0 ? `best ${hud.best}` : '') +
+            (hud.delivered > 0 ? ` · delivered ${hud.delivered}` : '') +
             ` · ● ${hud.pts}`}
         </div>
         {(hud.flow === 'playing' || hud.flow === 'paused') && (
@@ -1479,8 +1438,8 @@ export default function App() {
             className={effectiveVol <= 0 ? 'off' : ''}
             onClick={handleToggleMute}
             aria-pressed={effectiveVol <= 0}
-            aria-label={effectiveVol <= 0 ? 'Suara mati. Ketuk untuk menyalakan' : 'Suara menyala. Ketuk untuk mematikan'}
-            title="Suara (M)"
+            aria-label={effectiveVol <= 0 ? 'Sound off. Tap to turn on' : 'Sound on. Tap to turn off'}
+            title="Sound (M)"
           >
             <span className={effectiveVol <= 0 ? 'strike' : ''}>♪</span>
           </button>
@@ -1489,8 +1448,8 @@ export default function App() {
           <button
             type="button"
             onClick={() => engineRef.current?.togglePause()}
-            aria-label={hud.flow === 'paused' ? 'Lanjutkan permainan' : 'Jeda permainan'}
-            title={hud.flow === 'paused' ? 'Lanjutkan (Esc / P)' : 'Jeda (Esc / P)'}
+            aria-label={hud.flow === 'paused' ? 'Resume game' : 'Pause game'}
+            title={hud.flow === 'paused' ? 'Resume (Esc / P)' : 'Pause (Esc / P)'}
           >
             {hud.flow === 'paused' ? '▶' : 'II'}
           </button>
@@ -1500,17 +1459,17 @@ export default function App() {
             id="bInv"
             type="button"
             onClick={openInventory}
-            aria-label="Buka inventory peti"
+            aria-label="Open crate inventory"
             title="Inventory (I)"
           >
-            PETI
+            CRATES
           </button>
         )}
       </div>
 
       {zoneBanner && (
         <div id="zoneBanner" role="status" aria-live="polite">
-          <span>ZONA</span>
+          <span>ZONE</span>
           <b>{zoneBanner}</b>
         </div>
       )}
@@ -1530,8 +1489,8 @@ export default function App() {
       </div>
 
       {hud.flow === 'playing' && hud.allyActive && (
-        <div id="allyTag" aria-label="Mitra kunang-kunang aktif">
-          ✦ KUNANG-KUNANG
+        <div id="allyTag" aria-label="Firefly ally active">
+          ✦ FIREFLY
         </div>
       )}
 
@@ -1547,12 +1506,12 @@ export default function App() {
                 type="button"
                 className={`qslot${id === 'spikes' && hud.spikeCharges > 0 ? ' on' : ''}`}
                 onClick={() => engineRef.current?.useItem(id)}
-                aria-label={`${CONSUMABLE_BY_ID[id].name}, jumlah ${n}`}
+                aria-label={`${CONSUMABLE_BY_ID[id].name}, count ${n}`}
                 title={`${CONSUMABLE_BY_ID[id].name} (${i + 1})`}
               >
                 <ItemIcon name={ITEM_ICON[id]} size={22} />
                 <b>×{n}</b>
-                {id === 'spikes' && hud.spikeCharges > 0 && <small>aktif {hud.spikeCharges}d</small>}
+                {id === 'spikes' && hud.spikeCharges > 0 && <small>active {hud.spikeCharges}s</small>}
                 <i>{i + 1}</i>
               </button>
             );
@@ -1591,7 +1550,7 @@ export default function App() {
                 <path fill="#000" d="M3 4h4v4H3z" />
                 <path fill="#fff" d="M4 5h2v2H4z" />
               </svg>
-              <em className="oil-lbl">LENTERA</em>
+              <em className="oil-lbl">LANTERN</em>
             </span>
             <span ref={oilPctRef} id="oilPct">
               100%
@@ -1622,7 +1581,7 @@ export default function App() {
               </em>
             </span>
             <span ref={lavaPctRef} id="lavaPct">
-              SIAP
+              READY
             </span>
           </div>
           <div className="lb">
@@ -1652,10 +1611,10 @@ export default function App() {
         {hud.activeContract && (
           <>
             <b>
-              {hud.activeContract.title} (+BAHAN)
+              {hud.activeContract.title} (+MATERIAL)
             </b>
             <span className="ch-desc">
-              {hud.activeContract.desc} · POS {hud.activeContract.targetPos}
+              {hud.activeContract.desc} · POST {hud.activeContract.targetPos}
             </span>
           </>
         )}
@@ -1670,7 +1629,7 @@ export default function App() {
             id="falls"
             className={`${showPlay && heartsVisible ? '' : 'hide'}${heartsFading ? ' fading' : ' entering'}${heartsHit ? ' hit' : ''}${heartsRefill ? ' refill' : ''}${livesLeft === 1 ? ' low' : ''}`}
             role="img"
-            aria-label={`Nyawa tersisa: ${livesLeft} dari ${hud.fallLimit}`}
+            aria-label={`Lives left: ${livesLeft} of ${hud.fallLimit}`}
           >
             <div key={heartsCycle} className="hearts">
               {Array.from({ length: hud.fallLimit }, (_, i) => {
@@ -1774,7 +1733,7 @@ export default function App() {
         >
           <span className="ach-ico" aria-hidden="true">◆</span>
           <span className="ach-txt">
-            <b>REKOR TERBUKA</b>
+            <b>ACHIEVEMENT UNLOCKED</b>
             {achHead.title}
           </span>
           <span className="ach-rw">+{achHead.material}</span>
@@ -1794,7 +1753,7 @@ export default function App() {
           >
             {toast.isHigh && <span className="pf-glint" aria-hidden="true" />}
             <span className="pf-name">+{toast.name}</span>
-            <span className="pf-stars" aria-label={`${toast.stars} bintang`}>
+            <span className="pf-stars" aria-label={`${toast.stars} stars`}>
               {'★'.repeat(Math.max(1, toast.stars))}
             </span>
           </div>
@@ -1812,7 +1771,7 @@ export default function App() {
 
       {/* Backpack load tag anchored to character torso */}
       <div ref={pkRef} id="pk" className="hide">
-        <b ref={pkTitleRef}>BEBAN · 0/16</b>
+        <b ref={pkTitleRef}>LOAD · 0/16</b>
         <span ref={pkWeightRef}>0 kg</span>
       </div>
 
@@ -1839,8 +1798,8 @@ export default function App() {
             ref={bDownRef}
             id="bDown"
             type="button"
-            aria-label="Turun"
-            title="Turun (↓ / S)"
+            aria-label="Down"
+            title="Down (↓ / S)"
             onPointerDown={handleControlDown('down')}
             onPointerUp={handleControlRelease('down')}
             onPointerCancel={handleControlRelease('down')}
@@ -1852,8 +1811,8 @@ export default function App() {
             ref={bUpRef}
             id="bUp"
             type="button"
-            aria-label="Naik"
-            title="Naik (↑ / W / Spasi)"
+            aria-label="Up"
+            title="Up (↑ / W / Space)"
             onPointerDown={handleControlDown('up')}
             onPointerUp={handleControlRelease('up')}
             onPointerCancel={handleControlRelease('up')}
@@ -1878,9 +1837,9 @@ export default function App() {
         <div id="tutorial" role="status" aria-live="polite">
           <small>TUTORIAL {tut.step + 1}/3</small>
           <p>
-            {tut.step === 0 && 'Tekan ▲ (atau panah atas) untuk naik satu anak tangga.'}
-            {tut.step === 1 && 'Dekati peti di tangga, lalu tekan E untuk mengambilnya.'}
-            {tut.step === 2 && 'Lava naik dari bawah. Jangan berhenti lama. Setor peti di POS (tangga 50).'}
+            {tut.step === 0 && 'Press ▲ (or the up arrow) to climb one step.'}
+            {tut.step === 1 && 'Get close to a crate on the stairs, then press E to pick it up.'}
+            {tut.step === 2 && 'Lava rises from below. Don’t stop for long. Deliver crates at a post (step 50).'}
           </p>
           <button
             type="button"
@@ -1889,13 +1848,13 @@ export default function App() {
               setTut({ step: 3, base: hud.idx });
             }}
           >
-            LEWATI
+            SKIP
           </button>
         </div>
       )}
 
       <div id="hint" className={showPlay && hud.showHint && !tutActive ? '' : 'hide'}>
-        ▲▼ cepat naik · E ambil peti · I inventory · awas lava dari bawah!
+        ▲▼ climb fast · E pick up crate · I inventory · watch out for lava from below!
       </div>
 
       {/* Title screen overlay */}
@@ -1906,19 +1865,20 @@ export default function App() {
             if (!catalogOpen) engineRef.current?.start();
           }}
           role="dialog"
-          aria-label="Tangga Akar"
+          aria-label="Tree Tower"
         >
           <div className="title-card" onClick={(e) => e.stopPropagation()}>
-            <h1>Tangga Akar</h1>
-            <p>Sebuah pohon tumbuh menembus menara tua.</p>
-            <p>Tangganya tak berujung. Lenteramu masih menyala.</p>
-            <p>Peti-peti berjatuhan di tangga. Bawa sebanyak yang kau sanggup.</p>
+            <h1>Tree Tower</h1>
+            <small className="title-ver">{GAME_VERSION}</small>
+            <p>A tree grows through an old tower.</p>
+            <p>The stairs have no end. Your lantern still burns.</p>
+            <p>Crates lie scattered on the stairs. Carry as many as you can.</p>
             <details className="title-settings">
-              <summary>PENGATURAN</summary>
+              <summary>SETTINGS</summary>
               <SettingsPanel />
             </details>
             {!isStoragePersistent() && (
-              <div id="saveWarn" role="alert">Progres tidak disimpan di mode ini.</div>
+              <div id="saveWarn" role="alert">Progress is not saved in this mode.</div>
             )}
             <div className="title-actions">
               <button
@@ -1929,7 +1889,7 @@ export default function App() {
                   engineRef.current?.start();
                 }}
               >
-                Ketuk untuk mulai
+                Tap to start
               </button>
               <button
                 type="button"
@@ -1940,8 +1900,8 @@ export default function App() {
                   engineRef.current?.startDaily();
                 }}
               >
-                HARIAN {dailyLabel(hud.dailySeed)}
-                {hud.dailyBest > 0 ? ` · terbaik ${hud.dailyBest}` : ''}
+                DAILY {dailyLabel(hud.dailySeed)}
+                {hud.dailyBest > 0 ? ` · best ${hud.dailyBest}` : ''}
               </button>
               <button
                 type="button"
@@ -1951,7 +1911,7 @@ export default function App() {
                   setCatalogOpen(true);
                 }}
               >
-                KOLEKSI {discoveredCount}/25 · REKOR {hud.achievements.length}/{ACHIEVEMENTS.length}
+                COLLECTION {discoveredCount}/25 · ACHIEVEMENTS {hud.achievements.length}/{ACHIEVEMENTS.length}
               </button>
             </div>
           </div>
@@ -2005,7 +1965,7 @@ export default function App() {
           }
         };
         return (
-          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inventory peti">
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Crate inventory">
             <div className="pause-box inv-box" onPointerDown={(e) => e.stopPropagation()}>
               <div className="inv-head">
                 <h2>
@@ -2018,10 +1978,10 @@ export default function App() {
                 <span>{n}/{hud.maxLoad}</span>
               </div>
               <div className={`inv-state${hud.cargoSorted ? ' ok' : ''}`}>
-                {hud.cargoSorted ? '✔ TUMPUKAN PETI RAPI' : '⚠ TUMPUKAN BERANTAKAN (RAPIKAN AGAR RINGKAS)'}
+                {hud.cargoSorted ? '✔ CRATE STACK TIDY' : '⚠ CRATE STACK MESSY (SORT IT TO SAVE SPACE)'}
               </div>
-              <div className="inv-list" role="listbox" aria-label="Isi tumpukan, dari atas ke bawah">
-                {n === 0 && <small>Tidak membawa peti.</small>}
+              <div className="inv-list" role="listbox" aria-label="Stack contents, top to bottom">
+                {n === 0 && <small>Not carrying any crates.</small>}
                 {hud.cargoView
                   .map((c, i) => ({ c, i }))
                   .reverse()
@@ -2063,19 +2023,19 @@ export default function App() {
                   const total = picked.reduce((a, i) => a + val(hud.cargoView[i]), 0);
                   return (
                     <div className="inv-panel">
-                      <b>{picked.length} TERPILIH</b>
-                      <small>Ketuk peti untuk menambah atau mengurangi pilihan.</small>
+                      <b>{picked.length} SELECTED</b>
+                      <small>Tap a crate to add or remove it from the selection.</small>
                       <div className="inv-dfoot">
                         <span>Nilai total ● {total}</span>
                         <button
                           type="button"
                           className={`inv-trash${invConfirm ? ' danger' : ''}`}
-                          aria-label={`Buang ${picked.length} peti terpilih`}
+                          aria-label={`Discard ${picked.length} selected crate(s)`}
                           disabled={picked.length === 0}
                           onClick={askDel}
                         >
                           <TrashIcon size={20} />
-                          <b>{invConfirm ? `YAKIN? (${picked.length})` : `(${picked.length})`}</b>
+                          <b>{invConfirm ? `SURE? (${picked.length})` : `(${picked.length})`}</b>
                         </button>
                       </div>
                     </div>
@@ -2084,7 +2044,7 @@ export default function App() {
                 if (!c) {
                   return (
                     <div className="inv-panel">
-                      <small>{n === 0 ? 'Tidak membawa peti.' : 'Ketuk peti untuk memeriksanya. Tekan lama untuk memilih banyak.'}</small>
+                      <small>{n === 0 ? 'Not carrying any crates.' : 'Tap a crate to inspect it. Long-press to select several.'}</small>
                     </div>
                   );
                 }
@@ -2098,19 +2058,19 @@ export default function App() {
                       Ukuran {CRATE_TIERS[c.t]?.label} · kondisi {qualityLabel(c.q)} ({Math.round(c.q * 100)}%)
                     </small>
                     <small>
-                      {ITEM_DESC[c.n] ?? 'Artefak tanpa catatan.'}
+                      {ITEM_DESC[c.n] ?? 'An artifact with no notes.'}
                       {c.sp ? ` ${SPECIAL_INFO[c.sp]}` : ''}
                     </small>
                     <div className="inv-dfoot">
-                      <span>Nilai jual: ● {val(c)}</span>
+                      <span>Sale value: ● {val(c)}</span>
                       <button
                         type="button"
                         className={`inv-trash${invConfirm ? ' danger' : ''}`}
-                        aria-label="Buang peti ini"
+                        aria-label="Discard this crate"
                         onClick={askDel}
                       >
                         <TrashIcon size={20} />
-                        <b>{invConfirm ? "YAKIN?" : "BUANG"}</b>
+                        <b>{invConfirm ? "SURE?" : "DISCARD"}</b>
                       </button>
                     </div>
                   </div>
@@ -2131,17 +2091,17 @@ export default function App() {
                     }
                   }}
                 >
-                  {invMode ? '[ BATAL ]' : '[ PILIH BANYAK ]'}
+                  {invMode ? '[ CANCEL ]' : '[ SELECT MANY ]'}
                 </button>
                 <button
                   type="button"
                   disabled={n < 2 || hud.cargoSorted}
                   onClick={() => engineRef.current?.sortCargo()}
                 >
-                  [ RAPIKAN ]
+                  [ SORT ]
                 </button>
                 <button type="button" className="primary" onClick={closeInventory}>
-                  [ TUTUP ]
+                  [ CLOSE ]
                 </button>
               </div>
             </div>
@@ -2150,20 +2110,20 @@ export default function App() {
       })()}
 
       {hud.flow === 'paused' && !catalogOpen && !invOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Jeda">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Pause">
           <div className="pause-box" onPointerDown={(e) => e.stopPropagation()}>
-            <h2>JEDA</h2>
+            <h2>PAUSED</h2>
             <p className="pause-note">
               {hud.autoPaused
-                ? 'Permainan dijeda otomatis karena jendela tidak aktif.'
-                : `Tangga ke-${hud.idx} (${hud.distanceMeters.toFixed(1)} m) · Beban ${hud.load}/${hud.maxLoad}`}
+                ? 'The game paused automatically because the window is inactive.'
+                : `Step ${hud.idx} (${hud.distanceMeters.toFixed(1)} m) · Load ${hud.load}/${hud.maxLoad}`}
             </p>
 
             <div className="pause-audio">
               <div className="pause-audio-row">
-                <span>Suara Efek</span>
+                <span>Sound Effects</span>
                 <button type="button" className="pixel-btn" onClick={handleToggleMute}>
-                  {hud.audio.muted ? 'BISU' : 'NYALA'}
+                  {hud.audio.muted ? 'MUTED' : 'ON'}
                 </button>
               </div>
               <div className="pause-audio-row">
@@ -2192,20 +2152,20 @@ export default function App() {
                   engineRef.current?.resume();
                 }}
               >
-                ULANGI TUTORIAL
+                REPLAY TUTORIAL
               </button>
               <button
                 type="button"
                 className="primary"
                 onClick={() => engineRef.current?.resume()}
               >
-                LANJUTKAN
+                RESUME
               </button>
               <button type="button" onClick={() => setCatalogOpen(true)}>
-                KOLEKSI &amp; REKOR ({discoveredCount}/25)
+                COLLECTION &amp; ACHIEVEMENTS ({discoveredCount}/25)
               </button>
               <button type="button" onClick={handleRestart}>
-                ULANG PENDAKIAN
+                RESTART CLIMB
               </button>
             </div>
           </div>
@@ -2219,40 +2179,40 @@ export default function App() {
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Pos dan Upgrade"
+          aria-label="Post and Upgrades"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
             <div className="st-head">
-              <h2 id="upT">{hud.recap ? 'REKAP POS' : 'POS'}</h2>
+              <h2 id="upT">{hud.recap ? 'POST RECAP' : 'POST'}</h2>
               <div className="pt" id="upPts">
-                Koin: ● {hud.pts}
+                Coins: ● {hud.pts}
               </div>
             </div>
             {hud.lavaActive && (
               <div className={`station-lava${hud.lavaCritical ? ' crit' : ''}`}>
-                ▲ LAVA TERUS NAIK! ({Math.max(0, Math.ceil(hud.lavaGapSteps))} TANGGA LAGI)
+                ▲ THE LAVA KEEPS RISING! ({Math.max(0, Math.ceil(hud.lavaGapSteps))} STEPS AWAY)
               </div>
             )}
             <div className="st-tabs" role="tablist">
               {hud.recap && (
                 <button type="button" role="tab" aria-selected={stTab === 'rekap'} className={stTab === 'rekap' ? 'on' : ''} onClick={() => setStTab('rekap')}>
-                  REKAP
+                  RECAP
                 </button>
               )}
               {hud.stationHere && hud.offeredContracts.length > 0 && (
                 <button type="button" role="tab" aria-selected={stTab === 'kontrak'} className={stTab === 'kontrak' ? 'on' : ''} onClick={() => setStTab('kontrak')}>
-                  KONTRAK{contractTargetAccepted ? ' ✓' : ''}
+                  CONTRACT{contractTargetAccepted ? ' ✓' : ''}
                 </button>
               )}
               <button type="button" role="tab" aria-selected={stTab === 'gudang'} className={stTab === 'gudang' ? 'on' : ''} onClick={() => setStTab('gudang')}>
-                GUDANG
+                STASH
               </button>
               <button type="button" role="tab" aria-selected={stTab === 'shop'} className={stTab === 'shop' ? 'on' : ''} onClick={() => setStTab('shop')}>
                 SHOP
               </button>
               <button type="button" role="tab" aria-selected={stTab === 'pandai'} className={stTab === 'pandai' ? 'on' : ''} onClick={() => setStTab('pandai')}>
-                PANDAI BESI
+                BLACKSMITH
               </button>
             </div>
 
@@ -2285,7 +2245,7 @@ export default function App() {
                             {row.name}
                             {row.special && (
                               <em className="recap-sp">
-                                {row.special === 'fragile' ? 'RAPUH +35%' : 'GETAR +25%'}
+                                {row.special === 'fragile' ? 'FRAGILE +35%' : 'VIBRATING +25%'}
                               </em>
                             )}{' '}
                             <small>
@@ -2314,21 +2274,21 @@ export default function App() {
                         </div>
                       )}
                       <div className={`tot${shown(totalI) ? ' in' : ' wait'}${live(totalI) ? ' pop' : ''}`}>
-                        <span>{r.totalCount} peti masuk gudang · nilai jual</span>
+                        <span>{r.totalCount} crate(s) went into the stash · sale value</span>
                         <RecapPoints value={r.totalPoints} active={shown(totalI)} skip={recapSkip} ms={RECAP_TOTAL_MS} />
                       </div>
                     </>
                   );
                 })()}
                 {hud.recap.hasDamaged && (
-                  <small>Harga turun untuk peti yang pernah jatuh.</small>
+                  <small>Price dropped for crates that were dropped.</small>
                 )}
               </div>
             )}
 
             {stTab === 'kontrak' && hud.stationHere && hud.offeredContracts.length > 0 && (
               <div id="upContract">
-                <small>Pilih satu kontrak opsional, atau lewati keduanya.</small>
+                <small>Pick one optional contract, or skip both.</small>
                 {hud.offeredContracts.map((ct) => {
                   const accepted =
                     hud.activeContract?.id === ct.id && hud.activeContract.targetPos === ct.targetPos;
@@ -2336,12 +2296,12 @@ export default function App() {
                     <div className={`ctCard${accepted ? ' on' : ''}`} key={ct.id}>
                       <div className="ctHead">
                         <span>
-                          {ct.title} (POS {ct.targetPos})
+                          {ct.title} (POST {ct.targetPos})
                         </span>
-                        <span>+BAHAN</span>
+                        <span>+MATERIAL</span>
                       </div>
                       <div className="ctDesc">{ct.desc}</div>
-                      <div className="ctRisk">Risiko: {ct.risk.toUpperCase()} · hadiah {ct.reward}</div>
+                      <div className="ctRisk">Risk: {ct.risk.toUpperCase()} · reward {ct.reward}</div>
                       <button
                         type="button"
                         className={accepted ? 'on' : ''}
@@ -2350,7 +2310,7 @@ export default function App() {
                           engineRef.current?.toggleContract(ct.id);
                         }}
                       >
-                        {accepted ? 'KONTRAK AKTIF ✓ (ketuk untuk batal)' : 'TERIMA KONTRAK INI'}
+                        {accepted ? 'CONTRACT ACTIVE ✓ (tap to cancel)' : 'ACCEPT THIS CONTRACT'}
                       </button>
                     </div>
                   );
@@ -2367,10 +2327,10 @@ export default function App() {
                   disabled={hud.inventory.length === 0}
                   onClick={() => engineRef.current?.sellAll()}
                 >
-                  JUAL SEMUA
+                  SELL ALL
                 </button>
               </div>
-              {hud.inventory.length === 0 && <small>Gudang kosong. Setor peti di pos untuk mengisinya.</small>}
+              {hud.inventory.length === 0 && <small>Stash is empty. Deliver crates at a post to fill it.</small>}
               {hud.inventory.map((st) => (
                 <div className={`stockItem${stockOpen === st.key ? ' sel' : ''}`} key={st.key}>
                   <div className="row stock">
@@ -2387,7 +2347,7 @@ export default function App() {
                       </span>
                     </button>
                     <button type="button" onClick={() => engineRef.current?.sellStack(st.key)}>
-                      JUAL ● {st.unitValue}
+                      SELL ● {st.unitValue}
                     </button>
                   </div>
                 </div>
@@ -2398,15 +2358,15 @@ export default function App() {
             {stTab === 'pandai' && (
               <div id="upShop">
                 <div className="stockHead">
-                  <span>PANDAI BESI · PALU</span>
-                  <span>Koin ● {hud.pts}</span>
+                  <span>BLACKSMITH · HAMMER</span>
+                  <span>Coins ● {hud.pts}</span>
                 </div>
                 <div className="stockItem">
                   <div className="row stock">
                     <div className="stockInfoBtn">
                       <span>
                         {HAMMER_LEVELS[hud.hammerLv].name} <em>Lv {hud.hammerLv}/{HAMMER_MAX}</em>
-                        <small>Kikis {HAMMER_LEVELS[hud.hammerLv].dmg} nyawa batu per klik</small>
+                        <small>Chips {HAMMER_LEVELS[hud.hammerLv].dmg} rock HP per click</small>
                       </span>
                     </div>
                     <button
@@ -2415,13 +2375,13 @@ export default function App() {
                       onClick={() => engineRef.current?.buyHammer()}
                     >
                       {hud.hammerLv >= HAMMER_MAX
-                        ? 'MAKS'
-                        : `TEMPA ${HAMMER_LEVELS[hud.hammerLv + 1].name.toUpperCase()} ● ${HAMMER_LEVELS[hud.hammerLv + 1].price}`}
+                        ? 'MAX'
+                        : `FORGE ${HAMMER_LEVELS[hud.hammerLv + 1].name.toUpperCase()} ● ${HAMMER_LEVELS[hud.hammerLv + 1].price}`}
                     </button>
                   </div>
                 </div>
                 <div className="stockHead">
-                  <span>KLIK YANG DIBUTUHKAN</span>
+                  <span>CLICKS NEEDED</span>
                 </div>
                 {ROCK_MATERIALS.map((m, i) => (
                   <div className="stockItem" key={m.name}>
@@ -2430,8 +2390,8 @@ export default function App() {
                         <span>
                           {m.name}
                           <small>
-                            {rockClicks(i, hud.hammerLv)} klik
-                            {hud.hammerLv < HAMMER_MAX ? ` → ${rockClicks(i, hud.hammerLv + 1)} dengan palu berikutnya` : ''}
+                            {rockClicks(i, hud.hammerLv)} clicks
+                            {hud.hammerLv < HAMMER_MAX ? ` → ${rockClicks(i, hud.hammerLv + 1)} with the next hammer` : ''}
                           </small>
                         </span>
                       </div>
@@ -2439,7 +2399,7 @@ export default function App() {
                   </div>
                 ))}
                 <div className="stockHead">
-                  <span>TAMBANG DI DINDING POHON</span>
+                  <span>MINING ON THE TREE WALL</span>
                 </div>
                 {(['crystal', 'gold'] as const).map((k) => (
                   <div className="stockItem" key={k}>
@@ -2448,7 +2408,7 @@ export default function App() {
                         <span>
                           {ORE_SPECS[k].name}
                           <small>
-                            {oreClicks(k, hud.hammerLv)} klik · berat {ORE_SPECS[k].weight} · makan {ORE_SPECS[k].slots} ruang tas
+                            {oreClicks(k, hud.hammerLv)} clicks · weight {ORE_SPECS[k].weight} · takes {ORE_SPECS[k].slots} bag slots
                           </small>
                         </span>
                       </div>
@@ -2461,8 +2421,8 @@ export default function App() {
             {stTab === 'shop' && (
               <div id="upShop">
                 <div className="stockHead">
-                  <span>ITEM PAKAI-HABIS</span>
-                  <span>Koin ● {hud.pts}</span>
+                  <span>CONSUMABLE ITEMS</span>
+                  <span>Coins ● {hud.pts}</span>
                 </div>
                 {CONSUMABLES.map((c) => {
                   const have = hud.items[c.id] ?? 0;
@@ -2475,7 +2435,7 @@ export default function App() {
                           <ItemIcon name={ITEM_ICON[c.id]} size={30} />
                           <span>
                             {c.name} <em>{have}/{c.max}</em>
-                            <small>{c.enabled ? `● ${c.price}` : 'SEGERA'}</small>
+                            <small>{c.enabled ? `● ${c.price}` : 'SOON'}</small>
                           </span>
                         </button>
                         <button
@@ -2483,14 +2443,14 @@ export default function App() {
                           disabled={!c.enabled || full || poor}
                           onClick={() => engineRef.current?.buyItem(c.id)}
                         >
-                          {!c.enabled ? 'SEGERA' : full ? 'PENUH' : `BELI ● ${c.price}`}
+                          {!c.enabled ? 'SOON' : full ? 'FULL' : `BUY ● ${c.price}`}
                         </button>
                       </div>
                     </div>
                   );
                 })}
                 <div className="stockHead">
-                  <span>BAHAN CRAFT (untuk Rumah)</span>
+                  <span>CRAFT MATERIALS (for Home)</span>
                 </div>
                 {CRAFT_MATERIALS.map((m) => {
                   const have = hud.mats[m.name] ?? 0;
@@ -2509,7 +2469,7 @@ export default function App() {
                           disabled={have >= MAT_MAX || hud.pts < m.price}
                           onClick={() => engineRef.current?.buyMaterial(m.name)}
                         >
-                          {have >= MAT_MAX ? 'PENUH' : `BELI ● ${m.price}`}
+                          {have >= MAT_MAX ? 'FULL' : `BUY ● ${m.price}`}
                         </button>
                       </div>
                     </div>
@@ -2521,7 +2481,7 @@ export default function App() {
             <div className="station-footer">
               {hud.stationHere && (hud.items.portal ?? 0) > 0 && (
                 <button type="button" className="portal-btn" onClick={() => engineRef.current?.usePortal()}>
-                  PAKAI PORTAL PULANG ×{hud.items.portal}
+                  USE HOME PORTAL ×{hud.items.portal}
                 </button>
               )}
               {stTab === 'shop' && (() => {
@@ -2532,10 +2492,10 @@ export default function App() {
                       <>
                         <b>INSPEKSI: {c.name}</b>
                         <span>{c.desc}</span>
-                        <span>Dibawa {hud.items[c.id] ?? 0}/{c.max} · Harga ● {c.price}</span>
+                        <span>Carried {hud.items[c.id] ?? 0}/{c.max} · Price ● {c.price}</span>
                       </>
                     ) : (
-                      <span>Ketuk satu item untuk melihat keterangannya. Koin hanya didapat dari menjual bahan.</span>
+                      <span>Tap an item to see its details. Coins only come from selling materials.</span>
                     )}
                   </div>
                 );
@@ -2549,13 +2509,13 @@ export default function App() {
                         <b>INSPEKSI: {st.n}</b>
                         <span>
                           {RARITY_NAMES[Math.min(5, Math.max(1, st.r)) - 1]} · {CRATE_TIERS[st.t]?.label} · {qualityLabel(st.q)}
-                          {st.m > 1 ? ` · harga ×${st.m.toFixed(2).replace('.', ',')}` : ''}
+                          {st.m > 1 ? ` · price ×${st.m.toFixed(2)}` : ''}
                         </span>
-                        <span>{ITEM_DESC[st.n] ?? 'Artefak tanpa catatan.'}</span>
+                        <span>{ITEM_DESC[st.n] ?? 'An artifact with no notes.'}</span>
                         {st.sp && <span>{SPECIAL_INFO[st.sp]}</span>}
                       </>
                     ) : (
-                      <span>Ketuk satu bahan untuk memeriksanya.</span>
+                      <span>Tap a material to inspect it.</span>
                     )}
                   </div>
                 );
@@ -2565,7 +2525,7 @@ export default function App() {
                 className="catalog-btn"
                 onClick={() => setCatalogOpen(true)}
               >
-                KOLEKSI {discoveredCount}/25 · REKOR {hud.achievements.length}/{ACHIEVEMENTS.length}
+                COLLECTION {discoveredCount}/25 · ACHIEVEMENTS {hud.achievements.length}/{ACHIEVEMENTS.length}
               </button>
               <button
                 type="button"
@@ -2574,14 +2534,14 @@ export default function App() {
                 disabled={!!hud.recap && !recapDone && !recapSkip}
                 onClick={() => engineRef.current?.closeStation()}
               >
-                LANJUT
+                CONTINUE
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Rumah: hub tenang dan tempat craft (tahap D) */}
+      {/* Home: hub tenang dan tempat craft (tahap D) */}
       {hud.flow === 'home' && (() => {
         const owned = new Map<string, number>();
         for (const [nm, c] of Object.entries(hud.mats)) if (c > 0) owned.set(nm, c);
@@ -2597,10 +2557,10 @@ export default function App() {
           const okNeeds = r.needs.every((nd) => haveN(nd.name) >= nd.n);
           const state: 'ok' | 'no' | 'done' | 'full' = has ? 'done' : full ? 'full' : okNeeds ? 'ok' : 'no';
           const desc = perm ? perm.desc : cons!.desc;
-          const carry = cons ? `dibawa: ${hud.items[cons.id] ?? 0}/${cons.max}` : has ? 'dimiliki' : 'permanen';
+          const carry = cons ? `carried: ${hud.items[cons.id] ?? 0}/${cons.max}` : has ? 'dimiliki' : 'permanen';
           return { name, icon, state, desc, carry, perm: Boolean(perm) };
         };
-        const label = (s: 'ok' | 'no' | 'done' | 'full') => (s === 'ok' ? '[ BUAT ]' : s === 'done' ? '[ ADA ]' : s === 'full' ? '[ PENUH ]' : '[ KURANG ]');
+        const label = (s: 'ok' | 'no' | 'done' | 'full') => (s === 'ok' ? '[ CRAFT ]' : s === 'done' ? '[ OWNED ]' : s === 'full' ? '[ FULL ]' : '[ MISSING ]');
         const listed = RECIPES.filter((r) => !homeMat || r.needs.some((nd) => nd.name === homeMat));
         const sel =
           RECIPES.find((r) => r.id === homeSel) ??
@@ -2623,10 +2583,10 @@ export default function App() {
                 <ItemIcon name={ri.icon} size={30} />
                 <span>
                   <b>
-                    {ri.name} {ri.perm ? '(PERMANEN)' : `×${r.qty}`} <small>{ri.perm ? '' : `(${ri.carry})`}</small>
+                    {ri.name} {ri.perm ? '(PERMANENT)' : `×${r.qty}`} <small>{ri.perm ? '' : `(${ri.carry})`}</small>
                   </b>
                   <small>
-                    Bahan:{' '}
+                    Materials:{' '}
                     {r.needs.map((nd, k) => {
                       const h = haveN(nd.name);
                       return (
@@ -2648,15 +2608,15 @@ export default function App() {
         const canList = listed.filter((r) => info(r).state === 'ok');
         const noList = listed.filter((r) => info(r).state !== 'ok');
         return (
-          <div id="home" role="dialog" aria-modal="true" aria-label="Rumah" onPointerDown={(e) => e.stopPropagation()}>
+          <div id="home" role="dialog" aria-modal="true" aria-label="Home" onPointerDown={(e) => e.stopPropagation()}>
             <div className="home-box">
-              <h2>RUMAH</h2>
+              <h2>HOME</h2>
               {hud.stats.alliesSaved > 0 && (
                 <small className="home-residents">
-                  Penghuni: {'✦'.repeat(Math.min(5, hud.stats.alliesSaved))} kunang-kunang ×{hud.stats.alliesSaved} (sahabat yang kau bebaskan)
+                  Residents: {'✦'.repeat(Math.min(5, hud.stats.alliesSaved))} fireflies ×{hud.stats.alliesSaved} (friends you freed)
                 </small>
               )}
-              <p className="home-sub">Tenang. Lava terhenti selama di Rumah. Lentera terisi penuh.</p>
+              <p className="home-sub">Relax. The lava is paused while you're Home. The lantern is fully refilled.</p>
               <div className="home-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={homeTab === 'craft'} className={homeTab === 'craft' ? 'on' : ''} onClick={() => setHomeTab('craft')}>
                   [ CRAFT ]
@@ -2665,12 +2625,12 @@ export default function App() {
                   [ SKILL ]
                 </button>
                 <button type="button" role="tab" aria-selected={homeTab === 'simpan'} className={homeTab === 'simpan' ? 'on' : ''} onClick={() => setHomeTab('simpan')}>
-                  [ SIMPANAN ]
+                  [ STORAGE ]
                 </button>
               </div>
               {homeTab === 'skill' ? (
                 <div className="home-scroll">
-                  <h3>POHON SKILL (BUTUH BAHAN LANGKA)</h3>
+                  <h3>SKILL TREE (NEEDS RARE MATERIALS)</h3>
                   {UPGRADES.map((u) => {
                     const level = hud.upgrades[u.key];
                     const maxed = level >= u.max;
@@ -2685,8 +2645,8 @@ export default function App() {
                           <small>{u.description}</small>
                           <small>
                             {maxed
-                              ? 'Tingkat maksimum.'
-                              : `Tingkat ${level + 1}: ` +
+                              ? 'Maximum level.'
+                              : `Level ${level + 1}: ` +
                                 needs
                                   .map((nd) => {
                                     const have = owned.get(nd.name) ?? 0;
@@ -2701,7 +2661,7 @@ export default function App() {
                           disabled={maxed || !ok}
                           onClick={() => handleBuySkill(u.key)}
                         >
-                          {maxed ? '[ MAX ]' : ok ? '[ PELAJARI ]' : '[ KURANG ]'}
+                          {maxed ? '[ MAX ]' : ok ? '[ LEARN ]' : '[ MISSING ]'}
                         </button>
                       </div>
                     );
@@ -2709,7 +2669,7 @@ export default function App() {
                 </div>
               ) : homeTab === 'craft' ? (
                 <div className="home-scroll">
-                  <h3>BAHAN TERSEDIA (INVENTORY)</h3>
+                  <h3>AVAILABLE MATERIALS (INVENTORY)</h3>
                   <div className="home-grid">
                     {Array.from({ length: slots }, (_, k) => {
                       const e = tiles[k];
@@ -2717,7 +2677,7 @@ export default function App() {
                         return (
                           <div className="tile empty" key={`e${k}`}>
                             <span className="tile-ph" />
-                            <small>kosong</small>
+                            <small>empty</small>
                           </div>
                         );
                       }
@@ -2734,18 +2694,18 @@ export default function App() {
                   </div>
                   {homeMat && (
                     <p className="home-filter">
-                      Menampilkan resep yang memakai <b>{homeMat}</b>.{' '}
+                      Showing recipes that use <b>{homeMat}</b>.{' '}
                       <button type="button" onClick={() => pickMat(null)}>
-                        [ semua ]
+                        [ all ]
                       </button>
                     </p>
                   )}
 
                   <section className="station">
-                    <h3>STASIUN CRAFT</h3>
+                    <h3>CRAFT STATION</h3>
                     <div className="station-body">
                       <div className="st-need">
-                        <small className="cap">BAHAN RESEP</small>
+                        <small className="cap">INGREDIENTS</small>
                         <div className="st-need-row">
                           {sel.needs.map((nd, k) => {
                             const h = haveN(nd.name);
@@ -2763,9 +2723,9 @@ export default function App() {
                           })}
                         </div>
                       </div>
-                      <div className="st-arrow">▶ HASIL ▶</div>
+                      <div className="st-arrow">▶ RESULT ▶</div>
                       <div className="st-prev">
-                        <small className="cap">PREVIEW HASIL</small>
+                        <small className="cap">RESULT PREVIEW</small>
                         <div className="st-prev-head">
                           <span className="nbox">
                             <ItemIcon name={si.icon} size={28} />
@@ -2785,28 +2745,28 @@ export default function App() {
                     </div>
                   </section>
 
-                  <h3>DAFTAR RESEP</h3>
-                  {canList.length > 0 && <p className="grp">● BISA DIBUAT (SIAP CRAFT)</p>}
+                  <h3>RECIPE LIST</h3>
+                  {canList.length > 0 && <p className="grp">● CAN CRAFT NOW</p>}
                   {canList.map(row)}
-                  {noList.length > 0 && <p className="grp">● KURANG BAHAN (HAMPIR BISA)</p>}
+                  {noList.length > 0 && <p className="grp">● MISSING MATERIALS (ALMOST)</p>}
                   {noList.map(row)}
                 </div>
               ) : (
                 <div className="home-scroll">
-                  <h3>BAHAN CRAFT</h3>
+                  <h3>CRAFT MATERIALS</h3>
                   {CRAFT_MATERIALS.map((m) => (
                     <div className="home-row" key={m.name}>
                       <ItemIcon name={m.name} size={22} /> {m.name} <em>×{hud.mats[m.name] ?? 0}</em>
                     </div>
                   ))}
-                  <h3>GUDANG ({hud.inventory.reduce((a, s) => a + s.c, 0)})</h3>
-                  {hud.inventory.length === 0 && <small>Gudang kosong.</small>}
+                  <h3>STASH ({hud.inventory.reduce((a, s) => a + s.c, 0)})</h3>
+                  {hud.inventory.length === 0 && <small>Stash is empty.</small>}
                   {hud.inventory.map((s) => (
                     <div className="home-row" key={s.key}>
                       <ItemIcon name={s.n} tier={s.t} sp={s.sp} size={22} /> {s.n} <em>×{s.c}</em> <small>{'★'.repeat(s.r)}</small>
                     </div>
                   ))}
-                  <h3>PERMANEN</h3>
+                  <h3>PERMANENT</h3>
                   {PERMANENTS.map((p) => (
                     <div className="home-row" key={p.id}>
                       <ItemIcon name={PERM_ICON[p.id]} size={22} /> {p.name} <em>{hud.crafted.includes(p.id) ? '✓' : '—'}</em>
@@ -2815,7 +2775,7 @@ export default function App() {
                 </div>
               )}
               <button type="button" className="home-back" onClick={() => engineRef.current?.leaveHome()}>
-                [ KEMBALI KE POS {hud.idx} ]
+                [ BACK TO POST {hud.idx} ]
               </button>
             </div>
           </div>
@@ -2828,18 +2788,18 @@ export default function App() {
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Koleksi Peti dan Rekor Pencapaian"
+          aria-label="Crate Collection and Achievements"
           onClick={() => setCatalogOpen(false)}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="catalog-modal" onClick={(e) => e.stopPropagation()}>
             <div className="catalog-head">
-              <h2>KOLEKSI &amp; REKOR</h2>
+              <h2>COLLECTION &amp; ACHIEVEMENTS</h2>
               <button
                 type="button"
                 className="pixel-btn"
                 onClick={() => setCatalogOpen(false)}
-                aria-label="Tutup koleksi"
+                aria-label="Close collection"
               >
                 ✕
               </button>
@@ -2853,7 +2813,7 @@ export default function App() {
                 className={catalogTab === 'catalog' ? 'on' : ''}
                 onClick={() => setCatalogTab('catalog')}
               >
-                ARTEFAK ({discoveredCount}/25)
+                ARTIFACTS ({discoveredCount}/25)
               </button>
               <button
                 type="button"
@@ -2862,7 +2822,7 @@ export default function App() {
                 className={catalogTab === 'achievements' ? 'on' : ''}
                 onClick={() => setCatalogTab('achievements')}
               >
-                REKOR ({hud.achievements.length}/{ACHIEVEMENTS.length})
+                ACHIEVEMENTS ({hud.achievements.length}/{ACHIEVEMENTS.length})
               </button>
               <button
                 type="button"
@@ -2871,7 +2831,7 @@ export default function App() {
                 className={catalogTab === 'history' ? 'on' : ''}
                 onClick={() => setCatalogTab('history')}
               >
-                RIWAYAT
+                HISTORY
               </button>
               <button
                 type="button"
@@ -2901,7 +2861,7 @@ export default function App() {
                         </div>
                       </>
                     ) : (
-                      <small>Ketuk sebuah item untuk melihat keterangannya. Item yang belum ditemukan tampil ???.</small>
+                      <small>Tap an item to see its details. Undiscovered items show ???.</small>
                     )}
                   </div>
                 );
@@ -2933,8 +2893,8 @@ export default function App() {
                       <div className="ci-name">{unlocked ? item.name : '???'}</div>
                       {unlocked && (entry!.fragile || entry!.vib) && (
                         <div className="ci-badges">
-                          {entry!.fragile && <span>RAPUH</span>}
-                          {entry!.vib && <span>GETAR</span>}
+                          {entry!.fragile && <span>FRAGILE</span>}
+                          {entry!.vib && <span>VIBRATING</span>}
                         </div>
                       )}
                     </div>
@@ -2970,11 +2930,11 @@ export default function App() {
             ) : catalogTab === 'history' ? (
               <div className="hist-list">
                 {hud.runHistory.length === 0 ? (
-                  <small>Belum ada run tercatat. Riwayat ditulis saat game over.</small>
+                  <small>No runs recorded yet. History is written on game over.</small>
                 ) : (
                   <table>
                     <thead>
-                      <tr><th>Tanggal</th><th>Tangga</th><th>Sebab</th><th>Kirim</th><th>●</th></tr>
+                      <tr><th>Date</th><th>Step</th><th>Cause</th><th>Delivered</th><th>●</th></tr>
                     </thead>
                     <tbody>
                       {[...hud.runHistory].reverse().map((r, i) => (
@@ -2994,19 +2954,19 @@ export default function App() {
                     type="button"
                     className="pixel-btn"
                     onClick={() => {
-                      if (window.confirm('Hapus seluruh riwayat run di perangkat ini?')) {
+                      if (window.confirm('Delete the entire run history on this device?')) {
                         engineRef.current?.clearRunHistory();
                       }
                     }}
                   >
-                    HAPUS RIWAYAT
+                    DELETE HISTORY
                   </button>
                 )}
               </div>
             ) : (
               <div className="data-box">
                 <small>
-                  Cadangkan progres ke berkas JSON, atau pulihkan dari berkas. Data hanya ada di perangkat ini.
+                  Back up your progress to a JSON file, or restore from a file. Data only exists on this device.
                 </small>
                 <button
                   type="button"
@@ -3016,16 +2976,16 @@ export default function App() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = 'tangga-akar-save.json';
+                    a.download = 'tree-tower-save.json';
                     a.click();
                     URL.revokeObjectURL(url);
-                    setDataMsg('Data diekspor.');
+                    setDataMsg('Data exported.');
                   }}
                 >
-                  EKSPOR DATA
+                  EXPORT DATA
                 </button>
                 <label className="pixel-btn data-import">
-                  IMPOR DATA
+                  IMPORT DATA
                   <input
                     type="file"
                     accept="application/json,.json"
@@ -3038,7 +2998,7 @@ export default function App() {
                         if (err) {
                           setDataMsg(err);
                         } else {
-                          setDataMsg('Impor berhasil. Memuat ulang…');
+                          setDataMsg('Import successful. Reloading…');
                           window.setTimeout(() => window.location.reload(), 600);
                         }
                       });
@@ -3058,46 +3018,46 @@ export default function App() {
           id="gameover"
           role="dialog"
           aria-modal="true"
-          aria-label="Terjatuh"
+          aria-label="Fell"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="box">
-            <h2>{hud.gameOverReason === 'lava' ? 'TERTELAN LAVA' : 'TERJATUH'}</h2>
+            <h2>{hud.gameOverReason === 'lava' ? 'SWALLOWED BY LAVA' : 'FELL'}</h2>
             <p>
               {hud.gameOverReason === 'lava'
-                ? 'Lava panas dari dasar menara menelanmu.'
-                : 'Empat kali terjatuh. Menara tidak memberi kesempatan kelima.'}
+                ? 'Hot lava from the base of the tower swallows you.'
+                : 'Four falls. The tower gives no fifth chance.'}
             </p>
             {hud.gameOverStats.newRecord ? (
-              <div id="goRecord" className="new">REKOR BARU!</div>
+              <div id="goRecord" className="new">NEW RECORD!</div>
             ) : (
               <div id="goRecord">
                 {hud.gameOverStats.bestBefore > hud.gameOverStats.maxStepSession
-                  ? `Kurang ${hud.gameOverStats.bestBefore - hud.gameOverStats.maxStepSession} anak tangga dari rekor`
+                  ? `${hud.gameOverStats.bestBefore - hud.gameOverStats.maxStepSession} step(s) short of your record`
                   : hud.gameOverStats.bestBefore > 0
-                    ? 'Menyamai rekor terbaikmu'
-                    : 'Belum ada rekor. Naiklah lebih tinggi!'}
+                    ? 'You matched your best record'
+                    : 'No record yet. Climb higher!'}
               </div>
             )}
             <div className="stats" id="goStats">
               <div>
-                <span>Tangga tertinggi sesi</span>
+                <span>Highest step this session</span>
                 <b>{hud.gameOverStats.maxStepSession}</b>
               </div>
               <div>
-                <span>Jarak tempuh sesi</span>
+                <span>Distance this session</span>
                 <b>{hud.gameOverStats.maxDistanceMeters.toFixed(1)} m</b>
               </div>
               <div>
-                <span>Peti berhasil dikirim</span>
+                <span>Crates delivered</span>
                 <b>{hud.gameOverStats.delivered}</b>
               </div>
               <div>
-                <span>Koin</span>
+                <span>Coins</span>
                 <b>● {hud.gameOverStats.pts}</b>
               </div>
               <div>
-                <span>Gudang hilang / selamat</span>
+                <span>Stash lost / kept</span>
                 <b>
                   {hud.gameOverStats.lostUnits} / {hud.gameOverStats.keptUnits}
                 </b>
@@ -3105,7 +3065,7 @@ export default function App() {
             </div>
             {hud.gameOverStats.newAchievements.length > 0 && (
               <div className="goList">
-                <span>Rekor terbuka</span>
+                <span>Achievements unlocked</span>
                 {hud.gameOverStats.newAchievements.map((id) => (
                   <b key={id}>◆ {ACHIEVEMENTS.find((a) => a.id === id)?.title ?? id}</b>
                 ))}
@@ -3113,12 +3073,12 @@ export default function App() {
             )}
             {hud.gameOverStats.newCatalog.length > 0 && (
               <div className="goList">
-                <span>Artefak baru</span>
+                <span>New artifacts</span>
                 <b>{hud.gameOverStats.newCatalog.join(', ')}</b>
               </div>
             )}
             <button id="bRestart" type="button" onClick={handleRestart} disabled={!goReady}>
-              MULAI PENDAKIAN BARU
+              START A NEW CLIMB
             </button>
             {hud.mode === 'daily' && (
               <button
@@ -3129,7 +3089,7 @@ export default function App() {
                   engineRef.current?.leaveDaily();
                 }}
               >
-                KEMBALI KE MODE BIASA
+                BACK TO NORMAL MODE
               </button>
             )}
             <button
@@ -3138,38 +3098,10 @@ export default function App() {
               className="secondary"
               onClick={() => setCatalogOpen(true)}
             >
-              KOLEKSI &amp; REKOR
+              COLLECTION &amp; ACHIEVEMENTS
             </button>
           </div>
         </div>
-      )}
-
-      {(hud.flow === 'title' || (hud.flow === 'paused' && !catalogOpen && !invOpen)) && (
-        <button
-          id="devBtn"
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setDevOpen((prev) => !prev);
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          aria-expanded={devOpen}
-          aria-label="Buka atau tutup Panel Dev"
-        >
-          DEV
-        </button>
-      )}
-
-      {devOpen && (
-        <Suspense fallback={null}>
-        <DevPanel
-          engine={engineRef.current}
-          flow={hud.flow}
-          onClose={() => setDevOpen(false)}
-          onOpenInventory={handleDevOpenInventory}
-          onOpenCatalog={handleDevOpenCatalog}
-        />
-        </Suspense>
       )}
     </>
   );

@@ -258,7 +258,7 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextures {
       c.fillStyle = '#111';
       c.font = 'bold 34px monospace';
       c.textAlign = 'center';
-      c.fillText('POS', w / 2, 28);
+      c.fillText('POST', w / 2, 28);
       c.fillRect(14, 36, w - 28, 6);
       c.fillRect(14, 48, w - 28, 4);
     },

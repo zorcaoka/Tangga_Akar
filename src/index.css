@@ -3122,3 +3122,11 @@ html:not([data-text-scale='0']) #home {
 #oreTip.hide {
   display: none;
 }
+
+.title-ver {
+  display: block;
+  margin-top: -6px;
+  opacity: 0.55;
+  font-size: 11px;
+  text-align: center;
+}

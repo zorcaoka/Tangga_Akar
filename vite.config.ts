@@ -5,12 +5,12 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {execSync} from 'child_process';
 
-// Nomor commit untuk label versi di Panel Dev. Tanpa git (mis. build di luar repo) jatuh ke 'tanpa-git'.
+// Nomor commit untuk label versi di Panel Dev. Tanpa git (mis. build di luar repo) jatuh ke 'no-git'.
 function readCommit(): string {
   try {
-    return execSync('git rev-parse --short HEAD', {stdio: ['ignore', 'pipe', 'ignore']}).toString().trim() || 'tanpa-git';
+    return execSync('git rev-parse --short HEAD', {stdio: ['ignore', 'pipe', 'ignore']}).toString().trim() || 'no-git';
   } catch {
-    return 'tanpa-git';
+    return 'no-git';
   }
 }
 

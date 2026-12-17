@@ -15,8 +15,8 @@ import type {
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
 // V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus, tutorial, 2 pilihan kontrak, mode harian, 2 cabang skill, bundle terpisah, favicon dan metadata,
-// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas, V2.5 = animasi memalu hero per klik + indikator jumlah pukulan melingkar di atas batu, V2.6 = serpihan tiap pukulan, V2.7 = tool tip simpul tambang.
-export const GAME_VERSION = 'V2.7';
+// ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas, V2.5 = animasi memalu hero per klik + indikator jumlah pukulan melingkar di atas batu, V2.6 = serpihan tiap pukulan, V2.7 = tool tip simpul tambang, V2.8 = seluruh teks bahasa Inggris, Panel Dev dihapus, judul Tree Tower, siap itch.io.
+export const GAME_VERSION = 'V2.8';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
@@ -53,8 +53,8 @@ export const SHAKE_DECAY = 1.9;
 export const HITSTOP_GAMEOVER_MS = 70;
 
 // Ambang achievement (usulan, belum diuji balance).
-export const LOADED_WALK_CRATES = 10; // peti yang dibawa agar langkah dihitung "Kuli Lamban"
-export const CLEAN_DELIVERY_MIN = 5; // minimal peti agar "Setoran Bersih" dihitung
+export const LOADED_WALK_CRATES = 10; // peti yang dibawa agar langkah dihitung "Slow Porter"
+export const CLEAN_DELIVERY_MIN = 5; // minimal peti agar "Clean Delivery" dihitung
 export const LOW_OIL_ARRIVAL_PCT = 10; // minyak (%) di bawah ini saat tiba di POS
 export const HITSTOP_LAND_MS = 45;
 export const HITSTOP_LAVA_MS = 85; // jeda singkat saat terkena lava
@@ -89,29 +89,29 @@ export const SPECIAL_BONUS_MULT: Record<CrateSpecialType, number> = {
 
 // Balancing tables
 export const CRATE_TIERS: readonly CrateTierSpec[] = [
-  { scale: 0.75, weight: 1, basePrice: 1, label: 'kecil', color: 0xffffff },
-  { scale: 1.0, weight: 1.6, basePrice: 3, label: 'sedang', color: 0xd0d0d0 },
-  { scale: 1.4, weight: 2.6, basePrice: 8, label: 'besar', color: 0x9c9c9c },
+  { scale: 0.75, weight: 1, basePrice: 1, label: 'small', color: 0xffffff },
+  { scale: 1.0, weight: 1.6, basePrice: 3, label: 'medium', color: 0xd0d0d0 },
+  { scale: 1.4, weight: 2.6, basePrice: 8, label: 'large', color: 0x9c9c9c },
 ];
 
 export const RARITY_MULTIPLIER: readonly number[] = [1, 1.4, 2, 3, 5];
 
 export const RARITY_ITEMS: readonly (readonly string[])[] = [
-  ['Jamur Layu', 'Tulang Tikus', 'Lumut Kering', 'Kulit Kadal', 'Sarang Laba-laba'],
-  ['Sayap Kelelawar', 'Taring Serigala', 'Getah Pohon Tua', 'Akar Berbisik', 'Lilin Hitam'],
-  ['Bola Mata Cyclops', 'Biji Unicorn', 'Sisik Ular Perak', 'Debu Bulan', 'Lonceng Retak'],
-  ['Jantung Troll', 'Air Mata Hantu', 'Tanduk Kristal', 'Jam Pasir Terbalik', 'Madu Peri'],
-  ['Telur Naga', 'Mahkota Raja Akar', 'Bintang Jatuh', 'Tulang Rusuk Menara', 'Bisikan Bulan'],
+  ['Wilted Mushroom', 'Rat Bone', 'Dry Moss', 'Lizard Skin', 'Spider Nest'],
+  ['Bat Wing', 'Wolf Fang', 'Old Tree Sap', 'Whispering Root', 'Black Candle'],
+  ['Cyclops Eyeball', 'Unicorn Seed', 'Silver Snake Scale', 'Moon Dust', 'Cracked Bell'],
+  ['Troll Heart', 'Ghost Tear', 'Crystal Horn', 'Upside-Down Hourglass', 'Fairy Honey'],
+  ['Dragon Egg', 'Root King’s Crown', 'Fallen Star', 'Tower Rib Bone', 'Moon Whisper'],
 ];
 
 export const ALL_CATALOG_ITEMS: readonly { name: string; rarity: number }[] = [
   ...RARITY_ITEMS.flatMap((list, idx) => list.map((name) => ({ name, rarity: idx + 1 }))),
-  { name: 'Batu Magma', rarity: 3 }, // MAGMA_STONE: tidak jatuh dari peti biasa
+  { name: 'Magma Stone', rarity: 3 }, // MAGMA_STONE: tidak jatuh dari peti biasa
 ];
 
 // Hadiah per tier (USULAN, belum diuji balance): perunggu 10, perak 25, emas 60.
 export const ACH_TIER_REWARD = { perunggu: 10, perak: 25, emas: 60 } as const;
-export const ACH_TIER_LABEL = { perunggu: 'PERUNGGU', perak: 'PERAK', emas: 'EMAS' } as const;
+export const ACH_TIER_LABEL = { perunggu: 'BRONZE', perak: 'SILVER', emas: 'GOLD' } as const;
 
 const ach = (
   id: AchievementId,
@@ -124,36 +124,36 @@ const ach = (
 ): AchievementSpec => ({ id, tier, title, desc, target, metric, reward: ACH_TIER_REWARD[tier], hidden });
 
 export const ACHIEVEMENTS: readonly AchievementSpec[] = [
-  ach('climb_30', 'perunggu', 'Menembus Pos Pertama', 'Capai anak tangga ke-30', 30, 'best'),
-  ach('climb_60', 'perunggu', 'Melewati Hutan Jamur', 'Capai anak tangga ke-60', 60, 'best'),
-  ach('climb_90', 'perak', 'Penjelajah Awan Gelap', 'Capai anak tangga ke-90', 90, 'best'),
-  ach('climb_120', 'perak', 'Penembus Kabut', 'Capai anak tangga ke-120', 120, 'best'),
-  ach('climb_150', 'emas', 'Penjaga Menara Tua', 'Capai anak tangga ke-150', 150, 'best'),
-  ach('climb_200', 'emas', 'Dua Ratus Langkah', 'Capai anak tangga ke-200', 200, 'best'),
-  ach('climb_300', 'emas', 'Hampir ke Puncak', 'Capai anak tangga ke-300', 300, 'best'),
-  ach('gaze_cyclops_20', 'perak', 'Tetap Melangkah', 'Ditatap Cyclops 20 kali dan tetap melangkah', 20, 'cyclopsGazed'),
-  ach('oil_collector_5', 'perunggu', 'Pemburu Minyak', 'Ambil 5 botol minyak lentera di tangga', 5, 'oilPicked'),
-  ach('dark_survivor', 'perak', 'Bertahan dalam Gelap', 'Tiba di POS saat minyak lentera 0%', 1, 'darkStationArrivals'),
-  ach('full_load_pos', 'emas', 'Punggung Baja', 'Setor 16 peti sekaligus ke POS', 16, 'maxSingleDelivery'),
-  ach('friend_roots_3', 'perak', 'Sahabat Akar', 'Bebaskan 3 kunang-kunang yang tersangkut', 3, 'alliesSaved'),
-  ach('contract_master_3', 'perak', 'Kurir Terpercaya', 'Selesaikan 3 kontrak opsional POS', 3, 'contractsDone'),
-  ach('big_crate_1', 'perunggu', 'Angkat Besar', 'Bawa satu peti Besar', 1, 'bigCratesPicked'),
-  ach('five_star_1', 'perak', 'Berkilau', 'Dapatkan artefak bintang 5', 1, 'fiveStarCollected'),
-  ach('catalog_5', 'perunggu', 'Pengumpul Pemula', 'Temukan 5 artefak di katalog', 5, 'catalogCount'),
-  ach('catalog_10', 'perak', 'Kolektor', 'Temukan 10 artefak di katalog', 10, 'catalogCount'),
-  ach('catalog_25', 'emas', 'Kurator Menara', 'Temukan 25 artefak di katalog', 25, 'catalogCount'),
-  ach('clean_delivery', 'perunggu', 'Setoran Bersih', 'Setor 5 peti atau lebih tanpa jatuh di ruas itu', 1, 'cleanDelivery'),
-  ach('low_oil_arrival', 'perak', 'Nyala Terakhir', 'Tiba di POS dengan minyak di bawah 10%', 1, 'lowOilArrivals'),
-  ach('gaze_back_3', 'perunggu', 'Ditatap Balik', 'Ditatap Cyclops 3 kali', 3, 'cyclopsGazed', true),
-  ach('loaded_walk_10', 'perak', 'Kuli Lamban', 'Berjalan 10 anak tangga membawa 10 peti atau lebih', 10, 'longestLoadedWalk', true),
+  ach('climb_30', 'perunggu', 'Through the First Post', 'Reach step 30', 30, 'best'),
+  ach('climb_60', 'perunggu', 'Past the Mushroom Forest', 'Reach step 60', 60, 'best'),
+  ach('climb_90', 'perak', 'Dark Cloud Explorer', 'Reach step 90', 90, 'best'),
+  ach('climb_120', 'perak', 'Fog Breaker', 'Reach step 120', 120, 'best'),
+  ach('climb_150', 'emas', 'Keeper of the Old Tower', 'Reach step 150', 150, 'best'),
+  ach('climb_200', 'emas', 'Two Hundred Steps', 'Reach step 200', 200, 'best'),
+  ach('climb_300', 'emas', 'Almost at the Top', 'Reach step 300', 300, 'best'),
+  ach('gaze_cyclops_20', 'perak', 'Keep Walking', 'Be stared at by the Cyclops 20 times and keep walking', 20, 'cyclopsGazed'),
+  ach('oil_collector_5', 'perunggu', 'Oil Hunter', 'Pick up 5 lantern oil bottles on the stairs', 5, 'oilPicked'),
+  ach('dark_survivor', 'perak', 'Survive the Dark', 'Arrive at a post with lantern oil at 0%', 1, 'darkStationArrivals'),
+  ach('full_load_pos', 'emas', 'Back of Steel', 'Deliver 16 crates to a post at once', 16, 'maxSingleDelivery'),
+  ach('friend_roots_3', 'perak', 'Friend of the Roots', 'Free 3 trapped fireflies', 3, 'alliesSaved'),
+  ach('contract_master_3', 'perak', 'Trusted Courier', 'Complete 3 optional post contracts', 3, 'contractsDone'),
+  ach('big_crate_1', 'perunggu', 'Heavy Lifter', 'Carry one Large crate', 1, 'bigCratesPicked'),
+  ach('five_star_1', 'perak', 'Shiny', 'Get a 5-star artifact', 1, 'fiveStarCollected'),
+  ach('catalog_5', 'perunggu', 'Novice Collector', 'Discover 5 artifacts in the catalog', 5, 'catalogCount'),
+  ach('catalog_10', 'perak', 'Collector', 'Discover 10 artifacts in the catalog', 10, 'catalogCount'),
+  ach('catalog_25', 'emas', 'Tower Curator', 'Discover 25 artifacts in the catalog', 25, 'catalogCount'),
+  ach('clean_delivery', 'perunggu', 'Clean Delivery', 'Deliver 5+ crates without falling on that leg', 1, 'cleanDelivery'),
+  ach('low_oil_arrival', 'perak', 'Last Flame', 'Arrive at a post with oil below 10%', 1, 'lowOilArrivals'),
+  ach('gaze_back_3', 'perunggu', 'Stared Back', 'Be stared at by the Cyclops 3 times', 3, 'cyclopsGazed', true),
+  ach('loaded_walk_10', 'perak', 'Slow Porter', 'Walk 10 steps carrying 10 or more crates', 10, 'longestLoadedWalk', true),
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
-  { key: 'bal', name: 'Tahan Panas', description: 'Memperlambat laju naik lava dari bawah', max: MAX_UPGRADE_LEVEL },
-  { key: 'str', name: 'Tenaga', description: 'Berat terasa ringan, langkah naik lebih cepat', max: MAX_UPGRADE_LEVEL },
-  { key: 'grip', name: 'Kelincahan', description: 'Mempercepat langkah dasar saat mendaki tangga', max: MAX_UPGRADE_LEVEL },
-  { key: 'oil', name: 'Lentera Irit', description: 'Minyak lentera terkuras 8% lebih lambat per tingkat', max: 3 },
-  { key: 'pick', name: 'Tangan Cekatan', description: 'Mengambil peti 8% lebih cepat per tingkat', max: 3 },
+  { key: 'bal', name: 'Heat Resist', description: 'Slows the lava rising from below', max: MAX_UPGRADE_LEVEL },
+  { key: 'str', name: 'Strength', description: 'Loads feel lighter, climbing is faster', max: MAX_UPGRADE_LEVEL },
+  { key: 'grip', name: 'Agility', description: 'Speeds up your base climbing pace', max: MAX_UPGRADE_LEVEL },
+  { key: 'oil', name: 'Frugal Lantern', description: 'Lantern oil drains 8% slower per level', max: 3 },
+  { key: 'pick', name: 'Nimble Hands', description: 'Picking up crates is 8% faster per level', max: 3 },
 ];
 
 // Efek cabang baru (usulan, belum diuji balance): pengurangan per tingkat.
@@ -164,15 +164,15 @@ export const upgradeMax = (key: UpgradeKey): number =>
   UPGRADES.find((u) => u.key === key)?.max ?? MAX_UPGRADE_LEVEL;
 
 export const STORY_LINES: Record<number, string> = {
-  1: 'Lava naik dari dasar menara! Dekati peti dan tekan E, lalu cepat naik sebelum tersusul.',
-  12: 'Beban di punggung mulai terasa. Jangan berhenti terlalu lama.',
-  33: 'Tiga puluh tiga langkah. Hawa panas dari bawah makin terasa—terus naik!',
-  60: 'Jamur pucat tumbuh di dinding. Berhenti di POS pun tidak menghentikan lava!',
-  90: 'Sembilan puluh. Gunakan Portal Pulang di POS bila butuh istirahat dengan aman.',
-  100: 'Seratus. Udara makin tipis, kayu makin tua, panas tetap mengejar.',
-  150: 'Ada goresan di batu: langkah orang lain yang lari dari bara di bawah.',
-  222: 'Pohon ini tidak tumbuh ke atas. Menaranya yang tumbuh ke bawah.',
-  333: 'Kau berhenti menghitung. Tangga dan bara di bawah tidak.',
+  1: 'Lava is rising from the base of the tower! Get close to a crate and press E, then climb fast before it catches you.',
+  12: 'The weight on your back is starting to show. Don’t stop for too long.',
+  33: 'Thirty-three steps. The heat from below is getting stronger. Keep climbing!',
+  60: 'Pale mushrooms grow on the walls. Even stopping at a post won’t stop the lava!',
+  90: 'Ninety. Use the Home Portal at a post if you need a safe rest.',
+  100: 'One hundred. The air grows thin, the wood grows old, the heat still chases you.',
+  150: 'There are scratches in the stone: footprints of others who fled the embers below.',
+  222: 'This tree isn’t growing upward. The tower is growing downward.',
+  333: 'You stopped counting. The stairs and the embers below did not.',
 };
 
 // Math & procedural helpers
@@ -319,7 +319,7 @@ export const pickItemName = (rarity: number, r: number): string => {
 export const rollCrateSpecial = (k: number, r: number): CrateSpecialType | null =>
   k < 18 || r > 0.3 ? null : r < 0.16 ? 'fragile' : 'vib';
 
-// Zona bernama: Akar Dangkal 1-30, Hutan Jamur 31-60, Akar Berbisik 61-90, Menara Tua 91+.
+// Zona bernama: Shallow Roots 1-30, Mushroom Forest 31-60, Whispering Root 61-90, Old Tower 91+.
 // Tangga pos (30, 60, 90) adalah anak tangga terakhir zonanya.
 export const getAltitudeTier = (k: number): number =>
   Math.min(3, Math.max(0, Math.ceil(k / 30) - 1));
@@ -335,10 +335,10 @@ export const loadSlow = (count: number): number =>
 // Pengali poin keserakahan (aditif): +0,15 per peti di atas BASE_LOAD, maks x1,9.
 export const greedMult = (count: number): number => 1 + 0.15 * Math.max(0, count - BASE_LOAD);
 
-// ---- Tantangan Lava Naik dari Bawah ----
+// ---- Tantangan Lava Up dari Bawah ----
 export const LAVA_START_STEP = -12; // posisi awal lava (di bawah anak tangga 0)
 export const LAVA_START_GRACE_SEC = 2.5; // jeda singkat sebelum mulai naik jika belum melangkah
-export const LAVA_RETURN_SAFE_STEPS = 16; // jarak aman minimal di bawah pemain saat kembali dari Rumah
+export const LAVA_RETURN_SAFE_STEPS = 16; // jarak aman minimal di bawah pemain saat kembali dari Home
 export const LAVA_BASE_SPEED = 0.75; // anak tangga per detik (zona 0)
 export const LAVA_SPEED_PER_TIER = 0.16; // tambahan kecepatan tiap zona ketinggian
 export const LAVA_ALT_SCALE_DIV = 420; // tambahan bertahap sesuai ketinggian
@@ -374,49 +374,49 @@ export const SURGE_EBB_RETURN = 0.85; // porsi jarak hasil amuk yang dikembalika
 export const TIDE_WARN_SEC = 3; // peringatan sebelum pasang kembali
 export const TIDE_LEFTOVER_MIN = 2; // peti sisa yang muncul saat surut
 export const TIDE_LEFTOVER_MAX = 4;
-export const MAGMA_STONE = 'Batu Magma'; // bahan langka hanya dari dasar saat surut
-export const BAL_LAVA_SLOW_PER_LEVEL = 0.04; // Tahan Panas: perlambat lava 4% per level
-export const GRIP_SPEED_PER_LEVEL = 0.035; // Kelincahan: percepat langkah 3.5% per level
+export const MAGMA_STONE = 'Magma Stone'; // bahan langka hanya dari dasar saat surut
+export const BAL_LAVA_SLOW_PER_LEVEL = 0.04; // Heat Resist: perlambat lava 4% per level
+export const GRIP_SPEED_PER_LEVEL = 0.035; // Agility: percepat langkah 3.5% per level
 
 // Nama zona untuk banner di tangga 31, 61, 91 (indeks = getAltitudeTier).
-export const ZONE_NAMES = ['Akar Dangkal', 'Hutan Jamur', 'Akar Berbisik', 'Menara Tua'];
+export const ZONE_NAMES = ['Shallow Roots', 'Mushroom Forest', 'Whispering Root', 'Old Tower'];
 
 // P12: di tiap POS ditawarkan DUA dari empat kontrak (acak-deterministik menurut indeks POS).
-// Pemain memilih satu atau menolak keduanya. Bonus lama tidak diubah; "KONTRAK BESAR" baru (25).
+// Pemain memilih satu atau menolak keduanya. Bonus lama tidak diubah; "LARGE CONTRACT" baru (25).
 export function makeContractsForStation(posIdx: number): StationContract[] {
   const target = posIdx + STATION_INTERVAL;
   const pool: StationContract[] = [
     {
       id: 'intact4',
       targetPos: target,
-      title: 'KONTRAK UTUH',
-      desc: 'Kirim min. 4 peti utuh tanpa jatuh ke POS berikutnya',
+      title: 'INTACT CONTRACT',
+      desc: 'Deliver at least 4 intact crates to the next post without falling',
       reward: 18,
-      risk: 'sedang',
+      risk: 'medium',
     },
     {
       id: 'fastOil',
       targetPos: target,
-      title: 'KONTRAK CEPAT',
-      desc: 'Capai POS berikutnya sebelum minyak lentera habis',
+      title: 'SWIFT CONTRACT',
+      desc: 'Reach the next post before the lantern oil runs out',
       reward: 15,
-      risk: 'rendah',
+      risk: 'low',
     },
     {
       id: 'rare2',
       targetPos: target,
-      title: 'KONTRAK LANGKA',
-      desc: 'Kirim min. 2 peti bintang ★★★+ ke POS berikutnya',
+      title: 'RARE CONTRACT',
+      desc: 'Deliver at least 2 crates of ★★★+ to the next post',
       reward: 20,
-      risk: 'sedang',
+      risk: 'medium',
     },
     {
       id: 'big1',
       targetPos: target,
-      title: 'KONTRAK BESAR',
-      desc: 'Kirim min. 1 peti Besar tanpa jatuh ke POS berikutnya',
+      title: 'LARGE CONTRACT',
+      desc: 'Deliver at least 1 Large crate to the next post without falling',
       reward: 25,
-      risk: 'tinggi',
+      risk: 'high',
     },
   ];
   const n = Math.floor(posIdx / STATION_INTERVAL);
@@ -426,7 +426,7 @@ export function makeContractsForStation(posIdx: number): StationContract[] {
 }
 
 export const qualityLabel = (q: number): string =>
-  q >= 0.95 ? 'utuh' : q >= 0.6 ? 'lecet' : q >= 0.4 ? 'retak' : 'rusak';
+  q >= 0.95 ? 'intact' : q >= 0.6 ? 'scuffed' : q >= 0.4 ? 'cracked' : 'broken';
 
 export const cratePrice = (item: Pick<CargoItem, 't' | 'q' | 'r' | 'sp'>): number => {
   const baseRaw = CRATE_TIERS[item.t].basePrice * RARITY_MULTIPLIER[(item.r || 1) - 1] * item.q;
@@ -441,8 +441,8 @@ export const rarityStars = (n: number): string => '★'.repeat(n) + '☆'.repeat
 
 // ---- Tahap B ekonomi: gudang bahan dan koin ----
 // Peluang tiap satuan gudang hilang saat kalah (jatuh ke-4). Acak per satuan, tanpa perlindungan
-// untuk item langka. Koin tidak ikut hilang. Angka awal, perlu playtest.
-export const GUDANG_LOSS_CHANCE = 0; // kalah kini diselamatkan Cyclops ke checkpoint, jadi gudang tidak hilang. Naikkan (>0) untuk menyalakan lagi.
+// untuk item langka. Coins tidak ikut hilang. Angka awal, perlu playtest.
+export const STASH_LOSS_CHANCE = 0; // kalah kini diselamatkan Cyclops ke checkpoint, jadi gudang tidak hilang. Naikkan (>0) untuk menyalakan lagi.
 
 // ---- Checkpoint dan penyelamatan Cyclops (jatuh ke-4) ----
 export const RESCUE_REACH_DUR = 2.2; // tangan menjulur ke pemain yang terkapar
@@ -466,36 +466,36 @@ export const rewardMaterialRarity = (reward: number): number => (reward >= 60 ? 
 
 // ---- Keterangan item untuk menu (inventory, gudang, koleksi) ----
 export const ITEM_DESC: Readonly<Record<string, string>> = {
-  'Jamur Layu': 'Tudung jamur kering. Masih berbau tanah lembap.',
-  'Tulang Tikus': 'Tulang kecil dari penghuni lorong akar.',
-  'Lumut Kering': 'Lumut dari dinding tua. Rapuh dan ringan.',
-  'Kulit Kadal': 'Kulit tipis yang rontok di celah batu.',
-  'Sarang Laba-laba': 'Jaring lengket yang menutup sudut gelap.',
-  'Sayap Kelelawar': 'Selaput sayap tipis, kaku seperti kertas.',
-  'Taring Serigala': 'Runcing dan masih dingin saat disentuh.',
-  'Getah Pohon Tua': 'Getah pekat yang mengeras perlahan.',
-  'Akar Berbisik': 'Akar kecil yang bergetar mirip bisikan.',
-  'Lilin Hitam': 'Lilin hitam dengan sumbu yang tak pernah habis.',
-  'Bola Mata Cyclops': 'Bola mata besar. Terasa sedang mengawasimu.',
-  'Biji Unicorn': 'Biji berkilau, hangat seperti napas.',
-  'Sisik Ular Perak': 'Sisik logam tipis yang memantulkan cahaya lentera.',
-  'Debu Bulan': 'Debu pucat yang jatuh dari jendela menara.',
-  'Lonceng Retak': 'Berdentang sumbang meski tak disentuh.',
-  'Jantung Troll': 'Masih berdenyut pelan di dalam peti.',
-  'Air Mata Hantu': 'Setetes air dingin yang tak pernah menguap.',
-  'Tanduk Kristal': 'Bening dan tajam, menyimpan cahaya samar.',
-  'Jam Pasir Terbalik': 'Pasirnya naik, bukan turun.',
-  'Madu Peri': 'Manis dan bercahaya. Jangan terlalu lama menatapnya.',
-  'Telur Naga': 'Hangat dan berat. Sesuatu bergerak di dalamnya.',
-  'Mahkota Raja Akar': 'Mahkota anyaman akar milik penguasa pohon.',
-  'Bintang Jatuh': 'Serpihan bintang yang masih membara dingin.',
-  'Tulang Rusuk Menara': 'Tulang raksasa dari kerangka menara tua.',
-  'Bisikan Bulan': 'Sunyi yang berbisik, terkurung dalam peti.',
+  'Wilted Mushroom': 'A dried mushroom cap. It still smells of damp earth.',
+  'Rat Bone': 'A tiny bone from a dweller of the root tunnels.',
+  'Dry Moss': 'Moss from an old wall. Brittle and light.',
+  'Lizard Skin': 'Thin skin shed in a crack in the rock.',
+  'Spider Nest': 'Sticky webbing covering a dark corner.',
+  'Bat Wing': 'A thin wing membrane, stiff as paper.',
+  'Wolf Fang': 'Sharp, and still cold to the touch.',
+  'Old Tree Sap': 'Thick sap that hardens slowly.',
+  'Whispering Root': 'A small root that trembles like a whisper.',
+  'Black Candle': 'A black candle with a wick that never burns out.',
+  'Cyclops Eyeball': 'A huge eyeball. It feels like it’s watching you.',
+  'Unicorn Seed': 'A glittering seed, warm like breath.',
+  'Silver Snake Scale': 'A thin metallic scale that reflects the lantern light.',
+  'Moon Dust': 'Pale dust that fell from a tower window.',
+  'Cracked Bell': 'Clangs off-key even when untouched.',
+  'Troll Heart': 'Still beating faintly inside the crate.',
+  'Ghost Tear': 'A drop of cold water that never evaporates.',
+  'Crystal Horn': 'Clear and sharp, holding a faint light.',
+  'Upside-Down Hourglass': 'The sand rises instead of falling.',
+  'Fairy Honey': 'Sweet and glowing. Don’t stare at it for too long.',
+  'Dragon Egg': 'Warm and heavy. Something moves inside.',
+  'Root King’s Crown': 'A crown woven from roots, owned by the ruler of the tree.',
+  'Fallen Star': 'A star fragment still smoldering coldly.',
+  'Tower Rib Bone': 'A giant bone from the skeleton of the old tower.',
+  'Moon Whisper': 'A whispering silence, locked inside a crate.',
 };
 
 export const SPECIAL_INFO: Readonly<Record<'fragile' | 'vib', string>> = {
-  fragile: 'RAPUH: pecah bila terjatuh atau dibuang. Harga +35%.',
-  vib: 'GETAR: bergetar di punggung. Harga +25%.',
+  fragile: 'FRAGILE: breaks if dropped or discarded. Price +35%.',
+  vib: 'VIBRATING: shakes on your back. Price +25%.',
 };
 
 export const RARITY_NAMES: readonly string[] = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Ultra Rare'];
@@ -517,32 +517,32 @@ export const PORTAL_ENABLED = true;
 export const CONSUMABLES: readonly ConsumableSpec[] = [
   {
     id: 'oil',
-    name: 'Botol Minyak',
-    desc: `Isi lentera +${OIL_BOTTLE_AMOUNT}% saat dipakai (tombol 1). Memadamkan gelap total.`,
+    name: 'Oil Bottle',
+    desc: `Refills the lantern +${OIL_BOTTLE_AMOUNT}% when used (key 1). Ends total darkness.`,
     price: 25,
     max: 3,
     enabled: true,
   },
   {
     id: 'rope',
-    name: 'Tali Pengaman',
-    desc: 'Menarikmu naik dari ancaman lava atau jatuh berikutnya tanpa kehilangan nyawa. Aktif otomatis.',
+    name: 'Safety Rope',
+    desc: 'Pulls you up from the next lava hit or fall without costing a life. Activates automatically.',
     price: 60,
     max: 2,
     enabled: true,
   },
   {
     id: 'spikes',
-    name: 'Sepatu Berpaku',
-    desc: `Langkah naik 28% lebih cepat selama ${SPIKES_BOOST_SEC} detik untuk kabur dari lava (tombol 2).`,
+    name: 'Spiked Boots',
+    desc: `Climb 28% faster for ${SPIKES_BOOST_SEC} seconds to outrun the lava (key 2).`,
     price: 35,
     max: 3,
     enabled: true,
   },
   {
     id: 'portal',
-    name: 'Portal Pulang',
-    desc: 'Sekali pakai di POS kelipatan 50. Menghentikan lava sementara selama di Rumah; saat kembali ke POS, lava mengejar lagi dari bawah.',
+    name: 'Home Portal',
+    desc: 'Single use at a post (every 50 steps). Pauses the lava while you’re at Home; when you return to the post, the lava chases you again from below.',
     price: 150,
     max: 1,
     enabled: PORTAL_ENABLED,
@@ -552,7 +552,7 @@ export const CONSUMABLE_BY_ID: Record<ConsumableId, ConsumableSpec> = Object.fro
   CONSUMABLES.map((c) => [c.id, c]),
 ) as Record<ConsumableId, ConsumableSpec>;
 
-// ---- Rumah dan craft (tahap D) ----
+// ---- Home dan craft (tahap D) ----
 export const MAT_MAX = 9; // batas jumlah tiap bahan craft yang dibawa
 export interface CraftMaterialSpec {
   readonly name: string;
@@ -560,10 +560,10 @@ export interface CraftMaterialSpec {
   readonly price: number; // koin di shop pos
 }
 export const CRAFT_MATERIALS: readonly CraftMaterialSpec[] = [
-  { name: 'Botol Kaca', desc: 'Botol kosong bertutup gabus. Bahan dasar wadah minyak.', price: 8 },
-  { name: 'Tali Rami', desc: 'Tali kasar dari serat rami. Kuat ditarik.', price: 10 },
-  { name: 'Paku Besi', desc: 'Paku tebal untuk sol sepatu. Berkarat tapi tajam.', price: 12 },
-  { name: 'Serbuk Cahaya', desc: 'Debu berpendar redup. Terlalu mahal untuk dipakai sembarangan.', price: 30 },
+  { name: 'Glass Bottle', desc: 'An empty bottle with a cork. Base material for oil containers.', price: 8 },
+  { name: 'Hemp Rope', desc: 'Rough rope of hemp fiber. Strong when pulled.', price: 10 },
+  { name: 'Iron Nail', desc: 'Thick nails for boot soles. Rusty but sharp.', price: 12 },
+  { name: 'Light Powder', desc: 'Dimly glowing dust. Too precious to use carelessly.', price: 30 },
 ];
 export type PermanentId = 'lantern' | 'gloves';
 export interface PermanentSpec {
@@ -571,11 +571,11 @@ export interface PermanentSpec {
   readonly name: string;
   readonly desc: string;
 }
-export const LANTERN_DRAIN_MULT = 0.8; // Lentera Hemat: minyak terpakai 20% lebih lambat
-export const GLOVES_SPEED_MULT = 0.92; // Sarung Karet: langkah memanjat 8% lebih cepat
+export const LANTERN_DRAIN_MULT = 0.8; // Thrifty Lantern: minyak terpakai 20% lebih lambat
+export const GLOVES_SPEED_MULT = 0.92; // Rubber Gloves: langkah memanjat 8% lebih cepat
 export const PERMANENTS: readonly PermanentSpec[] = [
-  { id: 'lantern', name: 'Lentera Hemat', desc: 'Permanen. Minyak lentera terpakai 20% lebih lambat.' },
-  { id: 'gloves', name: 'Sarung Karet', desc: 'Permanen. Cengkeraman mantap, langkah memanjat 8% lebih cepat.' },
+  { id: 'lantern', name: 'Thrifty Lantern', desc: 'Permanent. Lantern oil is used 20% slower.' },
+  { id: 'gloves', name: 'Rubber Gloves', desc: 'Permanent. Steady grip, climbing steps are 8% faster.' },
 ];
 export interface RecipeNeed {
   readonly name: string; // nama bahan artefak ATAU bahan craft
@@ -588,62 +588,62 @@ export interface RecipeSpec {
   readonly needs: readonly RecipeNeed[];
 }
 export const RECIPES: readonly RecipeSpec[] = [
-  { id: 'r_oil', out: 'oil', qty: 1, needs: [{ name: 'Botol Kaca', n: 1 }, { name: 'Getah Pohon Tua', n: 1 }] },
-  { id: 'r_rope', out: 'rope', qty: 1, needs: [{ name: 'Tali Rami', n: 2 }, { name: 'Akar Berbisik', n: 1 }] },
-  { id: 'r_spikes', out: 'spikes', qty: 1, needs: [{ name: 'Paku Besi', n: 2 }, { name: 'Kulit Kadal', n: 1 }] },
+  { id: 'r_oil', out: 'oil', qty: 1, needs: [{ name: 'Glass Bottle', n: 1 }, { name: 'Old Tree Sap', n: 1 }] },
+  { id: 'r_rope', out: 'rope', qty: 1, needs: [{ name: 'Hemp Rope', n: 2 }, { name: 'Whispering Root', n: 1 }] },
+  { id: 'r_spikes', out: 'spikes', qty: 1, needs: [{ name: 'Iron Nail', n: 2 }, { name: 'Lizard Skin', n: 1 }] },
   {
     id: 'r_portal',
     out: 'portal',
     qty: 1,
-    needs: [{ name: 'Serbuk Cahaya', n: 1 }, { name: 'Debu Bulan', n: 1 }, { name: 'Lonceng Retak', n: 1 }],
+    needs: [{ name: 'Light Powder', n: 1 }, { name: 'Moon Dust', n: 1 }, { name: 'Cracked Bell', n: 1 }],
   },
   {
     id: 'r_lantern',
     out: 'lantern',
     qty: 1,
-    needs: [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }, { name: 'Botol Kaca', n: 1 }],
+    needs: [{ name: 'Cyclops Eyeball', n: 1 }, { name: 'Light Powder', n: 2 }, { name: 'Glass Bottle', n: 1 }],
   },
   {
     id: 'r_gloves',
     out: 'gloves',
     qty: 1,
-    needs: [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Getah Pohon Tua', n: 2 }, { name: 'Tali Rami', n: 2 }],
+    needs: [{ name: 'Silver Snake Scale', n: 1 }, { name: 'Old Tree Sap', n: 2 }, { name: 'Hemp Rope', n: 2 }],
   },
 ];
 
-// ---- Skill tree (tahap E): dibuka di Rumah dengan bahan langka, bukan koin ----
+// ---- Skill tree (tahap E): dibuka di Home dengan bahan langka, bukan koin ----
 // Tiap cabang punya MAX_UPGRADE_LEVEL tingkat; bahan tiap tingkat makin langka.
 export const SKILL_COSTS: Record<UpgradeKey, readonly (readonly RecipeNeed[])[]> = {
   bal: [
-    [{ name: 'Sayap Kelelawar', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Biji Unicorn', n: 1 }, { name: 'Batu Magma', n: 1 }],
-    [{ name: 'Debu Bulan', n: 2 }, { name: 'Batu Magma', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Air Mata Hantu', n: 1 }, { name: 'Madu Peri', n: 1 }, { name: 'Batu Magma', n: 2 }],
-    [{ name: 'Bintang Jatuh', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Batu Magma', n: 3 }],
+    [{ name: 'Bat Wing', n: 2 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Black Candle', n: 2 }, { name: 'Unicorn Seed', n: 1 }, { name: 'Magma Stone', n: 1 }],
+    [{ name: 'Moon Dust', n: 2 }, { name: 'Magma Stone', n: 2 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Ghost Tear', n: 1 }, { name: 'Fairy Honey', n: 1 }, { name: 'Magma Stone', n: 2 }],
+    [{ name: 'Fallen Star', n: 1 }, { name: 'Moon Whisper', n: 1 }, { name: 'Magma Stone', n: 3 }],
   ],
   str: [
-    [{ name: 'Taring Serigala', n: 2 }, { name: 'Tali Rami', n: 2 }],
-    [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Taring Serigala', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Jantung Troll', n: 1 }, { name: 'Tanduk Kristal', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Telur Naga', n: 1 }, { name: 'Tulang Rusuk Menara', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+    [{ name: 'Wolf Fang', n: 2 }, { name: 'Hemp Rope', n: 2 }],
+    [{ name: 'Silver Snake Scale', n: 1 }, { name: 'Wolf Fang', n: 2 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Cyclops Eyeball', n: 1 }, { name: 'Light Powder', n: 2 }],
+    [{ name: 'Troll Heart', n: 1 }, { name: 'Crystal Horn', n: 1 }, { name: 'Light Powder', n: 2 }],
+    [{ name: 'Dragon Egg', n: 1 }, { name: 'Tower Rib Bone', n: 1 }, { name: 'Light Powder', n: 3 }],
   ],
   grip: [
-    [{ name: 'Akar Berbisik', n: 2 }, { name: 'Botol Kaca', n: 1 }],
-    [{ name: 'Getah Pohon Tua', n: 2 }, { name: 'Lonceng Retak', n: 1 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Biji Unicorn', n: 2 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Jam Pasir Terbalik', n: 1 }, { name: 'Tanduk Kristal', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
-    [{ name: 'Mahkota Raja Akar', n: 1 }, { name: 'Bisikan Bulan', n: 1 }, { name: 'Serbuk Cahaya', n: 3 }],
+    [{ name: 'Whispering Root', n: 2 }, { name: 'Glass Bottle', n: 1 }],
+    [{ name: 'Old Tree Sap', n: 2 }, { name: 'Cracked Bell', n: 1 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Unicorn Seed', n: 2 }, { name: 'Light Powder', n: 2 }],
+    [{ name: 'Upside-Down Hourglass', n: 1 }, { name: 'Crystal Horn', n: 1 }, { name: 'Light Powder', n: 2 }],
+    [{ name: 'Root King’s Crown', n: 1 }, { name: 'Moon Whisper', n: 1 }, { name: 'Light Powder', n: 3 }],
   ],
   oil: [
-    [{ name: 'Lilin Hitam', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Madu Peri', n: 1 }, { name: 'Lilin Hitam', n: 2 }, { name: 'Batu Magma', n: 1 }],
-    [{ name: 'Debu Bulan', n: 2 }, { name: 'Madu Peri', n: 1 }, { name: 'Batu Magma', n: 2 }],
+    [{ name: 'Black Candle', n: 2 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Fairy Honey', n: 1 }, { name: 'Black Candle', n: 2 }, { name: 'Magma Stone', n: 1 }],
+    [{ name: 'Moon Dust', n: 2 }, { name: 'Fairy Honey', n: 1 }, { name: 'Magma Stone', n: 2 }],
   ],
   pick: [
-    [{ name: 'Tali Rami', n: 2 }, { name: 'Taring Serigala', n: 1 }],
-    [{ name: 'Sisik Ular Perak', n: 1 }, { name: 'Tali Rami', n: 2 }, { name: 'Serbuk Cahaya', n: 1 }],
-    [{ name: 'Bola Mata Cyclops', n: 1 }, { name: 'Serbuk Cahaya', n: 2 }],
+    [{ name: 'Hemp Rope', n: 2 }, { name: 'Wolf Fang', n: 1 }],
+    [{ name: 'Silver Snake Scale', n: 1 }, { name: 'Hemp Rope', n: 2 }, { name: 'Light Powder', n: 1 }],
+    [{ name: 'Cyclops Eyeball', n: 1 }, { name: 'Light Powder', n: 2 }],
   ],
 };
 
@@ -675,10 +675,10 @@ export interface RockMaterial {
 }
 // Lima material, dari lunak sampai padat. Makin padat, makin banyak klik.
 export const ROCK_MATERIALS: readonly RockMaterial[] = [
-  { name: 'Tanah Liat', hp: 12, shade: 0xd8d0c0 },
-  { name: 'Batu Kapur', hp: 24, shade: 0xbab6ac },
-  { name: 'Granit', hp: 42, shade: 0x9a978f },
-  { name: 'Basal', hp: 66, shade: 0x7a787c },
+  { name: 'Clay', hp: 12, shade: 0xd8d0c0 },
+  { name: 'Limestone', hp: 24, shade: 0xbab6ac },
+  { name: 'Granite', hp: 42, shade: 0x9a978f },
+  { name: 'Basalt', hp: 66, shade: 0x7a787c },
   { name: 'Obsidian', hp: 100, shade: 0x585866 },
 ];
 export const ROCK_FIRST_STEP = 40; // batu pertama muncul dari tangga ini
@@ -689,12 +689,12 @@ export const ROCK_CLEAR_COOLDOWN = 0.12; // jeda dentuman antar-klik terlalu rap
 
 // Palu di Pandai Besi (tab di POS). Level 0 = palu bawaan. dmg = nyawa batu yang berkurang per klik.
 export const HAMMER_LEVELS: readonly { name: string; dmg: number; price: number }[] = [
-  { name: 'Palu Kayu', dmg: 1, price: 0 },
-  { name: 'Palu Besi', dmg: 1.6, price: 35 },
-  { name: 'Palu Baja', dmg: 2.5, price: 90 },
-  { name: 'Palu Tempa', dmg: 3.8, price: 180 },
-  { name: 'Palu Gunung', dmg: 5.5, price: 340 },
-  { name: 'Palu Cyclops', dmg: 8, price: 600 },
+  { name: 'Wooden Hammer', dmg: 1, price: 0 },
+  { name: 'Iron Hammer', dmg: 1.6, price: 35 },
+  { name: 'Steel Hammer', dmg: 2.5, price: 90 },
+  { name: 'Forged Hammer', dmg: 3.8, price: 180 },
+  { name: 'Mountain Hammer', dmg: 5.5, price: 340 },
+  { name: 'Cyclops Hammer', dmg: 8, price: 600 },
 ];
 export const HAMMER_MAX = HAMMER_LEVELS.length - 1;
 export const hammerDmg = (lv: number): number =>
@@ -731,7 +731,7 @@ export const rockIndexAt = (i: number): number => {
 export const isRockStep = (i: number): boolean => rockIndexAt(i) >= 0;
 
 // Tambang di dinding pohon: kristal (umum) atau emas (jarang). Maks 1 simpul per jendela,
-// sebagian jendela kosong, dan tidak pernah di tangga batu/jurang/tebing/pos.
+// sebagian jendela empty, dan tidak pernah di tangga batu/jurang/tebing/pos.
 export type OreKind = 'crystal' | 'gold';
 export interface OreSpec {
   name: string;
@@ -742,8 +742,8 @@ export interface OreSpec {
   r: number; // rarity harga di gudang
 }
 export const ORE_SPECS: Record<OreKind, OreSpec> = {
-  crystal: { name: 'Kristal Akar', hp: 14, weight: 3.4, slots: 2, t: 2, r: 2 }, // ~11 koin
-  gold: { name: 'Bongkah Emas', hp: 26, weight: 5.2, slots: 3, t: 2, r: 3 }, // ~16 koin
+  crystal: { name: 'Root Crystal', hp: 14, weight: 3.4, slots: 2, t: 2, r: 2 }, // ~11 koin
+  gold: { name: 'Gold Nugget', hp: 26, weight: 5.2, slots: 3, t: 2, r: 3 }, // ~16 koin
 };
 export const ORE_EVERY_STEPS = 26;
 export const ORE_JITTER = 14;

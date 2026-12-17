@@ -139,7 +139,7 @@ import {
   cratePrice,
   getAltitudeTier,
   greedMult,
-  GUDANG_LOSS_CHANCE,
+  STASH_LOSS_CHANCE,
   loadSlow,
   makeContractsForStation,
   pickItemName,
@@ -463,7 +463,7 @@ export class GameSimulation {
     this.queuePointsGain(gain);
     this.save();
     this.audio.playWoodTap(0.85);
-    this.addLog(`Jual ${n}× ${st.n}: +● ${gain}`);
+    this.addLog(`Sold ${n}× ${st.n}: +● ${gain}`);
     this.hudDirty = true;
   }
 
@@ -473,22 +473,22 @@ export class GameSimulation {
     if (!spec || this.flow !== 'station') return;
     const have = this.items[id] ?? 0;
     if (!spec.enabled) {
-      this.addLog(`${spec.name} belum tersedia.`);
+      this.addLog(`${spec.name} is not available yet.`);
       return;
     }
     if (have >= spec.max) {
-      this.addLog(`Kamu sudah membawa ${spec.name} maksimal (${spec.max}).`);
+      this.addLog(`You already carry the maximum of ${spec.name} (${spec.max}).`);
       return;
     }
     if (this.pts < spec.price) {
-      this.addLog(`Koin tidak cukup untuk ${spec.name} (● ${spec.price}).`);
+      this.addLog(`Not enough coins for ${spec.name} (● ${spec.price}).`);
       return;
     }
     this.pts -= spec.price;
     this.items = { ...this.items, [id]: have + 1 };
     this.save();
     this.audio.playWoodTap(0.9);
-    this.addLog(`Beli ${spec.name}: -● ${spec.price}`);
+    this.addLog(`Bought ${spec.name}: -● ${spec.price}`);
     this.hudDirty = true;
   }
 
@@ -496,30 +496,30 @@ export class GameSimulation {
     if (this.flow !== 'playing' || this.fallS || this.rescue || this.picking || this.putting) return;
     const have = this.items[id] ?? 0;
     if (id === 'rope') {
-      this.addLog(have > 0 ? 'Tali pengaman aktif otomatis saat lava atau jatuh mengancam.' : 'Kamu tidak membawa tali pengaman.');
+      this.addLog(have > 0 ? 'The safety rope activates automatically when lava or a fall threatens you.' : 'You don’t have a safety rope.');
       return;
     }
     if (have <= 0) {
-      this.addLog(`Kamu tidak membawa ${CONSUMABLE_BY_ID[id]?.name ?? 'item itu'}.`);
+      this.addLog(`You don’t have ${CONSUMABLE_BY_ID[id]?.name ?? 'that item'}.`);
       return;
     }
     if (id === 'oil') {
       if (this.oil >= 95) {
-        this.addLog('Lentera masih penuh.');
+        this.addLog('The lantern is still full.');
         return;
       }
       this.oil = Math.min(100, this.oil + OIL_BOTTLE_AMOUNT);
       this.oilDepletedThisLeg = false;
       this.audio.playOilPickup();
-      this.addLog(`Botol minyak dipakai (+${OIL_BOTTLE_AMOUNT}%).`);
+      this.addLog(`Oil bottle used (+${OIL_BOTTLE_AMOUNT}%).`);
     } else if (id === 'spikes') {
       if (this.spikeTimer > 0) {
-        this.addLog('Sepatu berpaku masih aktif.');
+        this.addLog('Spiked boots are still active.');
         return;
       }
       this.spikeTimer = SPIKES_BOOST_SEC;
       this.audio.playWoodTap(0.8);
-      this.addLog(`Sepatu berpaku aktif (${SPIKES_BOOST_SEC}d): langkah naik lebih cepat!`);
+      this.addLog(`Spiked boots active (${SPIKES_BOOST_SEC}s): you climb faster!`);
     } else {
       return;
     }
@@ -532,31 +532,31 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  // ---- Rumah dan craft (tahap D) ----
+  // ---- Home dan craft (tahap D) ----
   public buyMaterial(name: string): void {
     const spec = CRAFT_MATERIALS.find((m) => m.name === name);
     if (!spec || this.flow !== 'station') return;
     const have = this.mats[name] ?? 0;
     if (have >= MAT_MAX) {
-      this.addLog(`${name} sudah penuh (${MAT_MAX}).`);
+      this.addLog(`${name} is already full (${MAT_MAX}).`);
       return;
     }
     if (this.pts < spec.price) {
-      this.addLog(`Koin tidak cukup untuk ${name} (● ${spec.price}).`);
+      this.addLog(`Not enough coins for ${name} (● ${spec.price}).`);
       return;
     }
     this.pts -= spec.price;
     this.mats = { ...this.mats, [name]: have + 1 };
     this.save();
     this.audio.playWoodTap(0.9);
-    this.addLog(`Beli ${name}: -● ${spec.price}`);
+    this.addLog(`Bought ${name}: -● ${spec.price}`);
     this.hudDirty = true;
   }
 
   public usePortal(): void {
     if (this.flow !== 'station' || !this.stationHere() || !PORTAL_ENABLED) return;
     if ((this.items.portal ?? 0) <= 0) {
-      this.addLog('Kamu tidak membawa portal pulang.');
+      this.addLog('You don’t have a home portal.');
       return;
     }
     const next = { ...this.items };
@@ -569,7 +569,7 @@ export class GameSimulation {
     this.recap = null;
     this.save();
     this.audio.playScrape();
-    this.addLog('Portal terbuka. Kamu pulang ke Rumah — lava terhenti sementara.');
+    this.addLog('Portal open. You go Home — the lava pauses for now.');
     this.hudDirty = true;
   }
 
@@ -581,7 +581,7 @@ export class GameSimulation {
     this.lavaStep = Math.min(this.lavaStep, this.idx - LAVA_RETURN_SAFE_STEPS);
     this.lavaHitCooldown = 1.0;
     this.audio.playWoodTap(0.7);
-    this.addLog(`Kembali ke POS ${this.idx} — lava kembali mengejar dari bawah!`);
+    this.addLog(`Back at post ${this.idx} — the lava is chasing you again from below!`);
     this.hudDirty = true;
   }
 
@@ -627,19 +627,19 @@ export class GameSimulation {
     if (!rc) return;
     const isPerm = PERMANENTS.some((p) => p.id === rc.out);
     if (isPerm && this.crafted.includes(rc.out)) {
-      this.addLog('Kamu sudah memilikinya.');
+      this.addLog('You already have it.');
       return;
     }
     if (!isPerm) {
       const spec = CONSUMABLE_BY_ID[rc.out as ConsumableId];
       if ((this.items[rc.out] ?? 0) + rc.qty > spec.max) {
-        this.addLog(`${spec.name} sudah penuh (${spec.max}).`);
+        this.addLog(`${spec.name} is already full (${spec.max}).`);
         return;
       }
     }
     for (const nd of rc.needs) {
       if (this.countMaterial(nd.name) < nd.n) {
-        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
+        this.addLog(`Missing material: ${nd.name} ×${nd.n}.`);
         return;
       }
     }
@@ -654,7 +654,7 @@ export class GameSimulation {
     const nm = isPerm
       ? (PERMANENTS.find((p) => p.id === rc.out)?.name ?? rc.out)
       : CONSUMABLE_BY_ID[rc.out as ConsumableId].name;
-    this.addLog(`Berhasil membuat ${nm}!`);
+    this.addLog(`Crafted ${nm}!`);
     this.hudDirty = true;
   }
 
@@ -672,7 +672,7 @@ export class GameSimulation {
     this.queuePointsGain(gain);
     this.save();
     this.audio.playWoodTap(0.95);
-    this.addLog(`Jual semua gudang (${units}): +● ${gain}`);
+    this.addLog(`Sold the whole stash (${units}): +● ${gain}`);
     this.hudDirty = true;
   }
 
@@ -684,7 +684,7 @@ export class GameSimulation {
     for (const [key, st] of Object.entries(this.inventory)) {
       let survive = 0;
       for (let i = 0; i < st.c; i++) {
-        if (gameRand() < GUDANG_LOSS_CHANCE) lost++;
+        if (gameRand() < STASH_LOSS_CHANCE) lost++;
         else survive++;
       }
       kept += survive;
@@ -746,7 +746,7 @@ export class GameSimulation {
           reward: spec.reward,
           material: mat,
         });
-        this.addLog(`REKOR TERBUKA: ${spec.title}! +${mat}`);
+        this.addLog(`ACHIEVEMENT UNLOCKED: ${spec.title}! +${mat}`);
       }
     }
     if (unlocked) {
@@ -916,7 +916,7 @@ export class GameSimulation {
     this.oil = Math.min(100, this.oil + OIL_PICKUP_AMOUNT);
     this.stats = { ...this.stats, oilPicked: this.stats.oilPicked + 1 };
     this.audio.playOilPickup();
-    this.addLog(`Minyak lentera ditemukan! (+${OIL_PICKUP_AMOUNT}%)`);
+    this.addLog(`Lantern oil found! (+${OIL_PICKUP_AMOUNT}%)`);
     this.checkAchievements();
     this.save();
     this.hudDirty = true;
@@ -1088,7 +1088,7 @@ export class GameSimulation {
     this.flow = 'playing';
     this.autoPaused = false;
     this.showStory(STORY_LINES[1], 4.2);
-    this.addLog('Pendakian baru dimulai!');
+    this.addLog('A new climb begins!');
     this.hudDirty = true;
   }
 
@@ -1175,15 +1175,15 @@ export class GameSimulation {
     if (k <= this.checkpointIdx) return;
     this.checkpointIdx = k;
     this.world.setCheckpoint(k);
-    this.showStory(`CHECKPOINT POS ${k} TERSIMPAN`, 2.6);
-    this.addLog(`Checkpoint disimpan di POS ${k}. Tanda lentera menyala.`);
+    this.showStory(`CHECKPOINT POST ${k} SAVED`, 2.6);
+    this.addLog(`Checkpoint saved at post ${k}. The lantern sign glows.`);
     this.audio.playWoodTap(0.95);
     this.hudDirty = true;
   }
 
   private startRescue(): void {
     if (this.rescue) return;
-    this.loseInventorySome(); // no-op selama GUDANG_LOSS_CHANCE = 0
+    this.loseInventorySome(); // no-op selama STASH_LOSS_CHANCE = 0
     this.rescue = {
       stage: 'reach',
       t: 0,
@@ -1195,7 +1195,7 @@ export class GameSimulation {
     this.queuedDir = 0;
     this.holdDir = 0;
     this.audio.playGrowl();
-    this.addLog('Tangan raksasa menjulur dari jendela untuk menyelamatkanmu...');
+    this.addLog('A giant hand reaches out of the window to save you...');
     this.hudDirty = true;
   }
 
@@ -1254,7 +1254,7 @@ export class GameSimulation {
     } else {
       this.rescue = null;
       this.stableT = RESCUE_STABLE_AFTER;
-      this.addLog('Kamu pusing... jalan pelan-pelan. Terus naik dari lava!');
+      this.addLog('You’re dizzy... walk slowly. Keep climbing away from the lava!');
       this.hudDirty = true;
     }
   }
@@ -1320,7 +1320,7 @@ export class GameSimulation {
       .sort((a, b) => b.o.t - a.o.t || a.i - b.i)
       .map((x) => x.o);
     this.audio.playWoodTap(0.8);
-    this.addLog('Peti dirapikan: besar di bawah, kecil di atas.');
+    this.addLog('Crates sorted: large at the bottom, small on top.');
     this.hudDirty = true;
   }
 
@@ -1332,10 +1332,10 @@ export class GameSimulation {
     const [o] = this.cargo.splice(index, 1);
     if (o.sp === 'fragile') {
       this.audio.playShatter();
-      this.addLog(`Peti ${o.n} [RAPUH] pecah saat dibuang.`);
+      this.addLog(`Crate ${o.n} [FRAGILE] shattered when discarded.`);
     } else {
       this.crates.dropNear(Math.max(0, this.idx - 1), o, 0.8);
-      this.addLog(`Peti ${o.n} dibuang ke bawah.`);
+      this.addLog(`Crate ${o.n} was thrown down.`);
     }
     this.audio.playWoodTap(0.6);
     this.hudDirty = true;
@@ -1373,13 +1373,13 @@ export class GameSimulation {
     if (this.prog >= 1 && isGapStep(this.idx + d)) {
       const n = gapIndexAt(this.idx + d);
       if (!this.gapSolved(n)) {
-        this.skillBanner = { text: 'ADA JURANG! DORONG BALOK AKAR (E)', t: 1.6 };
+        this.skillBanner = { text: 'CHASM AHEAD! PUSH THE ROOT LOG (E)', t: 1.6 };
         this.hudDirty = true;
         return;
       }
     }
     if (this.prog >= 1 && d > 0 && this.rockBlocks(this.idx + 1)) {
-      this.skillBanner = { text: 'BATU MENGHALANGI! PALU DENGAN KLIK (E)', t: 1.6 };
+      this.skillBanner = { text: 'ROCK IN THE WAY! SMASH IT WITH CLICKS (E)', t: 1.6 };
       this.hudDirty = true;
       return;
     }
@@ -1426,7 +1426,7 @@ export class GameSimulation {
         this.collectOilAt(adjOilItem.o.k);
         return;
       }
-      this.addLog(`Beban penuh (${MAX_LOAD}). Taruh dulu di POS.`);
+      this.addLog(`Load full (${MAX_LOAD}). Drop it off at a post first.`);
       return;
     }
 
@@ -1440,7 +1440,7 @@ export class GameSimulation {
     c.mesh.visible = false;
     this.audio.playWoodTap(0.5);
     if (!this.pickSeen) {
-      this.showStory('Jongkok, angkat, taruh di punggung. Peti besar berat, bintang tinggi mahal.', 3.4);
+      this.showStory('Crouch, lift, put it on your back. Big crates are heavy, high stars are worth more.', 3.4);
       this.pickSeen = true;
     }
     this.hudDirty = true;
@@ -1524,9 +1524,9 @@ export class GameSimulation {
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.95);
-        this.addLog(`KONTRAK SELESAI! Bonus bahan: ${mat}`);
+        this.addLog(`CONTRACT COMPLETE! Bonus material: ${mat}`);
       } else {
-        this.addLog('Kontrak gagal: minyak lentera sempat habis.');
+        this.addLog('Contract failed: the lantern oil ran out.');
       }
       this.activeContract = null;
       this.oilDepletedThisLeg = false;
@@ -1560,9 +1560,9 @@ export class GameSimulation {
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.95);
-        this.addLog(`KONTRAK SELESAI! Bonus bahan: ${mat}`);
+        this.addLog(`CONTRACT COMPLETE! Bonus material: ${mat}`);
       } else {
-        this.addLog('Kontrak di POS ini gagal terpenuhi.');
+        this.addLog('The contract at this post was not fulfilled.');
       }
       this.activeContract = null;
       this.oilDepletedThisLeg = false;
@@ -1589,7 +1589,7 @@ export class GameSimulation {
     this.hudDirty = true;
   }
 
-  // Skill tree: dibuka di Rumah dengan bahan langka.
+  // Skill tree: dibuka di Home dengan bahan langka.
   public buySkill(key: UpgradeKey): void {
     if (this.flow !== 'home') return;
     const level = this.upgrades[key];
@@ -1597,7 +1597,7 @@ export class GameSimulation {
     const needs = SKILL_COSTS[key][level];
     for (const nd of needs) {
       if (this.countMaterial(nd.name) < nd.n) {
-        this.addLog(`Bahan kurang: ${nd.name} ×${nd.n}.`);
+        this.addLog(`Missing material: ${nd.name} ×${nd.n}.`);
         return;
       }
     }
@@ -1605,7 +1605,7 @@ export class GameSimulation {
     this.upgrades = { ...this.upgrades, [key]: level + 1 };
     this.save();
     this.audio.playWoodTap(0.9);
-    this.addLog('Skill meningkat!');
+    this.addLog('Skill upgraded!');
     this.hudDirty = true;
   }
 
@@ -1643,14 +1643,14 @@ export class GameSimulation {
     }
 
     const spTag =
-      c.special === 'fragile' ? ' [RAPUH +35%]' : c.special === 'vib' ? ' [GETAR +25%]' : '';
-    this.addLog(`Kotak ${c.name}${spTag} diperoleh. Total ${this.cargo.length}/${MAX_LOAD}`);
+      c.special === 'fragile' ? ' [FRAGILE +35%]' : c.special === 'vib' ? ' [VIBRATING +25%]' : '';
+    this.addLog(`Got crate ${c.name}${spTag}. Total ${this.cargo.length}/${MAX_LOAD}`);
     if (this.cargo.length === BASE_LOAD + 1 && !this.passedBaseLoadLogged) {
       this.passedBaseLoadLogged = true;
-      this.addLog('Beban berat: langkah mendaki lebih lambat di hadapan lava.');
+      this.addLog('Heavy load: you climb slower with the lava behind you.');
     }
-    if (this.cargo.length === MAX_LOAD - 2) this.addLog('Mendekati batas beban.');
-    if (this.cargo.length === MAX_LOAD) this.addLog('Beban penuh.');
+    if (this.cargo.length === MAX_LOAD - 2) this.addLog('Approaching the load limit.');
+    if (this.cargo.length === MAX_LOAD) this.addLog('Load full.');
 
     this.kickBalance(0.06, 0.14);
     this.audio.playWoodTap(0.8);
@@ -1704,7 +1704,7 @@ export class GameSimulation {
         const it = { t: sp.t, q: 1, r: sp.r, n: sp.name, sp: null };
         const pr = cratePrice(it) * cnt;
         totalPoints += pr;
-        grouped.set(`ore|${kind}`, { name: sp.name, stars: sp.r, tierLabel: 'tambang', qualityLabel: 'murni', special: null, count: cnt, points: pr });
+        grouped.set(`ore|${kind}`, { name: sp.name, stars: sp.r, tierLabel: 'mined', qualityLabel: 'pure', special: null, count: cnt, points: pr });
         this.addToInventory(it, 1, cnt);
       }
       this.ores = [];
@@ -1717,14 +1717,14 @@ export class GameSimulation {
         this.stats = { ...this.stats, contractsDone: this.stats.contractsDone + 1 };
         contractBonus = {
           title: this.activeContract.title,
-          subtitle: 'Kontrak terpenuhi!',
+          subtitle: 'Contract fulfilled!',
           points: 0,
           material: mat,
         };
       } else {
         contractBonus = {
           title: this.activeContract.title,
-          subtitle: 'Syarat kontrak gagal',
+          subtitle: 'Contract requirement failed',
           points: 0,
           material: null,
         };
@@ -1764,7 +1764,7 @@ export class GameSimulation {
           this.save();
         }
         this.oil = 100;
-        this.addLog('Minyak lentera diisi ulang di POS.');
+        this.addLog('Lantern oil refilled at the post.');
         this.hudDirty = true;
       }
     } else {
@@ -1783,7 +1783,7 @@ export class GameSimulation {
       if (this.oil <= 0 && !this.oilDepletedThisLeg) {
         this.oilDepletedThisLeg = true;
         this.addLog(
-          'MINYAK HABIS! Gelap dan langkah melambat hingga POS / botol minyak!',
+          'OUT OF OIL! It’s dark and you slow down until a post / oil bottle!',
         );
         this.hudDirty = true;
       }
@@ -1821,7 +1821,7 @@ export class GameSimulation {
       if (ok < 4 || ok % STATION_INTERVAL === 0) continue;
       if (this.crates.crates.has(ok)) continue;
       if (this.crates.addOilPickup(ok, `dark:${ok}:${this.stepId}`)) {
-        this.addLog('GELAP TOTAL! Cari botol minyak yang berpendar samar.');
+        this.addLog('TOTAL DARKNESS! Look for the faintly glowing oil bottle.');
         return;
       }
     }
@@ -1840,7 +1840,7 @@ export class GameSimulation {
   private oilHintText(): string {
     const off = this.nearestOilOffset();
     if (off === null) return '';
-    return off === 0 ? ' BOTOL DI SINI' : ` BOTOL ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
+    return off === 0 ? ' BOTTLE HERE' : ` BOTTLE ${Math.abs(off)} ${off > 0 ? '▲' : '▼'}`;
   }
 
   // Peti langka di puncak segmen tebing (opsional, hanya sebagian segmen).
@@ -1877,8 +1877,8 @@ export class GameSimulation {
     this.ally = { state: 'follow', k: this.ally.k };
     this.allyOilLowT = 0;
     this.stats = { ...this.stats, alliesSaved: this.stats.alliesSaved + 1 };
-    this.skillBanner = { text: 'KUNANG-KUNANG MENGIKUTIMU', t: 2.2 };
-    this.addLog('Kunang-kunang dibebaskan! Ia menerangi jalan, tapi ikut memakan minyak.');
+    this.skillBanner = { text: 'A FIREFLY FOLLOWS YOU', t: 2.2 };
+    this.addLog('Firefly freed! It lights the way, but it also eats oil.');
     this.audio.playOilPickup();
     this.checkAchievements();
     this.save();
@@ -1915,7 +1915,7 @@ export class GameSimulation {
       if (this.oil <= 0) {
         this.allyOilLowT += dt;
         if (this.allyOilLowT >= ALLY_LOSS_OIL_SEC) {
-          this.loseAlly('Minyak habis terlalu lama. Kunang-kunang terbang pergi.');
+          this.loseAlly('The oil was out for too long. The firefly flew away.');
         }
       } else {
         this.allyOilLowT = 0;
@@ -1989,7 +1989,7 @@ export class GameSimulation {
       const kind = oreKind(tg.n);
       const spec = ORE_SPECS[kind];
       if (this.usedSlots() + spec.slots > MAX_LOAD || this.oreSlots() + spec.slots > ORE_MAX_PER_RUN_CARRY_SLOTS) {
-        this.skillBanner = { text: 'TAS TERLALU BERAT UNTUK BONGKAH INI', t: 1.4 };
+        this.skillBanner = { text: 'BAG TOO HEAVY FOR THIS NUGGET', t: 1.4 };
         this.hudDirty = true;
         return;
       }
@@ -2014,14 +2014,14 @@ export class GameSimulation {
     this.addHitStop(60);
     if (tg.kind === 'rock') {
       this.rocksDone.add(tg.n);
-      this.addLog(`Batu ${ROCK_MATERIALS[rockTier(tg.n)].name} hancur! Jalan terbuka.`);
-      this.skillBanner = { text: 'BATU HANCUR!', t: 1.1 };
+      this.addLog(`${ROCK_MATERIALS[rockTier(tg.n)].name} rock shattered! The way is open.`);
+      this.skillBanner = { text: 'ROCK SMASHED!', t: 1.1 };
     } else {
       this.oresMined.add(tg.n);
       const kind = oreKind(tg.n);
       this.ores.push(kind);
-      this.addLog(`${ORE_SPECS[kind].name} didapat. Berat! Beban ${this.usedSlots()}/${MAX_LOAD}.`);
-      this.skillBanner = { text: `${ORE_SPECS[kind].name.toUpperCase()} MASUK TAS`, t: 1.3 };
+      this.addLog(`Got ${ORE_SPECS[kind].name}. Heavy! Load ${this.usedSlots()}/${MAX_LOAD}.`);
+      this.skillBanner = { text: `${ORE_SPECS[kind].name.toUpperCase()} IN THE BAG`, t: 1.3 };
     }
     this.hudDirty = true;
   }
@@ -2039,12 +2039,12 @@ export class GameSimulation {
   public buyHammer(): void {
     if (this.flow !== 'station') return;
     if (this.hammerLv >= HAMMER_MAX) {
-      this.addLog('Palu sudah level tertinggi.');
+      this.addLog('The hammer is already at the highest level.');
       return;
     }
     const next = HAMMER_LEVELS[this.hammerLv + 1];
     if (this.pts < next.price) {
-      this.addLog(`Koin tidak cukup untuk ${next.name} (● ${next.price}).`);
+      this.addLog(`Not enough coins for ${next.name} (● ${next.price}).`);
       return;
     }
     this.pts -= next.price;
@@ -2052,14 +2052,14 @@ export class GameSimulation {
     this.save();
     this.audio.playWoodTap(0.9);
     this.audio.playThud();
-    this.addLog(`Pandai Besi: ${next.name} ditempa (-● ${next.price}).`);
+    this.addLog(`Blacksmith: ${next.name} forged (-● ${next.price}).`);
     this.hudDirty = true;
   }
 
   // Hasil tambang di tas lepas bila terbakar lava / jatuh: satu bongkah hilang.
   private loseOre(): void {
     const o = this.ores.pop();
-    if (o) this.addLog(`${ORE_SPECS[o].name} terlepas dari tas dan hilang!`);
+    if (o) this.addLog(`${ORE_SPECS[o].name} slipped out of your bag and is lost!`);
   }
 
   // Jurang yang bisa didorong balok-nya dari posisi sekarang (pemain tepat di bawah balok), atau -1.
@@ -2112,8 +2112,8 @@ export class GameSimulation {
         if (l && r && l.s >= r[0]) {
           this.audio.playThud();
           this.addTrauma(0.25);
-          this.skillBanner = { text: 'BALOK PAS! JEMBATAN TERBENTUK', t: 1.8 };
-          this.addLog('Balok akar menjembatani jurang!');
+          this.skillBanner = { text: 'LOG FITS! BRIDGE FORMED', t: 1.8 };
+          this.addLog('The root log bridges the chasm!');
         }
         this.hudDirty = true;
       }
@@ -2177,7 +2177,7 @@ export class GameSimulation {
         this.tideT = 0;
         this.audio.playLavaRumble(1);
         this.addTrauma(0.3);
-        log('LAVA MENGAMUK!');
+        log('LAVA SURGES!');
         return normalSpeed;
       }
       case 'warn': {
@@ -2204,7 +2204,7 @@ export class GameSimulation {
           this.tideEbbTotal = this.tideGain * SURGE_EBB_RETURN;
           this.tideWarnedReturn = false;
           this.spawnTideLeftovers();
-          log(`LAVA SURUT — ${Math.round(this.tideEbbDur)} DETIK`);
+          log(`LAVA EBBS — ${Math.round(this.tideEbbDur)} SEC`);
         }
         return sp;
       }
@@ -2214,7 +2214,7 @@ export class GameSimulation {
         if (!this.tideWarnedReturn && this.tideSecLeft <= TIDE_WARN_SEC) {
           this.tideWarnedReturn = true;
           this.audio.playLavaRumble(1);
-          log('LAVA PASANG!');
+          log('LAVA IS BACK!');
         }
         if (this.tideT >= this.tideEbbDur) {
           this.resetTide();
@@ -2228,7 +2228,7 @@ export class GameSimulation {
     return normalSpeed;
   }
 
-  // Saat surut: peti sisa bernilai rendah muncul di tangga yang tadinya tertutup lava; kadang Batu Magma.
+  // Saat surut: peti sisa bernilai rendah muncul di tangga yang tadinya tertutup lava; kadang Magma Stone.
   private spawnTideLeftovers(): void {
     const n =
       TIDE_LEFTOVER_MIN + Math.floor(gameRand() * (TIDE_LEFTOVER_MAX - TIDE_LEFTOVER_MIN + 1));
@@ -2241,7 +2241,7 @@ export class GameSimulation {
       const name = magma ? MAGMA_STONE : pickItemName(ra, gameRand());
       this.crates.dropNear(k, { t: 0, q: 0.5, r: ra, n: name, sp: null }, 0);
     }
-    this.addLog('Peti-peti sisa muncul di tangga bawah.');
+    this.addLog('Leftover crates appear on the steps below.');
   }
 
   private updateLava(dt: number): void {
@@ -2249,7 +2249,7 @@ export class GameSimulation {
       this.lavaWaitTimer -= dt;
       if (this.idx >= 1 || this.lavaWaitTimer <= 0) {
         this.lavaActive = true;
-        this.addLog('Awas! Lava mulai naik dari dasar menara!');
+        this.addLog('Watch out! Lava starts rising from the base of the tower!');
         this.hudDirty = true;
       } else {
         return;
@@ -2382,11 +2382,11 @@ export class GameSimulation {
       this.clearInputs();
       this.startKnockback(LAVA_ROPE_JUMP_STEPS);
       this.lavaHitCooldown = 2.4;
-      this.skillBanner = { text: 'TALI MENARIKMU DARI LAVA!', t: 1.8 };
+      this.skillBanner = { text: 'ROPE PULLS YOU FROM THE LAVA!', t: 1.8 };
       this.addTrauma(0.35);
       this.flashKey++;
       this.audio.playThud();
-      this.addLog('Tali pengaman menarikmu naik menjauhi lava! (habis dipakai)');
+      this.addLog('The safety rope pulls you up away from the lava! (used up)');
       this.save();
       this.hudDirty = true;
       return;
@@ -2423,12 +2423,12 @@ export class GameSimulation {
           }, 0.8);
         }
       }
-      if (shattered > 0) this.addLog(`${shattered} peti RAPUH pecah terkena panas!`);
-      if (dropped > 0) this.addLog(`${dropped} peti terlempar ke atas.`);
+      if (shattered > 0) this.addLog(`${shattered} FRAGILE crate(s) shattered from the heat!`);
+      if (dropped > 0) this.addLog(`${dropped} crate(s) were thrown upward.`);
     }
 
     this.resetTide();
-    if (this.ally?.state === 'follow') this.loseAlly('Kunang-kunang hangus terkena lava...');
+    if (this.ally?.state === 'follow') this.loseAlly('The firefly was scorched by the lava...');
     this.startKnockback(LAVA_KNOCKBACK_STEPS);
     this.lavaHitCooldown = 2.2;
     this.hit = 1;
@@ -2440,8 +2440,8 @@ export class GameSimulation {
     this.addHitStop(HITSTOP_LAVA_MS);
     this.flashKey++;
     this.audio.playLavaBurn();
-    this.skillBanner = { text: 'TERBAKAR LAVA! CEPAT NAIK!', t: 2.0 };
-    this.addLog('Terbakar lava! Kamu terlempar naik dan meloncat kepanasan!');
+    this.skillBanner = { text: 'BURNED BY LAVA! CLIMB!', t: 2.0 };
+    this.addLog('Burned by lava! You’re flung upward and hop around in pain!');
     this.hudDirty = true;
   }
 
@@ -2503,10 +2503,10 @@ export class GameSimulation {
     this.bal.b = 0;
     this.bal.v = 0;
     this.bal.fail = 0;
-    this.skillBanner = { text: 'TALI MENAHANMU!', t: 1.6 };
+    this.skillBanner = { text: 'ROPE CATCHES YOU!', t: 1.6 };
     this.addTrauma(0.2);
     this.audio.playThud();
-    this.addLog('Tali pengaman menahanmu dari jatuh! (habis dipakai)');
+    this.addLog('The safety rope catches you from falling! (used up)');
     this.save();
     this.hudDirty = true;
     return true;
@@ -2544,8 +2544,8 @@ export class GameSimulation {
     this.clearInputs();
     this.addLog(
       planned > 0
-        ? `Oleng! ${fd > 0 ? 'Terjerembap ke depan' : 'Terjengkang ke belakang'}...`
-        : 'Oleng! Terjatuh di tempat!',
+        ? `Off balance! ${fd > 0 ? 'Tumbled forward' : 'Fell backward'}...`
+        : 'Off balance! Fell on the spot!',
     );
     this.hudDirty = true;
   }
@@ -2597,8 +2597,8 @@ export class GameSimulation {
         this.bal.b = 0;
         this.bal.v = 0;
         this.bal.fail = 0;
-        if (f.shattered > 0) this.addLog(`${f.shattered} peti RAPUH pecah hancur!`);
-        if (f.dropped > 0) this.addLog(`Beban terlepas: ${f.dropped} peti tercecer (kualitas turun).`);
+        if (f.shattered > 0) this.addLog(`${f.shattered} FRAGILE crate(s) shattered!`);
+        if (f.dropped > 0) this.addLog(`Load came loose: ${f.dropped} crate(s) scattered (quality dropped).`);
         this.hudDirty = true;
       }
     } else if (f.ph === 1) {
@@ -2644,7 +2644,7 @@ export class GameSimulation {
           f.roll = 0;
           if (f.slid > 0) {
             this.addLog(
-              `Meluncur turun ${f.slid} anak tangga (-${(f.slid * STEP_DIST).toFixed(1)} m).`,
+              `Slid down ${f.slid} step(s) (-${(f.slid * STEP_DIST).toFixed(1)} m).`,
             );
           }
           this.hudDirty = true;
@@ -2735,8 +2735,8 @@ export class GameSimulation {
     if (nowCliff !== this.inCliff) {
       this.inCliff = nowCliff;
       if (nowCliff && this.flow === 'playing') {
-        this.skillBanner = { text: 'TANGGA HILANG — PANJAT!', t: 2.2 };
-        this.addLog('Tangga menghilang. Panjat lewat benjolan akar, pelan-pelan!');
+        this.skillBanner = { text: 'STEP MISSING — CLIMB!', t: 2.2 };
+        this.addLog('The step is gone. Climb over the root bumps, slowly!');
         this.hudDirty = true;
       }
     }
@@ -2744,7 +2744,7 @@ export class GameSimulation {
     this.updateBridges(dt);
     this.updateAlly(dt);
 
-    // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Rumah).
+    // Lava terus naik meskipun pemain sedang berhenti di POS (hanya berhenti saat pulang ke Home).
     this.updateLava(dt);
     if (this.flow !== 'playing') return;
 
@@ -2796,7 +2796,7 @@ export class GameSimulation {
         this.checkAchievements();
         this.save();
         this.audio.playWoodTap(0.9);
-        this.addLog(`POS: ${count} peti masuk gudang (nilai jual ● ${rc.totalPoints}).`);
+        this.addLog(`POST: ${count} crate(s) went into the stash (sale value ● ${rc.totalPoints}).`);
         this.openStation(rc);
       }
       if (this.putting && this.putting.t >= this.putting.dur) {
@@ -2940,17 +2940,17 @@ export class GameSimulation {
     );
     const actLabel = hTarget
       ? hTarget.kind === 'rock'
-        ? 'PALU BATU (E / KLIK)'
-        : 'TAMBANG (E / KLIK)'
+        ? 'SMASH ROCK (E / CLICK)'
+        : 'MINE (E / CLICK)'
       : freeable
-      ? 'BEBASKAN (E)'
+      ? 'FREE (E)'
       : pushable
-      ? 'DORONG (E)'
+      ? 'PUSH (E)'
       : stn
       ? this.load > 0
-        ? 'TARUH & REKAP (E)'
-        : 'POS / KONTRAK (U)'
-      : 'POS (U)';
+        ? 'DROP OFF & RECAP (E)'
+        : 'POST / CONTRACTS (U)'
+      : 'POST (U)';
 
     let mine: HudSnapshot['mine'] = null;
     if (hTarget) {
@@ -2960,7 +2960,7 @@ export class GameSimulation {
         const left = this.rockHp.get(hTarget.n) ?? full;
         mine = {
           kind: 'rock',
-          name: `Batu ${ROCK_MATERIALS[tier].name}`,
+          name: `${ROCK_MATERIALS[tier].name} Rock`,
           frac: Math.max(0, left / full),
           clicks: Math.max(1, Math.ceil(left / hammerDmg(this.hammerLv))),
           tier,
@@ -2990,25 +2990,25 @@ export class GameSimulation {
     if (this.flow === 'playing') {
       if (this.rescue) {
         const txt: Record<string, string> = {
-          reach: 'TANGAN RAKSASA MERAIHMU...',
-          lift: 'KAMU DIANGKAT KE ATAS...',
+          reach: 'A GIANT HAND REACHES FOR YOU...',
+          lift: 'YOU ARE LIFTED UP...',
           carry: '',
-          place: `DITURUNKAN DI CHECKPOINT${this.checkpointIdx > 0 ? ` POS ${this.checkpointIdx}` : ' AWAL'}`,
-          release: 'PUSING... TUNGGU SEBENTAR',
+          place: `SET DOWN AT CHECKPOINT${this.checkpointIdx > 0 ? ` POST ${this.checkpointIdx}` : ' START'}`,
+          release: 'DIZZY... WAIT A MOMENT',
         };
         hazardBannerText = txt[this.rescue.stage] || null;
       } else if (this.skillBanner) {
         hazardBannerText = this.skillBanner.text;
         hazardBannerCrit = true;
       } else if (lavaCritical) {
-        hazardBannerText = `LAVA MENDEKAT! ${Math.ceil(lavaGapSteps)} TANGGA LAGI!`;
+        hazardBannerText = `LAVA IS CLOSING IN! ${Math.ceil(lavaGapSteps)} STEPS AWAY!`;
         hazardBannerCrit = true;
       } else if (lavaClose) {
-        hazardBannerText = `AWAS LAVA DARI BAWAH (${Math.ceil(lavaGapSteps)} TANGGA)`;
+        hazardBannerText = `WATCH OUT, LAVA FROM BELOW (${Math.ceil(lavaGapSteps)} STEPS)`;
       } else if (this.oil <= 0) {
         hazardBannerText = balanceActive
-          ? `MINYAK HABIS! GELAP TOTAL & BEBAN OLENG LEBIH BERAT!${this.oilHintText()}`
-          : `MINYAK HABIS! GELAP TOTAL, CARI BOTOL MINYAK!${this.oilHintText()}`;
+          ? `OUT OF OIL! TOTAL DARKNESS & THE LOAD SWAYS WORSE!${this.oilHintText()}`
+          : `OUT OF OIL! TOTAL DARKNESS, FIND AN OIL BOTTLE!${this.oilHintText()}`;
         hazardBannerCrit = balanceActive;
       }
     }
@@ -3202,7 +3202,7 @@ export class GameSimulation {
         this.lavaActive = true;
         this.lavaStep = this.idx - 6.5;
         this.lavaHitCooldown = 0;
-        this.addLog('DEV: Lava didekatkan!');
+        this.addLog('DEV: Lava moved closer!');
         break;
       }
       case 'lavaSurge': {
@@ -3211,13 +3211,13 @@ export class GameSimulation {
         this.resetTide();
         this.tideNextIn = 0;
         this.lavaStep = Math.min(this.lavaStep, this.idx - SURGE_MIN_GAP_TO_START - 2);
-        this.addLog('DEV: Amukan lava dipicu!');
+        this.addLog('DEV: Lava surge triggered!');
         break;
       }
       case 'allySpawn': {
         this.ensurePlayingForDev();
         this.ally = { state: 'stuck', k: this.idx + 3 };
-        this.addLog('DEV: mitra tersangkut di depan.');
+        this.addLog('DEV: ally stuck ahead.');
         this.hudDirty = true;
         break;
       }
@@ -3251,7 +3251,7 @@ export class GameSimulation {
           this.lavaHitCooldown = 0;
           this.world.ensureChunks(target + 20);
           this.bridges.delete(found);
-          this.addLog(`DEV: jurang di tangga ${r[0]} (panjang ${r[1]}).`);
+          this.addLog(`DEV: chasm at step ${r[0]} (length ${r[1]}).`);
         }
         break;
       }
@@ -3283,7 +3283,7 @@ export class GameSimulation {
           this.rocksDone.delete(found);
           this.rockHp.delete(found);
           this.world.ensureChunks(target + 20);
-          this.addLog(`DEV: batu ${ROCK_MATERIALS[rockTier(found)].name} di tangga ${rs}.`);
+          this.addLog(`DEV: ${ROCK_MATERIALS[rockTier(found)].name} rock at step ${rs}.`);
         }
         this.hudDirty = true;
         break;
@@ -3307,7 +3307,7 @@ export class GameSimulation {
           this.oresMined.delete(found);
           this.oreHp.delete(found);
           this.world.ensureChunks(os + 20);
-          this.addLog(`DEV: simpul ${ORE_SPECS[want].name} di tangga ${os}.`);
+          this.addLog(`DEV: ${ORE_SPECS[want].name} node at step ${os}.`);
         }
         this.hudDirty = true;
         break;
@@ -3332,7 +3332,7 @@ export class GameSimulation {
         this.lavaActive = true;
         this.lavaHitCooldown = 0;
         this.world.ensureChunks(target + 20);
-        this.addLog(`DEV: tebing mulai di tangga ${a}.`);
+        this.addLog(`DEV: cliff starts at step ${a}.`);
         break;
       }
       case 'tired': {
@@ -3345,18 +3345,18 @@ export class GameSimulation {
         this.tidePhase = 'surge';
         this.tideT = SURGE_MAX_SEC; // langsung berakhir -> masuk surut di frame berikutnya
         this.tideGain = 8;
-        this.addLog('DEV: Surut dipicu!');
+        this.addLog('DEV: Ebb triggered!');
         break;
       }
       case 'tideRise': {
         if (this.tidePhase === 'ebb') this.tideT = this.tideEbbDur - TIDE_WARN_SEC + 0.01;
-        this.addLog('DEV: Pasang kembali!');
+        this.addLog('DEV: Tide back!');
         break;
       }
       case 'lavaReset': {
         this.lavaStep = Math.max(LAVA_START_STEP, this.idx - 22);
         this.lavaHitCooldown = 0;
-        this.addLog('DEV: Lava diturunkan ke bawah!');
+        this.addLog('DEV: Lava lowered!');
         break;
       }
       case 'checkpoint': {

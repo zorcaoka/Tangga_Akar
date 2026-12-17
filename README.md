@@ -1,32 +1,29 @@
-# Tangga Akar
+# Tree Tower
 
-Game 3D browser bergaya 1-bit: seorang kurir menaiki tangga batu spiral yang melilit pohon raksasa, memanggul peti, menjaga lentera tetap menyala, dan terus naik menjauhi **lava yang naik dari dasar menara**. Dibangun dengan Vite, React, TypeScript, dan three.js r187 di Google AI Studio.
+A 1-bit 3D browser game. Climb a spiral staircase winding around a giant tree, carry crates on your back, keep your lantern burning and outrun the lava rising from the base of the tower. Built with Vite, React, TypeScript and three.js (no backend, no API keys).
 
-Desain lengkap, angka balancing, changelog, dan keputusan arsitektur ada di [GDD.md](./GDD.md). Versi saat ini: **V2.7**.
+Full design notes, balance numbers and changelog are in [GDD.md](./GDD.md) (written in Indonesian). Current version: **V2.8**.
 
-## Menjalankan secara lokal
+## Run locally
 
-Prasyarat: Node.js 22 atau lebih baru.
+Requires Node.js 22+.
 
 ```
 npm install --legacy-peer-deps
-npm run dev      # http://localhost:3000, tanpa API key
+npm run dev      # http://localhost:3000
 npm run lint     # tsc --noEmit
-npm run build    # hasil di dist/, memakai base './'
+npm run build    # output in dist/, uses base './' so it works from any sub-path
 ```
 
-## Cara bermain singkat
+## How to play
 
-- Naik dengan `↑`/`W`/`Spasi`/`Enter`, turun dengan `↓`/`S`. Ambil peti atau botol minyak, setor di pos, dorong balok, bebaskan kunang-kunang, atau palu batu dan tambang dengan `E`/`F` (atau klik/ketuk layar). `I` membuka inventory, `1`–`3` memakai item, `Esc`/`P` jeda, `M` bisukan suara.
-- Lava naik terus. Terbakar melemparmu naik 5 tangga; terbakar ke-4 kali berarti game over. Batu menghalangi tangga: palu dengan klik cepat, atau tempa palu lebih kuat di Pandai Besi (tab di pos). Kristal dan emas di batang pohon bisa ditambang, tapi berat. Sesekali lava mengamuk lalu surut.
-- Di pos (tiap 50 anak tangga): jual peti, belanja, pilih satu dari dua kontrak opsional, atau pakai Portal Pulang ke Rumah untuk craft dan pohon skill.
-- Mode **HARIAN** di layar judul memakai seed tanggal UTC. Pengaturan (kurangi gerakan, ukuran teks, getaran, musik) ada di layar judul dan menu jeda.
+- Climb with `↑` / `W` / `Space` / `Enter`, go down with `↓` / `S`. `E` / `F` picks up crates and oil bottles, delivers at posts, pushes root logs, frees fireflies, smashes rocks and mines ore (you can also click or tap the screen). `I` opens the inventory, `1`–`3` use items, `Esc` / `P` pause, `M` mutes.
+- The lava never stops rising. Getting burned flings you 5 steps up; the 4th burn ends the run. Rocks block the stairs: smash them with fast clicks, or forge a stronger hammer at the Blacksmith (tab at every post). Crystal and gold can be mined from the tree trunk, but they are heavy.
+- At posts (every 50 steps): sell crates into your stash, shop, pick one of two optional contracts, or use a Home Portal to craft items and learn skills at Home.
+- **DAILY** mode on the title screen uses the UTC date as the seed. Settings (reduce motion, text size, vibration, music) are on the title screen and the pause menu.
 
-## Catatan
+## Notes
 
-- Progres tersimpan di `localStorage` (`tangga-akar-save-v2`); ekspor dan impor ada di Koleksi › DATA. Bila penyimpanan diblokir (mode privat), layar judul memberi peringatan.
-- Panel Dev: tambahkan `?dev` pada URL. Menampilkan versi, nomor commit, dan tombol uji adegan.
-- Hash URL `#raw` mematikan shader post-process 1-bit untuk inspeksi. `?dynres` mengaktifkan resolusi dinamis (eksperimental).
-- Aplikasi tidak memakai API Gemini; tidak ada variabel lingkungan yang wajib.
-
-Aplikasi di AI Studio: https://ai.studio/apps/afff529d-091a-4b0a-9f25-a513b6c75573
+- Progress is stored in `localStorage`; export/import lives in Collection › DATA. If storage is blocked (private mode) the title screen shows a warning.
+- URL hash `#raw` disables the 1-bit post-process shader for inspection. `?dynres` enables experimental dynamic resolution.
+- The Dev Panel has been removed from this build.
