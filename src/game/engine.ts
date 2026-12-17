@@ -644,7 +644,11 @@ void main(){
     contOut = false,
   ): void {
     const tanH = Math.tan((this.camera.fov * Math.PI) / 360);
-    const { w, h } = this.view;
+    // Sprite hero dirender dalam piksel tetap. Saat resolusi dinamis menurunkan resolusi internal,
+    // seluruh hitungan hero memakai satuan piksel tingkat 0 agar ukurannya di layar tidak membesar.
+    const dynK = DYNRES_SCALES[this.dynLevel];
+    const w = this.view.w * dynK;
+    const h = this.view.h * dynK;
 
     const proj = (v: THREE.Vector3) => {
       this.tmpVec.copy(v).applyMatrix4(this.camera.matrixWorldInverse);
