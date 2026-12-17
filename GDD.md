@@ -1,6 +1,6 @@
 # GDD — Tangga Akar
 
-Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.5** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
+Dokumen desain dan teknis hidup (*living GDD*) untuk **Tangga Akar** — game pendakian menara spiral 3D bergaya 1-bit pixel art dengan karakter rasterizer 2D kustom (`Hero2D`). Versi terbaru: **V2.6** (label di Panel Dev `?dev`, ditambah nomor commit otomatis).
 
 > Catatan versi: bagian Changelog memuat riwayat lengkap. Bagian ADR-001 sampai ADR-006 ditulis untuk v1.x; ADR-006 (Cyclops kosmetik) sebagian digantikan ADR-009.
 
@@ -58,6 +58,9 @@ Angka berasal dari `src/game/constants.ts`. **Semua angka yang ditandai "usulan"
 ---
 
 ## 4. Changelog
+
+### V2.6 (Serpihan)
+- Tiap pukulan melontarkan 5 serpihan kecil (2 bila kurangi gerakan aktif); pecah total = semburan 18. Serpihan digambar di depan badan hero.
 
 ### V2.5 (Animasi palu, indikator pukulan)
 - Hero mengayun palu setiap klik (hantam saat klik, terangkat lagi saat menunggu). Jumlah pukulan tersisa tampil sebagai angka `Nx` dengan cincin progres di atas batu/simpul (tanpa kotak).

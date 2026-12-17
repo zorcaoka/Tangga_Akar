@@ -2,7 +2,7 @@
 
 Game 3D browser bergaya 1-bit: seorang kurir menaiki tangga batu spiral yang melilit pohon raksasa, memanggul peti, menjaga lentera tetap menyala, dan terus naik menjauhi **lava yang naik dari dasar menara**. Dibangun dengan Vite, React, TypeScript, dan three.js r187 di Google AI Studio.
 
-Desain lengkap, angka balancing, changelog, dan keputusan arsitektur ada di [GDD.md](./GDD.md). Versi saat ini: **V2.5**.
+Desain lengkap, angka balancing, changelog, dan keputusan arsitektur ada di [GDD.md](./GDD.md). Versi saat ini: **V2.6**.
 
 ## Menjalankan secara lokal
 

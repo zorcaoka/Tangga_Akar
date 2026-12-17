@@ -35,6 +35,7 @@ export class RockField {
   private readonly lumpGeo = new THREE.IcosahedronGeometry(0.2, 0);
   private readonly rockMats: THREE.MeshStandardMaterial[];
   private readonly crystalMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private readonly chipMat = new THREE.MeshBasicMaterial({ color: 0xe6e2d8, depthTest: false });
   private readonly goldMat = new THREE.MeshBasicMaterial({ color: 0xf2d27a });
   private readonly nodeBaseMat = new THREE.MeshStandardMaterial({ color: 0x3a3632, emissive: 0x1a1816, roughness: 1, flatShading: true });
   private readonly hammer = new THREE.Group();
@@ -68,6 +69,7 @@ export class RockField {
       const m = new THREE.Mesh(this.lumpGeo, this.rockMats[0]);
       m.visible = false;
       m.frustumCulled = false;
+      m.renderOrder = 50; // serpihan tampil di depan badan hero
       scene.add(m);
       this.debris.push(m);
       this.debrisVel.push(new THREE.Vector3());
@@ -170,9 +172,10 @@ export class RockField {
         this.swingRock = hit.kind === 'rock';
         this.swingTarget.copy(v.base);
         this.swingAng = v.ang;
-        if (hit.broke) {
-          this.burst(v, hit.kind === 'rock' ? this.rockMats[rockTier(hit.n)] : null, hit.kind === 'ore' ? oreKind(hit.n) : null);
-        }
+        const mat = hit.kind === 'rock' ? this.rockMats[rockTier(hit.n)] : null;
+        const ore = hit.kind === 'ore' ? oreKind(hit.n) : null;
+        // Tiap pukulan melontarkan beberapa serpihan kecil; pecah total = semburan penuh.
+        this.burst(v, mat, ore, hit.broke ? DEBRIS_N : this.reduce ? 2 : 5, !hit.broke);
       }
     }
     // Batu/simpul yang sudah hancur dihapus (saat run diulang, dibangun lagi lewat idx berubah).
@@ -214,19 +217,33 @@ export class RockField {
     this.hammerPivot.rotation.x = ang;
   }
 
-  private burst(v: RockView, mat: THREE.Material | null, ore: 'crystal' | 'gold' | null): void {
-    const m = mat ?? (ore === 'gold' ? this.goldMat : this.crystalMat);
+  private burst(v: RockView, mat: THREE.Material | null, ore: 'crystal' | 'gold' | null, count: number, small: boolean): void {
+    // Serpihan kecil memakai warna terang agar terbaca di latar gelap (1-bit).
+    const m = small && !ore ? this.chipMat : mat ?? (ore === 'gold' ? this.goldMat : this.crystalMat);
     let used = 0;
-    for (let i = 0; i < this.debris.length && used < DEBRIS_N; i++) {
+    for (let i = 0; i < this.debris.length && used < count; i++) {
       const d = this.debris[i];
       if (this.debrisLife[i] > 0) continue;
       d.material = m;
       d.position.copy(v.base);
-      d.position.y += 0.4;
-      d.scale.setScalar(0.5 + Math.random() * 0.7);
+      d.position.y += small ? 0.95 : 0.4;
+      // Arah ke pemain: batu = turun tangga (tangen), tambang = keluar dari batang (radial).
+      const tx = v.kind === 'rock' ? -Math.sin(v.ang) : Math.cos(v.ang);
+      const tz = v.kind === 'rock' ? Math.cos(v.ang) : Math.sin(v.ang);
+      if (small) {
+        d.position.x -= tx * 0.5;
+        d.position.z -= tz * 0.5;
+      }
+      d.scale.setScalar(small ? 0.45 + Math.random() * 0.45 : 0.5 + Math.random() * 0.7);
       d.visible = true;
-      this.debrisLife[i] = this.reduce ? 0.35 : 0.9;
+      this.debrisLife[i] = this.reduce ? 0.3 : small ? 0.6 : 0.9;
       this.debrisVel[i].set((Math.random() - 0.5) * 3, 1.8 + Math.random() * 2.2, (Math.random() - 0.5) * 3);
+      if (small) {
+        // Ke arah menjauhi pemain (ke atas-depan batu) agar tidak tertutup badan hero, dan lebih tinggi.
+        this.debrisVel[i].x -= tx * 2.6;
+        this.debrisVel[i].z -= tz * 2.6;
+        this.debrisVel[i].y += 1.6;
+      }
       used++;
     }
   }
@@ -264,6 +281,7 @@ export class RockField {
     for (const m of this.rockMats) m.dispose();
     this.crystalMat.dispose();
     this.goldMat.dispose();
+    this.chipMat.dispose();
     this.nodeBaseMat.dispose();
     this.hammerMat.dispose();
     this.headMat.dispose();
