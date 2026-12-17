@@ -3070,3 +3070,32 @@ html:not([data-text-scale='0']) #upg .box,
 html:not([data-text-scale='0']) #home {
   zoom: var(--text-scale);
 }
+
+/* ===== P9: tier achievement ===== */
+.ach-tier { font: 10px 'Silkscreen', monospace; font-style: normal; border: 1px solid #fff; padding: 0 4px; margin-left: 4px; vertical-align: middle; }
+.ach-tier.emas { background: #fff; color: #000; }
+.ach-tier.perak { border-style: double; border-width: 3px; }
+
+/* ===== P7: keterbacaan teks di HP (<= 640 px). Desktop tidak berubah. ===== */
+@media (max-width: 640px) {
+  .tip .nm { font-size: 13px; }
+  .tip .sb { font-size: 16px; }
+  .tip .ds { font-size: 16px; }
+  .tip { background: #000; border: 1px solid #fff; max-width: 90vw; }
+  #hint {
+    font-size: 20px;
+    line-height: 1.1;
+    background: #000;
+    opacity: 1;
+    border: 1px solid #fff;
+    max-width: 94vw;
+    white-space: normal;
+  }
+  #log div { background: #000; border: 1px solid #fff; font-size: 17px; max-width: 100%; }
+  #story { font-size: 20px; background: #000; max-width: 94vw; }
+}
+
+/* ===== P15: tombol status suara di HUD ===== */
+#bMute { min-width: 34px; font-size: 14px; }
+#bMute.off { opacity: 0.7; }
+#bMute .strike { text-decoration: line-through; text-decoration-thickness: 2px; }

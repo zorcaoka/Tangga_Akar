@@ -558,6 +558,7 @@ function drawCrateSprite(
   sz = 1,
   tone = 0.72,
   q = 1,
+  special = 0,
 ): void {
   const w = 19 * sz;
   const h = 17 * sz;
@@ -581,6 +582,19 @@ function drawCrateSprite(
   ]) {
     const nail = p(u * (w / 2 - 2), v * (h / 2 - 2));
     circ(nail[0], nail[1], 0.9, 0.06, { flat: 1 });
+  }
+  // P14: tanda sifat khusus, kecil dan 1-bit. Rapuh = silang putih; getar = garis bergelombang.
+  if (special === 1) {
+    line(...p(-w * 0.22, -h * 0.22), ...p(w * 0.22, h * 0.22), 0.97, 1.6);
+    line(...p(-w * 0.22, h * 0.22), ...p(w * 0.22, -h * 0.22), 0.97, 1.6);
+  } else if (special === 2) {
+    let prev = p(-w * 0.34, 0);
+    for (let i = 1; i <= 6; i++) {
+      const u = -w * 0.34 + (w * 0.68 * i) / 6;
+      const nxt = p(u, (i % 2 ? 1 : -1) * h * 0.14);
+      line(...prev, ...nxt, 0.97, 1.4);
+      prev = nxt;
+    }
   }
   if (q < 0.9) {
     line(...p(-w / 2 + 3, 1), ...p(-1, -3), 0.03, 1.3);
@@ -1646,6 +1660,7 @@ export class Hero2D {
             o.sz,
             Math.max(0.4, 0.84 - col * 0.14 - 0.26 * (1 - (qs[i] ?? 1))),
             qs[i] ?? 1,
+            c.specials?.[i] ?? 0,
           );
         }
       }

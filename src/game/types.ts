@@ -28,6 +28,11 @@ export interface LifetimeStats {
   darkStationArrivals: number;
   maxSingleDelivery: number;
   alliesSaved: number;
+  bigCratesPicked: number;
+  fiveStarCollected: number;
+  cleanDelivery: number; // setoran >=5 peti tanpa jatuh di ruas itu
+  lowOilArrivals: number; // tiba di POS dengan minyak 0-10%
+  longestLoadedWalk: number; // anak tangga beruntun membawa >=10 peti
 }
 
 export interface Ally {
@@ -44,16 +49,32 @@ export type AchievementId =
   | 'dark_survivor'
   | 'full_load_pos'
   | 'contract_master_3'
-  | 'friend_roots_3';
+  | 'friend_roots_3'
+  | 'climb_60'
+  | 'climb_120'
+  | 'climb_200'
+  | 'climb_300'
+  | 'big_crate_1'
+  | 'five_star_1'
+  | 'catalog_5'
+  | 'catalog_10'
+  | 'catalog_25'
+  | 'clean_delivery'
+  | 'low_oil_arrival'
+  | 'gaze_back_3'
+  | 'loaded_walk_10';
 
 export interface AchievementSpec {
   readonly id: AchievementId;
   readonly title: string;
   readonly desc: string;
   readonly target: number;
-  readonly metric: 'best' | keyof LifetimeStats;
-  // Hadiah poin saat terbuka. Nilai awal adalah usulan (climb 20, lainnya 15).
+  readonly metric: 'best' | 'catalogCount' | keyof LifetimeStats;
+  readonly tier: 'perunggu' | 'perak' | 'emas';
+  // Hadiah per tier (usulan): perunggu 10, perak 25, emas 60.
   readonly reward: number;
+  // Tersembunyi: deskripsi tampil "???" sampai terbuka.
+  readonly hidden: boolean;
 }
 
 export interface AchievementEvent {
@@ -167,6 +188,7 @@ export interface WorldCrate {
   spin: number;
   glow: THREE.Sprite | null;
   glow2: THREE.Sprite | null;
+  crack: THREE.LineSegments | null; // retak peti rapuh (P14)
 }
 
 export interface WorldOilPickup {
@@ -265,6 +287,8 @@ export interface HeroPoseInput {
   contOut?: boolean;
   sizes: number[];
   quals: number[];
+  // Sifat khusus per peti (P14): 1 = rapuh (tanda silang), 2 = getar (garis bergelombang), 0 = biasa.
+  specials?: number[];
   weight: number;
   tilt: number;
   fall: { mode: number; ph: number; k: number; roll: number } | null;

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
+import { ACHIEVEMENTS, achievementValue, CONSUMABLES, CRAFT_MATERIALS, MAT_MAX, MAX_UPGRADE_LEVEL, PERMANENTS, RUN_HISTORY_MAX, clamp } from './constants';
 import type {
   AchievementId,
   CatalogEntry,
@@ -28,6 +28,11 @@ export function createDefaultStats(): LifetimeStats {
     darkStationArrivals: 0,
     maxSingleDelivery: 0,
     alliesSaved: 0,
+    bigCratesPicked: 0,
+    fiveStarCollected: 0,
+    cleanDelivery: 0,
+    lowOilArrivals: 0,
+    longestLoadedWalk: 0,
   };
 }
 
@@ -151,6 +156,11 @@ function sanitizeStats(raw: unknown): LifetimeStats {
     darkStationArrivals: Math.max(0, Math.floor(Number(r.darkStationArrivals) || 0)),
     maxSingleDelivery: Math.max(0, Math.floor(Number(r.maxSingleDelivery) || 0)),
     alliesSaved: Math.max(0, Math.floor(Number(r.alliesSaved) || 0)),
+    bigCratesPicked: Math.max(0, Math.floor(Number(r.bigCratesPicked) || 0)),
+    fiveStarCollected: Math.max(0, Math.floor(Number(r.fiveStarCollected) || 0)),
+    cleanDelivery: Math.max(0, Math.floor(Number(r.cleanDelivery) || 0)),
+    lowOilArrivals: Math.max(0, Math.floor(Number(r.lowOilArrivals) || 0)),
+    longestLoadedWalk: Math.max(0, Math.floor(Number(r.longestLoadedWalk) || 0)),
   };
 }
 
@@ -158,6 +168,7 @@ function sanitizeAchievements(
   raw: unknown,
   best: number,
   stats: LifetimeStats,
+  catalogCount = 0,
 ): AchievementId[] {
   const set = new Set<AchievementId>();
   if (Array.isArray(raw)) {
@@ -168,7 +179,7 @@ function sanitizeAchievements(
     }
   }
   for (const spec of ACHIEVEMENTS) {
-    const val = spec.metric === 'best' ? best : stats[spec.metric];
+    const val = achievementValue(spec, best, catalogCount, stats);
     if (val >= spec.target) {
       set.add(spec.id);
     }
@@ -204,7 +215,7 @@ export function loadSaveData(): SaveDataV2 {
             ),
           },
           catalog: sanitizeCatalog(parsed.catalog),
-          achievements: sanitizeAchievements(parsed.achievements, best, stats),
+          achievements: sanitizeAchievements(parsed.achievements, best, stats, Object.keys(sanitizeCatalog(parsed.catalog)).length),
           stats,
           runHistory: sanitizeHistory((parsed as Partial<SaveDataV2>).runHistory),
         };
@@ -351,7 +362,7 @@ export function importSaveJson(text: string): string | null {
       sfxVolume: clamp(typeof p.audio?.sfxVolume === 'number' ? p.audio.sfxVolume : 0.72, 0, 1),
     },
     catalog: sanitizeCatalog(p.catalog),
-    achievements: sanitizeAchievements(p.achievements, best, stats),
+    achievements: sanitizeAchievements(p.achievements, best, stats, Object.keys(sanitizeCatalog(p.catalog)).length),
     stats,
     runHistory: sanitizeHistory(p.runHistory),
   };

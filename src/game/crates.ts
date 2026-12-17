@@ -63,6 +63,8 @@ export class CrateManager {
   private readonly scene: THREE.Scene;
   private readonly textures: SharedTextures;
   private readonly crateGeo: THREE.BoxGeometry;
+  private readonly crackGeo: THREE.BufferGeometry;
+  private readonly crackMat: THREE.LineBasicMaterial;
   private readonly crateMats: THREE.MeshStandardMaterial[];
   private readonly crateMatsDamaged: THREE.MeshStandardMaterial[];
   private readonly oilBodyGeo: THREE.CylinderGeometry;
@@ -100,6 +102,26 @@ export class CrateManager {
     this.onLanded = onLanded;
 
     this.crateGeo = new THREE.BoxGeometry(CRATE_BASE_SIZE, CRATE_BASE_SIZE, CRATE_BASE_SIZE);
+    // Garis retak peti RAPUH (P14): zigzag di sisi atas dan keempat sisi samping, sedikit di luar permukaan.
+    {
+      const h = CRATE_BASE_SIZE / 2 + 0.004;
+      const w = CRATE_BASE_SIZE * 0.34;
+      const pts: number[] = [];
+      const zig = (f: (a: number, b: number) => [number, number, number]) => {
+        const path: [number, number][] = [[-w, 0.02], [-w * 0.45, -0.07], [-w * 0.1, 0.06], [w * 0.35, -0.05], [w, 0.04]];
+        for (let i = 0; i < path.length - 1; i++) {
+          pts.push(...f(path[i][0], path[i][1]), ...f(path[i + 1][0], path[i + 1][1]));
+        }
+      };
+      zig((a, b) => [a, h, b]);
+      zig((a, b) => [a, b, h]);
+      zig((a, b) => [a, b, -h]);
+      zig((a, b) => [h, b, a]);
+      zig((a, b) => [-h, b, a]);
+      this.crackGeo = new THREE.BufferGeometry();
+      this.crackGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      this.crackMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+    }
     this.crateMats = CRATE_TIERS.map(
       (tier) =>
         new THREE.MeshStandardMaterial({
@@ -236,7 +258,16 @@ export class CrateManager {
       spin: (Math.random() - 0.5) * 5,
       glow: null,
       glow2: null,
+      crack: null,
     };
+
+    // P14: peti RAPUH di tanah diberi garis retak putih yang berkedip pelan (geometri/material dibagi
+    // antar peti dan tidak dibuang per peti).
+    if (special === 'fragile') {
+      const crack = new THREE.LineSegments(this.crackGeo, this.crackMat);
+      mesh.add(crack);
+      crate.crack = crack;
+    }
 
     if (rar >= 2 || special) {
       const effRar = Math.max(rar, special ? 2 : 1);
@@ -375,6 +406,8 @@ export class CrateManager {
           c.glow2.scale.setScalar(0.8 + 0.25 * Math.sin(elapsed * 7 + c.k));
         }
       }
+
+      if (c.crack) c.crack.visible = !c.fall && Math.floor(elapsed * 1.6 + c.k) % 2 === 0;
 
       if (!c.fall && c.special === 'vib') {
         c.mesh.position.x = c.baseX + Math.sin(elapsed * 28 + c.k) * 0.014;
@@ -694,6 +727,8 @@ export class CrateManager {
     this.debrisGeo.dispose();
     this.debrisMat.dispose();
     this.crateGeo.dispose();
+    this.crackGeo.dispose();
+    this.crackMat.dispose();
     this.oilBodyGeo.dispose();
     this.oilNeckGeo.dispose();
     this.oilBandGeo.dispose();

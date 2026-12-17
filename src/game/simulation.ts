@@ -4,6 +4,10 @@ import type { Ally } from './types';
 import { AudioEngine } from './audio';
 import {
   ACHIEVEMENTS,
+  achievementValue,
+  CLEAN_DELIVERY_MIN,
+  LOADED_WALK_CRATES,
+  LOW_OIL_ARRIVAL_PCT,
   ALL_CATALOG_ITEMS,
   BAL_LAVA_SLOW_PER_LEVEL,
   BASE_LOAD,
@@ -254,6 +258,9 @@ export class GameSimulation {
   public runFalls = 0;
   private zoneSeen = new Set<number>();
   private zoneKey = 0;
+
+  private prevRunIdx = 0;
+  private loadedWalk = 0;
   private runStartBest = 0;
   private runStartAch = new Set<AchievementId>();
   private runStartCatalog = new Set<string>();
@@ -705,7 +712,7 @@ export class GameSimulation {
     let unlocked = false;
     for (const spec of ACHIEVEMENTS) {
       if (owned.has(spec.id)) continue;
-      const val = spec.metric === 'best' ? this.best : this.stats[spec.metric];
+      const val = achievementValue(spec, this.best, Object.keys(this.catalog).length, this.stats);
       if (val >= spec.target) {
         owned.add(spec.id);
         unlocked = true;
@@ -745,7 +752,13 @@ export class GameSimulation {
     }
     if (this.oil <= 0) {
       this.stats = { ...this.stats, darkStationArrivals: this.stats.darkStationArrivals + 1 };
+    } else if (this.oil < LOW_OIL_ARRIVAL_PCT) {
+      this.stats = { ...this.stats, lowOilArrivals: this.stats.lowOilArrivals + 1 };
     }
+    if (items.length >= CLEAN_DELIVERY_MIN && this.legFalls === 0) {
+      this.stats = { ...this.stats, cleanDelivery: this.stats.cleanDelivery + 1 };
+    }
+    this.checkAchievements();
   }
 
   public recordCyclopsGaze(): void {
@@ -993,6 +1006,8 @@ export class GameSimulation {
     this.skillBanner = null;
     this.runFalls = 0;
     this.zoneSeen.clear();
+    this.prevRunIdx = 0;
+    this.loadedWalk = 0;
     this.newRunSeed();
     this.snapshotRunStart();
     this.maxStepSession = 0;
@@ -1185,6 +1200,24 @@ export class GameSimulation {
     }
   }
 
+  // Streak untuk achievement: berjalan dengan >=10 peti tanpa jatuh/berhenti.
+  private trackRunStreaks(gained: number): void {
+    let changed = false;
+    if (this.cargo.length >= LOADED_WALK_CRATES) {
+      this.loadedWalk += gained;
+      if (this.loadedWalk > this.stats.longestLoadedWalk) {
+        this.stats = { ...this.stats, longestLoadedWalk: this.loadedWalk };
+        changed = true;
+      }
+    } else {
+      this.loadedWalk = 0;
+    }
+    if (changed) {
+      this.checkAchievements();
+      this.save();
+    }
+  }
+
   private noteZone(): void {
     const tier = getAltitudeTier(this.idx);
     if (tier > 0 && !this.zoneSeen.has(tier)) {
@@ -1195,6 +1228,9 @@ export class GameSimulation {
   }
 
   private noteAdvance(): void {
+    const gained = this.idx - this.prevRunIdx;
+    this.prevRunIdx = this.idx;
+    if (gained > 0) this.trackRunStreaks(gained);
     if (this.idx > this.maxStepSession) this.maxStepSession = this.idx;
     if (this.idx > this.best) {
       this.best = this.idx;
@@ -1521,6 +1557,20 @@ export class GameSimulation {
     this.cargo.push({ t: c.tier, q: c.q, r: c.rar, n: c.name, sp: c.special ?? null });
     this.picking = null;
     this.loadTip = true;
+    {
+      let d = 0;
+      let st = this.stats;
+      if (c.tier === 2) st = { ...st, bigCratesPicked: st.bigCratesPicked + 1 };
+      if (c.rar === 5) st = { ...st, fiveStarCollected: st.fiveStarCollected + 1 };
+      if (st !== this.stats) {
+        this.stats = st;
+        d = 1;
+      }
+      if (d) {
+        this.checkAchievements();
+        this.save();
+      }
+    }
 
     const spTag =
       c.special === 'fragile' ? ' [RAPUH +35%]' : c.special === 'vib' ? ' [GETAR +25%]' : '';
@@ -2422,6 +2472,7 @@ export class GameSimulation {
     this.legFalls++;
     this.runFalls++;
     vibrate(HAPTIC.fall);
+    this.loadedWalk = 0;
     const weightScale = 1 + Math.min(0.6, this.totalWeight() * 0.04);
     this.addTrauma(0.35 * weightScale);
     const fd = Math.sign(this.bal.b * this.facing) || 1;

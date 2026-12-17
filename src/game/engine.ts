@@ -740,6 +740,7 @@ void main(){
         contOut,
         sizes: this.sim.cargo.map((o) => CRATE_TIERS[o.t].scale),
         quals: this.sim.cargo.map((o) => o.q),
+        specials: this.sim.cargo.map((o) => (o.sp === 'fragile' ? 1 : o.sp === 'vib' ? 2 : 0)),
         weight: this.sim.totalWeight(),
         tilt: this.sim.fallS ? 0 : this.sim.bal.b * facing,
         fall: this.sim.fallS

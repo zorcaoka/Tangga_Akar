@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type {
+  AchievementId,
   AchievementSpec,
   CargoItem,
   CrateSpecialType,
   CrateTierSpec,
+  LifetimeStats,
   StationContract,
   UpgradeKey,
   UpgradeSpec,
@@ -11,7 +13,7 @@ import type {
 
 // Fixed-timestep simulation settings
 // Versi game, ditampilkan di Panel Dev. Naikkan setiap ada perubahan:
-// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan,
+// V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus,
 // ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan).
 export const GAME_VERSION = 'V2.3';
 export const RUN_HISTORY_MAX = 20;
@@ -48,6 +50,11 @@ export const RUN_FALL_LIMIT = 4; // jatuh ke-4 dalam satu run = diselamatkan Cyc
 export const SHAKE_MAX_OFFSET = 0.34;
 export const SHAKE_DECAY = 1.9;
 export const HITSTOP_GAMEOVER_MS = 70;
+
+// Ambang achievement (usulan, belum diuji balance).
+export const LOADED_WALK_CRATES = 10; // peti yang dibawa agar langkah dihitung "Kuli Lamban"
+export const CLEAN_DELIVERY_MIN = 5; // minimal peti agar "Setoran Bersih" dihitung
+export const LOW_OIL_ARRIVAL_PCT = 10; // minyak (%) di bawah ini saat tiba di POS
 export const HITSTOP_LAND_MS = 45;
 export const HITSTOP_LAVA_MS = 85; // jeda singkat saat terkena lava
 
@@ -101,79 +108,43 @@ export const ALL_CATALOG_ITEMS: readonly { name: string; rarity: number }[] = [
   { name: 'Batu Magma', rarity: 3 }, // MAGMA_STONE: tidak jatuh dari peti biasa
 ];
 
+// Hadiah per tier (USULAN, belum diuji balance): perunggu 10, perak 25, emas 60.
+export const ACH_TIER_REWARD = { perunggu: 10, perak: 25, emas: 60 } as const;
+export const ACH_TIER_LABEL = { perunggu: 'PERUNGGU', perak: 'PERAK', emas: 'EMAS' } as const;
+
+const ach = (
+  id: AchievementId,
+  tier: keyof typeof ACH_TIER_REWARD,
+  title: string,
+  desc: string,
+  target: number,
+  metric: AchievementSpec['metric'],
+  hidden = false,
+): AchievementSpec => ({ id, tier, title, desc, target, metric, reward: ACH_TIER_REWARD[tier], hidden });
+
 export const ACHIEVEMENTS: readonly AchievementSpec[] = [
-  {
-    id: 'climb_30',
-    title: 'Menembus Pos Pertama',
-    desc: 'Capai anak tangga ke-30',
-    target: 30,
-    metric: 'best',
-    reward: 20,
-  },
-  {
-    id: 'climb_90',
-    title: 'Penjelajah Awan Gelap',
-    desc: 'Capai anak tangga ke-90',
-    target: 90,
-    metric: 'best',
-    reward: 20,
-  },
-  {
-    id: 'climb_150',
-    title: 'Penjaga Menara Tua',
-    desc: 'Capai anak tangga ke-150',
-    target: 150,
-    metric: 'best',
-    reward: 20,
-  },
-  {
-    id: 'gaze_cyclops_20',
-    title: 'Tetap Melangkah',
-    desc: 'Ditatap Cyclops 20 kali dan tetap melangkah',
-    target: 20,
-    metric: 'cyclopsGazed',
-    reward: 15,
-  },
-  {
-    id: 'oil_collector_5',
-    title: 'Pemburu Minyak',
-    desc: 'Ambil 5 botol minyak lentera di tangga',
-    target: 5,
-    metric: 'oilPicked',
-    reward: 15,
-  },
-  {
-    id: 'dark_survivor',
-    title: 'Bertahan dalam Gelap',
-    desc: 'Tiba di POS saat minyak lentera 0%',
-    target: 1,
-    metric: 'darkStationArrivals',
-    reward: 15,
-  },
-  {
-    id: 'full_load_pos',
-    title: 'Punggung Baja',
-    desc: 'Setor 16 peti sekaligus ke POS',
-    target: 16,
-    metric: 'maxSingleDelivery',
-    reward: 15,
-  },
-  {
-    id: 'friend_roots_3',
-    title: 'Sahabat Akar',
-    desc: 'Bebaskan 3 kunang-kunang yang tersangkut',
-    target: 3,
-    metric: 'alliesSaved',
-    reward: 15,
-  },
-  {
-    id: 'contract_master_3',
-    title: 'Kurir Terpercaya',
-    desc: 'Selesaikan 3 kontrak opsional POS',
-    target: 3,
-    metric: 'contractsDone',
-    reward: 15,
-  },
+  ach('climb_30', 'perunggu', 'Menembus Pos Pertama', 'Capai anak tangga ke-30', 30, 'best'),
+  ach('climb_60', 'perunggu', 'Melewati Hutan Jamur', 'Capai anak tangga ke-60', 60, 'best'),
+  ach('climb_90', 'perak', 'Penjelajah Awan Gelap', 'Capai anak tangga ke-90', 90, 'best'),
+  ach('climb_120', 'perak', 'Penembus Kabut', 'Capai anak tangga ke-120', 120, 'best'),
+  ach('climb_150', 'emas', 'Penjaga Menara Tua', 'Capai anak tangga ke-150', 150, 'best'),
+  ach('climb_200', 'emas', 'Dua Ratus Langkah', 'Capai anak tangga ke-200', 200, 'best'),
+  ach('climb_300', 'emas', 'Hampir ke Puncak', 'Capai anak tangga ke-300', 300, 'best'),
+  ach('gaze_cyclops_20', 'perak', 'Tetap Melangkah', 'Ditatap Cyclops 20 kali dan tetap melangkah', 20, 'cyclopsGazed'),
+  ach('oil_collector_5', 'perunggu', 'Pemburu Minyak', 'Ambil 5 botol minyak lentera di tangga', 5, 'oilPicked'),
+  ach('dark_survivor', 'perak', 'Bertahan dalam Gelap', 'Tiba di POS saat minyak lentera 0%', 1, 'darkStationArrivals'),
+  ach('full_load_pos', 'emas', 'Punggung Baja', 'Setor 16 peti sekaligus ke POS', 16, 'maxSingleDelivery'),
+  ach('friend_roots_3', 'perak', 'Sahabat Akar', 'Bebaskan 3 kunang-kunang yang tersangkut', 3, 'alliesSaved'),
+  ach('contract_master_3', 'perak', 'Kurir Terpercaya', 'Selesaikan 3 kontrak opsional POS', 3, 'contractsDone'),
+  ach('big_crate_1', 'perunggu', 'Angkat Besar', 'Bawa satu peti Besar', 1, 'bigCratesPicked'),
+  ach('five_star_1', 'perak', 'Berkilau', 'Dapatkan artefak bintang 5', 1, 'fiveStarCollected'),
+  ach('catalog_5', 'perunggu', 'Pengumpul Pemula', 'Temukan 5 artefak di katalog', 5, 'catalogCount'),
+  ach('catalog_10', 'perak', 'Kolektor', 'Temukan 10 artefak di katalog', 10, 'catalogCount'),
+  ach('catalog_25', 'emas', 'Kurator Menara', 'Temukan 25 artefak di katalog', 25, 'catalogCount'),
+  ach('clean_delivery', 'perunggu', 'Setoran Bersih', 'Setor 5 peti atau lebih tanpa jatuh di ruas itu', 1, 'cleanDelivery'),
+  ach('low_oil_arrival', 'perak', 'Nyala Terakhir', 'Tiba di POS dengan minyak di bawah 10%', 1, 'lowOilArrivals'),
+  ach('gaze_back_3', 'perunggu', 'Ditatap Balik', 'Ditatap Cyclops 3 kali', 3, 'cyclopsGazed', true),
+  ach('loaded_walk_10', 'perak', 'Kuli Lamban', 'Berjalan 10 anak tangga membawa 10 peti atau lebih', 10, 'longestLoadedWalk', true),
 ];
 
 export const UPGRADES: readonly UpgradeSpec[] = [
@@ -473,7 +444,8 @@ export const RESCUE_PALM_BEHIND = 0.65; // telapak digeser menjauhi kamera: spri
 export const RESCUE_SPRITE_DEPTH = 0.25; // sprite pemain digeser ke arah kamera dari titik genggam
 
 // Hadiah kontrak dan achievement kini berupa bahan. Rarity bahan ditentukan dari besar hadiah lama.
-export const rewardMaterialRarity = (reward: number): number => (reward >= 20 ? 4 : reward >= 17 ? 3 : 2);
+// Hadiah bahan menurut tier: emas (60) -> bintang 4, perak (25) -> 3, perunggu (10) -> 2.
+export const rewardMaterialRarity = (reward: number): number => (reward >= 60 ? 4 : reward >= 25 ? 3 : 2);
 
 // ---- Keterangan item untuk menu (inventory, gudang, koleksi) ----
 export const ITEM_DESC: Readonly<Record<string, string>> = {
@@ -657,3 +629,12 @@ export const DEV_ARTIFACT_GRANT_COUNT = 3;
 export const DEV_MIN_CYCLOPS_STEP = 10;
 export const DEV_RESCUE_MIN_OFFSET = 2;
 
+
+// Nilai metrik achievement (best, jumlah katalog, atau statistik seumur hidup).
+export const achievementValue = (
+  spec: AchievementSpec,
+  best: number,
+  catalogCount: number,
+  stats: LifetimeStats,
+): number =>
+  spec.metric === 'best' ? best : spec.metric === 'catalogCount' ? catalogCount : stats[spec.metric];

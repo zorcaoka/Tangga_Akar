@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
+  ACH_TIER_LABEL,
+  achievementValue,
   ZONE_NAMES,
   rarityStars,
   ALL_CATALOG_ITEMS,
@@ -1358,6 +1360,19 @@ export default function App() {
             (hud.delivered > 0 ? ` · kirim ${hud.delivered}` : '') +
             ` · ● ${hud.pts}`}
         </div>
+        {(hud.flow === 'playing' || hud.flow === 'paused') && (
+          <button
+            id="bMute"
+            type="button"
+            className={effectiveVol <= 0 ? 'off' : ''}
+            onClick={handleToggleMute}
+            aria-pressed={effectiveVol <= 0}
+            aria-label={effectiveVol <= 0 ? 'Suara mati. Ketuk untuk menyalakan' : 'Suara menyala. Ketuk untuk mematikan'}
+            title="Suara (M)"
+          >
+            <span className={effectiveVol <= 0 ? 'strike' : ''}>♪</span>
+          </button>
+        )}
         {(hud.flow === 'playing' || hud.flow === 'paused') && (
           <button
             type="button"
@@ -2732,21 +2747,20 @@ export default function App() {
               <div className="ach-list">
                 {ACHIEVEMENTS.map((spec) => {
                   const done = hud.achievements.includes(spec.id);
-                  const rawVal =
-                    spec.metric === 'best' ? hud.best : hud.stats[spec.metric];
+                  const rawVal = achievementValue(spec, hud.best, discoveredCount, hud.stats);
                   const val = Math.min(spec.target, rawVal);
                   const pct = Math.round((val / spec.target) * 100);
                   return (
                     <div key={spec.id} className={`ach-row${done ? ' done' : ''}`}>
                       <div className="ach-top">
                         <b>
-                          [{done ? '✓' : ' '}] {spec.title}
+                          [{done ? '✓' : ' '}] {spec.title} <i className={`ach-tier ${spec.tier}`}>{ACH_TIER_LABEL[spec.tier]}</i>
                         </b>
                         <span>
                           {val}/{spec.target}
                         </span>
                       </div>
-                      <small>{spec.desc}</small>
+                      <small>{spec.hidden && !done ? '???' : spec.desc}</small>
                       <div className="ach-bar">
                         <b style={{ width: `${pct}%` }} />
                       </div>
