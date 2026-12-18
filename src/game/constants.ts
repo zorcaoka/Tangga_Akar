@@ -48,7 +48,8 @@ import type {
 // V3.0.30 [ui] bilah atas HP tak bertumpuk (♪ ke menu jeda), log hanya 2 baris terbaru tanpa duplikat achievement
 // V3.0.31 [world] Hutan Jamur (31-60): gugus jamur berpendar rapat di tepi tangga & batang; semua jamur berpendar samar
 // V3.0.32 [ui] modal 1-bit: latar layar-kasa dither ganti redup abu, tombol nonaktif bergaris putus, kotak game over menghantam
-export const GAME_VERSION = 'V3.0.32';
+// V3.0.33 [world] Menara Tua (91+): pagar tiang batu di tepi luar tangga, sebagian patah
+export const GAME_VERSION = 'V3.0.33';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

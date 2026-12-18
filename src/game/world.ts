@@ -460,6 +460,27 @@ export class WorldManager {
       }
     }
 
+    // Old Tower (anak tangga 91+): pagar batu tua di tepi luar tangga, tiang berirama dengan sebagian
+    // patah, menegaskan tepi jalur dan memberi zona ini rupa bangunan. Rng terpisah.
+    const bal = rngFor(c * 113 + 17);
+    for (let i = c * SPT; i < (c + 1) * SPT; i++) {
+      if (i < 91 || isGapStep(i) || isCliffStep(i)) continue;
+      const a = stepAngle(i);
+      const top = (i + 1) * STEP_H;
+      const broken = bal() < 0.22;
+      const h = broken ? 0.2 + bal() * 0.25 : 0.72 + bal() * 0.08;
+      const post = rockBox(0.15, h, 0.15, i * 7 + 1, 0.025);
+      post.translate(5.55, top + h / 2, 0);
+      if (!broken) {
+        const cap = rockBox(0.27, 0.1, 0.27, i * 7 + 2, 0.025);
+        cap.translate(5.55, top + h + 0.05, 0);
+        cap.applyMatrix4(new THREE.Matrix4().makeRotationY(-a));
+        stoneG.push(cap);
+      }
+      post.applyMatrix4(new THREE.Matrix4().makeRotationY(-a));
+      stoneG.push(post);
+    }
+
     // Trunk mushrooms
     for (let k = 0; k < 5; k++) {
       const y = y0 + rng() * CHUNK_H;
