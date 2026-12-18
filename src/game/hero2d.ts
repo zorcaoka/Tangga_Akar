@@ -1654,10 +1654,11 @@ export class Hero2D {
         TP(0, 14),
         TP(-2, 40),
       ],
-      0.38,
+      0.2,
     );
-    line(...TP(-9, 32), ...hm(-21, -46, cp.x * 0.85, cp.y), 0.05);
-    line(...TP(-7, 18), ...hm(-11, -44, cp.x * 0.6, cp.y * 0.7), 0.05);
+    // Jubah belakang = massa hitam; lipatan robek digambar sebagai garis terang tipis.
+    line(...TP(-9, 32), ...hm(-21, -46, cp.x * 0.85, cp.y), 0.7);
+    line(...TP(-7, 18), ...hm(-11, -44, cp.x * 0.6, cp.y * 0.7), 0.7);
 
     // 2. Wooden backpack frame (behind crates & robe)
     {
@@ -1819,14 +1820,14 @@ export class Hero2D {
           TP(9, 41),
           TP(2, 44),
         ],
-        0.58,
+        0.42,
         { grp: 'robe' },
       );
 
       // Darker left/back robe shade fold
       poly(
         [TP(-13, 41), TP(-15, 25), TP(-12, 9), hemB, hemBackP[0], hemBackP[1], TP(-3, 12), TP(-5, 27), TP(-5, 40)],
-        0.4,
+        0.2,
         { grp: 'robe' },
       );
       // Highlight upper chest fold

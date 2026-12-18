@@ -81,3 +81,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 ## Ship log
 - V3.0.1 [hero] white hood framing black face, thicker 2px white silhouette rim (judge: NEW won 3/3 hero scenes)
 - V3.0.2 [audio] material-aware hammer (rock clack / crystal ring / gold ring), break with debris + ore chime, transparent soft-clip, growl no longer truncated; offline render tools in tools/loop/audio (judge: NEW won 4/4 scenes)
+- V3.0.3 [hero] cloak back/shade folds become a solid black mass, lantern-lit front: volume + light direction (judge: NEW won 3/3 hero scenes)
