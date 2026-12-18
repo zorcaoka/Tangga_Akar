@@ -3320,3 +3320,38 @@ body:has(#title) #hudTopLeft {
   #title .title-ember { animation: none; }
 }
 html.reduce-motion #title .title-ember { animation: none; }
+
+/* ===== UI lane: decluttered log + phone top bar that never overlaps ===== */
+/* Only the two newest log lines; older ones are noise. */
+#log div:nth-last-child(n + 3) { display: none; }
+#log div {
+  background: #000;
+  border: 0;
+  border-left: 2px solid #fff;
+}
+@media (max-width: 640px) {
+  /* Sound lives in the pause menu on phones: frees the top bar. */
+  #topR #bMute { display: none; }
+  #gauge, #oilBox, #lavaBox { width: min(112px, 29vw); }
+  #flag {
+    left: calc(50% + 8px);
+    max-width: 136px;
+    padding: 2px 6px;
+    box-shadow: 2px 2px 0 #fff;
+  }
+  #flag .flag-pos { font-size: 11px; letter-spacing: 0; }
+  #flag #zoneName { font-size: 12px; }
+  /* One log line under the bars, hidden while an achievement toast is up. */
+  #log { max-width: min(200px, 54vw); }
+  #log div:nth-last-child(n + 2) { display: none; }
+  #log div { font-size: 15px; padding: 1px 5px; }
+  body:has(.ach-toast) #log { display: none; }
+  .ach-toast {
+    top: calc(max(8px, env(safe-area-inset-top)) + 64px);
+    max-width: calc(100vw - 16px);
+    padding: 4px 8px;
+    box-shadow: 2px 2px 0 #fff;
+  }
+  #zoneBanner { top: 22%; padding: 4px 12px; border-width: 2px; }
+  #zoneBanner b { font-size: 18px; }
+}

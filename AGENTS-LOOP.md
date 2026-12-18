@@ -108,3 +108,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.27 [perf] non-touch high-refresh displays render every Nth rAF (median rAF interval at start): 144 Hz -> 72 FPS, 120/240 Hz -> 60, 60/75/90/100 Hz unchanged; halves GPU+CPU per second on gaming monitors/laptops (judge: TIE). Note: V3.0.20's shadow is a depth cubemap in three r187 (6x256^2 vs 6x512^2 depth px), not an RGBA atlas.
 - V3.0.28 [ui] title screen: giant 1-bit EMBER/ASCENT wordmark with pixel ember, menu slab at the bottom for thumbs, gameplay HUD hidden on title (judge: NEW won 2/2 title scenes, rest identical)
 - V3.0.29 [perf] paused game renders the frozen scene at ~10 FPS instead of display rate (60 -> 10 renders/s at 60 Hz; saves battery/heat behind the pause menu) (judge: TIE)
+- V3.0.30 [ui] phone top bar no longer overlaps (sound in pause menu), log shows only newest lines and drops achievement duplicates (judge: NEW won 4/14 scenes, lost 1, 9 ties)

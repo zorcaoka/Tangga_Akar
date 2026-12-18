@@ -1616,9 +1616,10 @@ export default function App() {
 
         {/* Short activity log */}
         <div id="log">
-          {hud.logs.map((entry) => (
-            <div key={entry.id}>{entry.text}</div>
-          ))}
+          {/* Achievements already get their own toast: keep the log for world events only */}
+          {hud.logs.map((entry) =>
+            entry.text.startsWith('ACHIEVEMENT UNLOCKED') ? null : <div key={entry.id}>{entry.text}</div>,
+          )}
         </div>
       </div>
 
