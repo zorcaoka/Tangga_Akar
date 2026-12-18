@@ -109,3 +109,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.28 [ui] title screen: giant 1-bit EMBER/ASCENT wordmark with pixel ember, menu slab at the bottom for thumbs, gameplay HUD hidden on title (judge: NEW won 2/2 title scenes, rest identical)
 - V3.0.29 [perf] paused game renders the frozen scene at ~10 FPS instead of display rate (60 -> 10 renders/s at 60 Hz; saves battery/heat behind the pause menu) (judge: TIE)
 - V3.0.30 [ui] phone top bar no longer overlaps (sound in pause menu), log shows only newest lines and drops achievement duplicates (judge: NEW won 4/14 scenes, lost 1, 9 ties)
+- V3.0.31 [world] Mushroom Forest (steps 31-60) gets dense faintly glowing mushroom clusters on the stair rim and trunk, giving the zone its own identity (judge: NEW won 3 scenes, 1 loss, 16 ties; verdict NEW)

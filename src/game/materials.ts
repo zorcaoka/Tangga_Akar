@@ -80,7 +80,7 @@ export function createWorldMaterials(
   const shroom = new THREE.MeshStandardMaterial({
     color: 0xe6e6e6,
     roughness: 0.65,
-    emissive: 0x181818,
+    emissive: 0x4a4a4a, // jamur berpendar samar: penanda cahaya yang memudar dalam kabut (kedalaman)
   });
 
   // Tanaman menggantung / lumut tebal: abu gelap, kasar.

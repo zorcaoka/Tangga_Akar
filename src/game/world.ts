@@ -442,6 +442,24 @@ export class WorldManager {
       }
     }
 
+    // Mushroom Forest (anak tangga 31-60): gugus jamur berpendar lebih rapat di tepi tangga dan batang,
+    // memberi zona ini identitas cahaya sendiri. Rng terpisah agar dekor lain tidak bergeser.
+    const myc = rngFor(c * 91 + 3);
+    for (let i = c * SPT; i < (c + 1) * SPT; i++) {
+      if (i < 31 || i > 60 || isGapStep(i)) continue;
+      const a = stepAngle(i);
+      const top = (i + 1) * STEP_H;
+      if (myc() < 0.55) {
+        const p = polar(5.4 + myc() * 0.4, a + (myc() - 0.5) * DT * 0.6, top - 0.1);
+        shroomCluster(shG, p, p.clone().setY(0).normalize(), myc, 3 + ((myc() * 4) | 0), 1.1);
+      }
+      if (myc() < 0.35) {
+        const y = top + 0.6 + myc() * 1.6;
+        const p = polar(trunkRadius(y) * 0.98, a + (myc() - 0.5) * 0.8, y);
+        shroomCluster(shG, p, p.clone().setY(0).normalize(), myc, 4 + ((myc() * 4) | 0), 1.3);
+      }
+    }
+
     // Trunk mushrooms
     for (let k = 0; k < 5; k++) {
       const y = y0 + rng() * CHUNK_H;
