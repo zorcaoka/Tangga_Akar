@@ -100,3 +100,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.19 [gameplay] tighter lava chase: rubber-band from 26 steps (was 42), speed cap creeps up past step 700 (max 1.7) (judge: NEW won; careful idle-safe 45%->6%, runner/greedy can now die, casual run length ~unchanged)
 - V3.0.20 [perf] lantern shadow map 256/face (atlas 1024x512 instead of 2048x1024, 4x less shadow fill and bandwidth per update); snap tool seeds Math.random so old/new builds share one layout (judge: TIE, shadows judged identical)
 - V3.0.21 [world] stone treads get bright up-facing faces with a faint self-glow, risers/undersides darken: the spiral path reads as white strips against the dark (judge: NEW won 9/18 scenes, 2 losses, 7 ties)
+- V3.0.22 [ui] hit ring clamped under the HUD and slid off the hero, pure 1-bit ring; ore tooltip docks under the ring as a short label (judge: NEW won 4/14 scenes, lost 1, 9 ties)

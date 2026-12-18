@@ -338,6 +338,7 @@ export default function App() {
   const mineRingRef = useRef<HTMLDivElement | null>(null);
   const oreTipRef = useRef<HTMLDivElement | null>(null);
   const oreTipTextRef = useRef('');
+  const oreTipDockRef = useRef(false);
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
@@ -610,28 +611,51 @@ export default function App() {
       }
     }
 
+    // Hit ring first: clamped below the top HUD and inside the screen.
+    const ring = mineRingRef.current;
+    const ringOn = isPlaying && overlay.mineOn;
+    const ringMinY = isCompact ? 118 : 128;
+    // Pushed down under the HUD? Slide it sideways too, so it never lands on the hero's head.
+    const ringPush = overlay.mineY < ringMinY ? Math.min(64, ringMinY - overlay.mineY) : 0;
+    const ringX = clamp(
+      overlay.mineX + (overlay.mineX + ringPush > vw - 40 ? -ringPush - 96 : ringPush),
+      40,
+      Math.max(40, vw - 40),
+    );
+    const ringY = clamp(overlay.mineY, ringMinY, Math.max(ringMinY, vh - 150));
+    if (ring) {
+      if (ringOn) {
+        ring.style.left = `${ringX.toFixed(1)}px`;
+        ring.style.top = `${ringY.toFixed(1)}px`;
+      }
+      if (ring.classList.contains('hide') === ringOn) ring.classList.toggle('hide', !ringOn);
+    }
+
+    // Ore tooltip: while the ring is up it docks under the ring as a short label, never overlapping it.
     const oreEl = oreTipRef.current;
     if (oreEl) {
       const on = isPlaying && overlay.oreTipOn;
       if (on) {
-        oreEl.style.left = `${clamp(overlay.oreTipX, 110, Math.max(110, vw - 110)).toFixed(1)}px`;
-        oreEl.style.top = `${overlay.oreTipY.toFixed(1)}px`;
-        if (oreTipTextRef.current !== overlay.oreTipText) {
+        if (ringOn) {
+          oreEl.style.left = `${clamp(ringX, 90, Math.max(90, vw - 90)).toFixed(1)}px`;
+          oreEl.style.top = `${(ringY + 38).toFixed(1)}px`;
+        } else {
+          oreEl.style.left = `${clamp(overlay.oreTipX, 110, Math.max(110, vw - 110)).toFixed(1)}px`;
+          oreEl.style.top = `${overlay.oreTipY.toFixed(1)}px`;
+        }
+        if (oreTipTextRef.current !== overlay.oreTipText || oreTipDockRef.current !== ringOn) {
           oreTipTextRef.current = overlay.oreTipText;
-          oreEl.textContent = overlay.oreTipText;
+          oreTipDockRef.current = ringOn;
+          if (ringOn) {
+            const ln = overlay.oreTipText.split('\n');
+            oreEl.textContent = ln.length > 2 ? `${ln[0]}\n${ln[2]}` : overlay.oreTipText;
+          } else {
+            oreEl.textContent = overlay.oreTipText;
+          }
+          oreEl.classList.toggle('dock', ringOn);
         }
       }
       if (oreEl.classList.contains('hide') === on) oreEl.classList.toggle('hide', !on);
-    }
-
-    const ring = mineRingRef.current;
-    if (ring) {
-      const on = isPlaying && overlay.mineOn;
-      if (on) {
-        ring.style.left = `${overlay.mineX.toFixed(1)}px`;
-        ring.style.top = `${overlay.mineY.toFixed(1)}px`;
-      }
-      if (ring.classList.contains('hide') === on) ring.classList.toggle('hide', !on);
     }
 
     // Floating crate/oil pins with cached DOM measurements (zero per-frame layout thrash)
