@@ -98,6 +98,8 @@ export interface GameEngineCallbacks {
 const MOBILE_FRAME_MIN_MS = 28;
 // Jumlah interval rAF (median) untuk menaksir refresh rate layar non-sentuh.
 const RAF_SAMPLE_FRAMES = 61;
+// Jeda minimum antar render saat permainan dijeda.
+const PAUSED_FRAME_MIN_MS = 100;
 // Kualitas adaptif (lihat sampleFrameBudget).
 const PERF_WARMUP_FRAMES = 120;
 const PERF_WINDOW_FRAMES = 60;
@@ -472,6 +474,7 @@ void main(){
   private lastRafMs = 0;
   private frameDiv = 1;
   private frameSkip = 0;
+  private lastPausedMs = 0;
 
   private skipHighRefresh(): boolean {
     if (this.rafSampleN < RAF_SAMPLE_FRAMES) {
@@ -1129,6 +1132,15 @@ void main(){
     } else if (!this.isSoftwareGl && this.skipHighRefresh()) {
       this.scheduleNextTick();
       return;
+    }
+    // Dijeda: adegan beku di balik menu, cukup ~10 FPS (hemat baterai & panas HP).
+    if (this.sim.flow === 'paused') {
+      const nowMs = performance.now();
+      if (nowMs - this.lastPausedMs < PAUSED_FRAME_MIN_MS) {
+        this.scheduleNextTick();
+        return;
+      }
+      this.lastPausedMs = nowMs;
     }
 
     const rawDt = this.clock.getDelta();
