@@ -79,4 +79,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
   moment). Never raise master loudness to win; keep the mute and music settings working.
 
 ## Ship log
-- V..1 [hero] white hood framing black face, thicker 2px white silhouette rim (judge: NEW won 3/3 hero scenes)
+- V3.0.1 [hero] white hood framing black face, thicker 2px white silhouette rim (judge: NEW won 3/3 hero scenes)
