@@ -60,8 +60,22 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 |---|---|---|---|
 | hero | `src/game/hero2d.ts` | Celeste, Hollow Knight, Prince of Persia (1989) rotoscoped motion, Downwell | 4810-4819 |
 | world | `src/game/environment.ts`, `world.ts`, `textures.ts`, `materials.ts`, `cyclopsArm.ts` | Return of the Obra Dinn (1-bit dither), Minit, World of Horror, Inside | 4820-4829 |
-| feel | `src/game/rocks.ts`, `audio.ts`, `haptics.ts`, camera/FX parts of `engine.ts` | Vlambeer "art of screenshake", Downwell, Getting Over It, Jump King | 4830-4839 |
+| feel | `src/game/rocks.ts`, `haptics.ts`, camera/FX parts of `engine.ts` (audio moved to the audio lane) | Vlambeer "art of screenshake", Downwell, Getting Over It, Jump King | 4830-4839 |
 | ui | `src/App.tsx`, `src/index.css`, `Settings.tsx`, `CrateIcon.tsx` | Minit, Inscryption menus, Downwell HUD, mobile one-thumb layouts | 4840-4849 |
 | perf | renderer setup in `engine.ts`, raster loops in `hero2d.ts` (coordinate with hero via small commits) | 60 FPS on a mid-range phone; Obra Dinn-style post-process at low cost | 4850-4859 |
+
+| gameplay | `src/game/simulation.ts`, `crates.ts`, `ally.ts`, balance blocks in `constants.ts` | Downwell, Spelunky, Jump King, Dead Cells run structure | 4860-4869 |
+| audio | `src/game/audio.ts` (procedural WebAudio only) | Inside, Limbo, Downwell, Celeste sound design | 4870-4879 |
+
+### Judging lanes that screenshots cannot show
+- gameplay: judge with numbers as well as screenshots. Write a headless bot/sim script (run the
+  `GameSimulation` in Node or in the page via `__sim`) that plays many seeded runs with simple
+  policies and reports run length, deaths by cause, coins, decisions per minute, time between
+  events. Give the judge both builds' reports as X/Y and ask which run would be more fun and fair.
+  Gameplay changes must be additive: no removed features, save data stays compatible.
+- audio: the judge cannot hear. Render each sound offline (OfflineAudioContext in the page) to
+  WAV, then give the judge X/Y spectrogram and waveform PNGs plus a measured report (peak/RMS
+  loudness, duration, frequency content, clipping, how many voices play at once during a busy
+  moment). Never raise master loudness to win; keep the mute and music settings working.
 
 ## Ship log
