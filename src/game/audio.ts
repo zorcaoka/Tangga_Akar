@@ -16,7 +16,9 @@ export class AudioEngine {
     lfo: OscillatorNode;
     oscC: OscillatorNode;
     windF: BiquadFilterNode;
+    duck: GainNode;
   } | null = null;
+  private lastDuck = -1;
   private musicSig = '';
   private nextCreakAt = 0;
   // Detak jantung (P10): dijadwalkan per frame lewat tickHeartbeat.
@@ -211,6 +213,7 @@ export class AudioEngine {
   // ===== Palu: bunyi beda per material (batu tumpul, kristal berdenting kaca, emas bergaung hangat) =====
   public playHammerHit(kind: 'rock' | 'ore', broke: boolean, ore: 'crystal' | 'gold' = 'crystal'): void {
     if (!this.ready()) return;
+    this.duckMusic(broke ? 0.45 : 0.6, broke ? 0.6 : 0.25);
     const v = 0.6 + Math.random() * 0.14;
     const p = 1 + (Math.random() - 0.5) * 0.12;
     // kontak kepala palu + hentakan badan
@@ -261,9 +264,41 @@ export class AudioEngine {
   // gesekan sepatu, dan sesekali derit anak tangga (tidak tiap langkah, agar tidak melelahkan).
   private stepFoot = 1;
   private stepSinceCreak = 0;
+  // Ducking: ambience turun sebentar saat efek penting berbunyi agar transien tetap jelas.
+  private duckMusic(level: number, hold: number): void {
+    const ctx = this.ctx;
+    const m = this.music;
+    if (!ctx || !m) return;
+    const t = ctx.currentTime;
+    if (t - this.lastDuck < 0.06) return;
+    this.lastDuck = t;
+    const g = m.duck.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.setTargetAtTime(level, t, 0.015);
+    g.setTargetAtTime(1, t + hold, 0.25);
+  }
+
+  // Game over: dentum berat, lonceng rendah inharmonis, lalu tiga nada turun yang muram.
+  public playGameOver(): void {
+    if (!this.ready()) return;
+    this.duckMusic(0.25, 2.6);
+    this.tone('sine', 90, 30, 0, 0.6, 0.34, 0.004);
+    this.burst(0, 0.5, 0.2, 'lowpass', 220, 0.8, 0.004);
+    const bell = 73.4;
+    for (const [r, a, d] of [[1, 0.16, 2.8], [2.76, 0.07, 2.0], [5.4, 0.035, 1.3], [8.93, 0.015, 0.8]]) {
+      this.tone('sine', bell * r, bell * r * 0.997, 0.08, d, a, 0.004);
+    }
+    const notes = [293.66, 261.63, 220];
+    for (let i = 0; i < notes.length; i++) {
+      this.tone('triangle', notes[i], notes[i] * 0.995, 0.9 + i * 0.42, 0.9, 0.07, 0.03);
+    }
+  }
+
   public playStep(): void {
     if (!this.ready()) return;
     this.stepFoot = -this.stepFoot;
+    this.duckMusic(0.8, 0.12);
     const pan = this.stepFoot * 0.14;
     const v = (this.stepFoot > 0 ? 1 : 0.85) * (0.85 + Math.random() * 0.25);
     const p = 1 + (Math.random() - 0.5) * 0.16;
@@ -362,6 +397,7 @@ export class AudioEngine {
     const t = ctx.currentTime;
     const len = 1.5 + Math.random() * 0.4;
     if (!this.claimVoice(t, t + len)) return;
+    this.duckMusic(0.65, len * 0.7);
     const osc = ctx.createOscillator();
     const f1 = ctx.createBiquadFilter();
     const f2 = ctx.createBiquadFilter();
@@ -428,6 +464,7 @@ export class AudioEngine {
   // Terbakar: desis menyambar, letupan kecil, lalu dentum rendah yang tenggelam.
   public playLavaBurn(): void {
     if (!this.ready()) return;
+    this.duckMusic(0.45, 0.8);
     this.burst(0, 0.9, 0.17, 'highpass', 2600, 0.6, 0.01);
     this.burst(0, 0.5, 0.13, 'bandpass', 900, 0.9, 0.01);
     this.tone('sawtooth', 150, 40, 0, 0.45, 0.08, 0.005);
@@ -532,7 +569,8 @@ export class AudioEngine {
     try {
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      gain.connect(ctx.destination);
+      const duck = ctx.createGain();
+      gain.connect(duck).connect(ctx.destination);
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 300;
@@ -588,7 +626,7 @@ export class AudioEngine {
       wind.start();
       lfoW.start();
       lfoA.start();
-      this.music = { oscA, oscB, filter, gain, lfo, oscC, windF };
+      this.music = { oscA, oscB, filter, gain, lfo, oscC, windF, duck };
     } catch {
       this.music = null;
     }

@@ -1100,7 +1100,7 @@ export class GameSimulation {
     vibrate(HAPTIC.gameOver);
     this.autoPaused = false;
     this.recap = null;
-    this.audio.playThud();
+    this.audio.playGameOver();
     this.flashKey++;
     this.addTrauma(0.9);
     this.addHitStop(HITSTOP_GAMEOVER_MS);
