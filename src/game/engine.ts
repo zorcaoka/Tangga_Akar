@@ -241,7 +241,7 @@ void main(){
   raw*=1.-DARK_MULT*uDark;
   // Pendar: lava memancar dari bawah layar, lentera punya halo lembut (keduanya ikut didither).
   float lavaD=uv.y-uLava.y;
-  raw+=uLava.z*.11*smoothstep(.26,.0,lavaD);
+  raw*=1.+uLava.z*.6*smoothstep(.26,.0,lavaD); // panas lava menguatkan yang sudah terang; hitam tetap hitam
   vec2 lq=(uv-uLamp.xy)*vec2(res.x/res.y,1.);
   raw+=uLamp.z*.0*exp(-dot(lq,lq)*38.); // halo lentera dimatikan: mengangkat latar sekitar hero sehingga hero tenggelam
   raw=clamp(raw,0.,1.);
@@ -581,8 +581,8 @@ void main(){
       const lavaPulse = 0.85 + 0.15 * Math.sin(this.elapsed * 6.5);
       polar(PATH_R * 0.72, this.camSmooth.a, this.sim.lavaY + 1.6, this.tmpMoonPos);
       this.lavaLight.position.copy(this.tmpMoonPos);
-      this.lavaLight.intensity = (2.4 + closeness * 8.6) * lavaPulse * (1 - 0.65 * dk);
-      this.lavaLight.distance = 18 + closeness * 10;
+      this.lavaLight.intensity = (2.2 + closeness * 6.0) * lavaPulse * (1 - 0.65 * dk);
+      this.lavaLight.distance = 8 + closeness * 7; // jatuh cepat: tepi bawah terang, sisanya gelap (bukan abu merata)
     }
 
     // Aim moonlight from the closest tower window to sweep across roots and bark

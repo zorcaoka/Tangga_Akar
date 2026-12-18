@@ -1437,16 +1437,17 @@ export class LavaFloor {
           float f2 = sin((p.x + p.y) * 1.45 - t * 2.05) * cos((p.x - p.y) * 1.35 + t * 1.65);
           float f3 = sin(p.x * 2.4 - p.y * 1.9 + t * 2.6) * 0.5;
           float cell = abs(f1 * 0.52 + f2 * 0.36 + f3 * 0.12);
-          float vBase = clamp(1.0 - cell * 1.35, 0.0, 1.0);
-          float vein = vBase * vBase;
-          float crust = smoothstep(0.35, 0.85, cell);
-          float crest = smoothstep(0.05, 0.24, vWorldXZ.y);
-          float dr = (r - 2.15) * 1.4;
-          float trunkRing = exp(-(dr * dr)) * 0.65;
-          float wallRing = smoothstep(17.5, 20.0, r) * 0.45;
-          float lum = mix(0.14, 0.42, 1.0 - crust) + vein * 0.72 + crest * 0.28 + trunkRing + wallRing;
-          lum *= mix(0.62, 1.18, uGlow);
-          lum = clamp(lum, 0.1, 1.0);
+          // 1-bit magma: hard black crust plates split by white-hot cracks. Values are pushed to the
+          // ends (0 / 1) so the dither pass renders solid black and solid white, not grey noise.
+          float w = mix(0.045, 0.085, uGlow);
+          float vein = 1.0 - smoothstep(w, w + 0.035, cell);
+          float rim = 1.0 - smoothstep(w + 0.03, w + 0.12, cell);
+          float crest = step(0.24, vWorldXZ.y);
+          float dr = (r - 2.15) * 2.2;
+          float trunkRing = step(0.45, exp(-(dr * dr)));
+          float wallRing = step(18.6, r);
+          float lum = max(max(vein, crest), max(trunkRing, wallRing));
+          lum = max(lum, rim * mix(0.05, 0.14, uGlow));
           gl_FragColor = vec4(vec3(lum), 1.0);
         }
       `,

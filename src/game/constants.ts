@@ -32,7 +32,8 @@ import type {
 // V3.0.14 [perf] raster hero ~6x lebih murah di CPU (outline/ink hanya di kotak kotor, poligon scanline), piksel identik
 // V3.0.15 [gameplay] tata letak per run: batu/tambang/jurang/panjang tebing diacak dari seed run (harian: seed tanggal)
 // V3.0.16 [hero] beban berat: lutut menekuk, badan membungkuk, kepala tertunduk, napas berat
-export const GAME_VERSION = 'V3.0.16';
+// V3.0.17 [world] lava: kerak hitam pekat dengan retakan putih (tanpa abu dither), cahaya lava jatuh cepat; pendar lava di shader menguatkan yang terang saja
+export const GAME_VERSION = 'V3.0.17';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
