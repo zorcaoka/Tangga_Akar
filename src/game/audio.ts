@@ -151,9 +151,24 @@ export class AudioEngine {
     return this.masterGain!;
   }
 
+  // Batas suara serentak (hemat CPU di HP): suara baru dilewati saat penuh.
+  private static readonly MAX_VOICES = 24;
+  private readonly voiceEnds = new Float64Array(AudioEngine.MAX_VOICES);
+  // Ambil slot suara untuk [start, end]; false bila semua slot masih berbunyi saat start.
+  private claimVoice(start: number, end: number): boolean {
+    const v = this.voiceEnds;
+    for (let i = 0; i < v.length; i++) {
+      if (v[i] <= start) {
+        v[i] = end;
+        return true;
+      }
+    }
+    return false;
+  }
+
   private tone(type: OscillatorType, f0: number, f1: number, at: number, dur: number, vol: number, attack = 0.003, pan = 0): void {
     const ctx = this.ready();
-    if (!ctx) return;
+    if (!ctx || !this.claimVoice(ctx.currentTime + at, ctx.currentTime + at + dur)) return;
     const t = ctx.currentTime + at;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
@@ -172,7 +187,7 @@ export class AudioEngine {
 
   private burst(at: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q: number, attack = 0.002, pan = 0): void {
     const ctx = this.ready();
-    if (!ctx) return;
+    if (!ctx || !this.claimVoice(ctx.currentTime + at, ctx.currentTime + at + dur)) return;
     const t = ctx.currentTime + at;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -336,36 +351,54 @@ export class AudioEngine {
     this.playNoise(0.12, 0.32, 'lowpass', 290, 0.7);
   }
 
+  // Geraman Cyclops: pita suara kasar (sawtooth rendah, nada goyah) lewat dua formant,
+  // amplitudo bergetar tidak teratur, plus napas berat. Tiap geraman sedikit berbeda.
   public playGrowl(pan = 0, vol = 1): void {
-    this.playNoise(1.5, 0.45 * vol, 'lowpass', 72, 0.85, pan);
-    this.playNoise(1.1, 0.16 * vol, 'bandpass', 135, 2.8, pan);
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const len = 1.5 + Math.random() * 0.4;
+    if (!this.claimVoice(t, t + len)) return;
+    const osc = ctx.createOscillator();
+    const f1 = ctx.createBiquadFilter();
+    const f2 = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    const nodes: AudioNode[] = [osc, f1, f2, g];
+    osc.type = 'sawtooth';
+    const base = 46 + Math.random() * 14;
+    osc.frequency.setValueAtTime(base * 0.8, t);
+    for (let i = 1; i <= 8; i++) osc.frequency.linearRampToValueAtTime(base * (0.85 + Math.random() * 0.35), t + (len * i) / 8);
+    f1.type = 'bandpass';
+    f1.frequency.value = 260 + Math.random() * 60;
+    f1.Q.value = 3;
+    f2.type = 'bandpass';
+    f2.frequency.value = 620 + Math.random() * 120;
+    f2.Q.value = 5;
+    const v = 0.3 * vol;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v * 0.6, t + 0.25);
+    for (let i = 1; i < 12; i++) g.gain.linearRampToValueAtTime(v * (0.45 + Math.random() * 0.55), t + 0.25 + ((len - 0.55) * i) / 12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    const out = this.dest(ctx, pan, nodes);
+    osc.connect(f1).connect(g);
+    osc.connect(f2).connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+    osc.onended = () => nodes.forEach((n) => n.disconnect());
+    // napas berat + dada rendah
+    this.burst(0.05, len, 0.09 * vol, 'lowpass', 90, 0.9, 0.3, pan);
+    this.burst(0.1, len * 0.8, 0.04 * vol, 'bandpass', 1400, 1.2, 0.3, pan);
   }
 
+  // Peringatan Cyclops: hantaman disonan rendah (tritone) lalu geraman.
   public playCyclopsWarn(): void {
-    if (this.settings.muted || this.settings.sfxVolume <= 0) return;
-    this.playGrowl();
-    const ctx = this.unlock();
-    if (!ctx || !this.masterGain) return;
-
-    const now = ctx.currentTime;
-    for (let i = 0; i < 2; i++) {
-      const start = now + i * 0.18;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(i === 0 ? 440 : 587, start);
-      osc.frequency.exponentialRampToValueAtTime(i === 0 ? 330 : 415, start + 0.12);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.16, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
-      osc.connect(gain).connect(this.masterGain);
-      osc.start(start);
-      osc.stop(start + 0.15);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-    }
+    if (!this.ready()) return;
+    this.tone('sawtooth', 98, 92, 0, 0.6, 0.035, 0.01);
+    this.tone('sawtooth', 138.6, 130, 0, 0.6, 0.03, 0.01);
+    this.tone('sine', 49, 40, 0, 0.7, 0.1, 0.01);
+    this.burst(0, 0.12, 0.12, 'bandpass', 1800, 1.2, 0.002);
+    this.playGrowl(0, 1);
   }
 
   // vol 0..1 = bahaya: makin dekat lava, gemuruh makin panjang, cerah, dan bergelembung.
