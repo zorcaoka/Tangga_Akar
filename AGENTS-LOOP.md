@@ -96,3 +96,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.15 [gameplay] per-run layout: rocks, ore veins, chasms and cliff lengths reshuffle each run from the run seed (daily = date seed); headless bot/sim in tools/loop/sim (judge: NEW won; layouts 24/24 distinct vs 1/24, balance unchanged)
 - V3.0.16 [hero] heavy loads show: knees bend, torso pitches forward, head bows, heavier breathing (judge: NEW won 2/2 load poses, rest tie)
 - V3.0.17 [world] lava surface becomes black crust split by white-hot cracks (no grey dither wash); lava light falls off fast so the scene above stays dark and readable (judge: NEW won 10/18 scenes, 1 loss, 7 ties)
+- V3.0.18 [hero] hammer wind-up held behind the shoulder with a backward counter-lean (anticipation); lantern no longer covered (judge: NEW won the wind-up pose, rest tie)

@@ -1349,7 +1349,8 @@ export class Hero2D {
       0.22 * heavy -
       tr * 0.6 +
       0.5 * cr +
-      0.22 * swImp +
+      0.22 * swImp -
+      0.16 * swW * swR +
       Math.sin(t * 3.2) * 0.08 * dz;
     if (F) {
       lean =
@@ -1562,7 +1563,7 @@ export class Hero2D {
 
     if (swW > 0.01) {
       const strike = TP(34, 14);
-      const raised = TP(-12, 74);
+      const raised = TP(-20, 64);
       const hx = lerp(strike[0], raised[0], swR);
       const hy = lerp(strike[1], raised[1], swR);
       tN = [lerp(tN[0], hx + 2, swW), lerp(tN[1], hy + 1, swW)];
@@ -1951,7 +1952,7 @@ export class Hero2D {
 
     // Palu di tangan (digambar sebelum lengan agar tangan menutup gagangnya).
     if (swW > 0.05) {
-      const ha = lerp(-0.45, 2.45, swR);
+      const ha = lerp(-0.45, 2.75, swR);
       const dx = Math.cos(ha);
       const dy = Math.sin(ha);
       const gx = (hN[0] + hF[0]) / 2;
