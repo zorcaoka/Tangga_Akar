@@ -45,12 +45,23 @@ export class AudioEngine {
       try {
         this.ctx = new Ctor();
         this.masterGain = this.ctx.createGain();
-        this.masterGain.connect(this.ctx.destination);
+        // Soft-clip transparan: linear di bawah 0.6, puncak tumpukan suara tidak clipping.
+        // (DynamicsCompressor tidak dipakai karena menambah makeup gain otomatis.)
+        const lim = this.ctx.createWaveShaper();
+        const curve = new Float32Array(2049);
+        for (let i = 0; i < curve.length; i++) {
+          const x = (i / 1024) - 1;
+          const ax = Math.abs(x);
+          curve[i] = ax <= 0.6 ? x : Math.sign(x) * (0.6 + 0.38 * Math.tanh((ax - 0.6) / 0.38));
+        }
+        lim.curve = curve;
+        this.masterGain.connect(lim);
+        lim.connect(this.ctx.destination);
         this.syncGain();
 
         const buf = this.ctx.createBuffer(
           1,
-          Math.floor(this.ctx.sampleRate * 0.8),
+          Math.floor(this.ctx.sampleRate * 2.2),
           this.ctx.sampleRate,
         );
         const channel = buf.getChannelData(0);
@@ -113,13 +124,120 @@ export class AudioEngine {
     } else {
       src.connect(filter).connect(gain).connect(this.masterGain);
     }
-    src.start(now, Math.random() * 0.2, dur + 0.05);
+    src.start(now, Math.random() * Math.max(0, 2.1 - dur), dur + 0.05);
     src.onended = () => {
       src.disconnect();
       filter.disconnect();
       gain.disconnect();
       if (panner) panner.disconnect();
     };
+  }
+
+  // ===== Helper penjadwal (at = detik dari sekarang) =====
+  private ready(): AudioContext | null {
+    if (this.settings.muted || this.settings.sfxVolume <= 0) return null;
+    const ctx = this.unlock();
+    return ctx && this.masterGain && this.noiseBuf ? ctx : null;
+  }
+
+  private dest(ctx: AudioContext, pan: number, nodes: AudioNode[]): AudioNode {
+    if (pan !== 0 && typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.value = clamp(pan, -1, 1);
+      p.connect(this.masterGain!);
+      nodes.push(p);
+      return p;
+    }
+    return this.masterGain!;
+  }
+
+  private tone(type: OscillatorType, f0: number, f1: number, at: number, dur: number, vol: number, attack = 0.003, pan = 0): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime + at;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const nodes: AudioNode[] = [osc, g];
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(this.dest(ctx, pan, nodes));
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+    osc.onended = () => nodes.forEach((n) => n.disconnect());
+  }
+
+  private burst(at: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q: number, attack = 0.002, pan = 0): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime + at;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    const nodes: AudioNode[] = [src, f, g];
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.dest(ctx, pan, nodes));
+    src.start(t, Math.random() * Math.max(0, 2.1 - dur), dur + 0.03);
+    src.onended = () => nodes.forEach((n) => n.disconnect());
+  }
+
+  // ===== Palu: bunyi beda per material (batu tumpul, kristal berdenting kaca, emas bergaung hangat) =====
+  public playHammerHit(kind: 'rock' | 'ore', broke: boolean, ore: 'crystal' | 'gold' = 'crystal'): void {
+    if (!this.ready()) return;
+    const v = 0.6 + Math.random() * 0.14;
+    const p = 1 + (Math.random() - 0.5) * 0.12;
+    // kontak kepala palu + hentakan badan
+    this.burst(0, 0.028, 0.42 * v, 'bandpass', 3000 * p, 0.9);
+    this.tone('sine', 150 * p, 52, 0, 0.17, 0.4 * v, 0.002);
+    if (kind === 'rock') {
+      // batu: "klak" inharmonis yang cepat mati + pasir
+      this.tone('triangle', 620 * p, 560 * p, 0, 0.075, 0.13 * v);
+      this.tone('triangle', 1040 * p, 960 * p, 0, 0.06, 0.08 * v);
+      this.tone('triangle', 1710 * p, 1600 * p, 0, 0.045, 0.05 * v);
+      this.burst(0.004, 0.13, 0.2 * v, 'lowpass', 900 * p, 0.6);
+    } else {
+      const parts =
+        ore === 'gold'
+          ? [[523.3, 0.55, 0.11], [1051, 0.4, 0.06], [1568, 0.3, 0.035], [2637, 0.18, 0.02]]
+          : [[1568, 0.5, 0.07], [2349, 0.42, 0.06], [3951, 0.3, 0.04], [5274, 0.2, 0.025]];
+      for (const [f, d, a] of parts) this.tone('sine', f * p, f * p * 0.998, 0, d, a * v, 0.002);
+      this.burst(0.004, 0.08, 0.12 * v, 'lowpass', 1200 * p, 0.6);
+    }
+    if (broke) this.breakApart(kind === 'ore' ? 0.5 : 0.72, kind === 'ore' ? ore : null);
+  }
+
+  private breakApart(size: number, ore: 'crystal' | 'gold' | null): void {
+    // retak tajam, dentum rendah, lalu kerikil berjatuhan (acak tiap kali)
+    this.burst(0, 0.2, 0.36 * size, 'highpass', 1700, 0.8);
+    this.tone('sine', 92, 30, 0.01, 0.5, 0.48 * size, 0.004);
+    this.burst(0.01, 0.42, 0.3 * size, 'lowpass', 320, 0.7, 0.006);
+    const n = 6 + Math.floor(Math.random() * 4);
+    let t = 0.07;
+    for (let i = 0; i < n; i++) {
+      t += 0.035 + Math.random() * 0.09;
+      const a = (0.2 * size * (1 - i / (n + 1))) * (0.7 + Math.random() * 0.5);
+      const pan = (Math.random() - 0.5) * 0.8;
+      this.burst(t, 0.03, a, 'bandpass', 2200 + Math.random() * 2800, 2.5, 0.001, pan);
+      this.tone('triangle', 900 + Math.random() * 1400, 700, t, 0.03, a * 0.4, 0.001, pan);
+    }
+    if (!ore) return;
+    // denting bijih: arpeggio naik, kristal dingin/tinggi, emas hangat
+    const notes = ore === 'gold' ? [523.25, 659.25, 783.99, 1046.5] : [1318.5, 1567.98, 1975.5, 2637];
+    const wave: OscillatorType = ore === 'gold' ? 'triangle' : 'sine';
+    for (let i = 0; i < notes.length; i++) {
+      const at = 0.12 + i * 0.075;
+      this.tone(wave, notes[i], notes[i], at, 0.55, 0.075, 0.004);
+      this.tone('sine', notes[i] * 2.01, notes[i] * 2.01, at, 0.3, 0.02, 0.004);
+    }
   }
 
   public playStep(): void {

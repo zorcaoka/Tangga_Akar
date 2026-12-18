@@ -17,7 +17,8 @@ import type {
 // V2.0 = ekonomi, skill tree, lava; V2.1 = amukan lava, dagang Cyclops, tebing, balok akar, mitra, V2.2 = nomor commit otomatis di Panel Dev, V2.3 = game over baru, zona, riwayat, pengaturan, achievement tier, tanda peti khusus, tutorial, 2 pilihan kontrak, mode harian, 2 cabang skill, bundle terpisah, favicon dan metadata,
 // ornamen hutan, perbaikan grafik (resolusi dinamis dimatikan), V2.4 = lava melempar naik 5 tangga, suap Cyclops dihapus, batu penghalang + palu + Pandai Besi, tambang kristal/emas, V2.5 = animasi memalu hero per klik + indikator jumlah pukulan melingkar di atas batu, V2.6 = serpihan tiap pukulan, V2.7 = tool tip simpul tambang, V2.8 = seluruh teks bahasa Inggris, Panel Dev dihapus, judul Ember Ascent, siap itch.io, V2.9 = optimasi performa (kanvas hero 0.75x, batas 30 FPS di perangkat sentuh, raster hero dilewati saat diam), V3.0.0 = alat loop agen (tools/loop, AGENTS-LOOP.md).
 // V3.0.1 [hero] tudung putih membingkai wajah hitam, outline 1px hitam + 2px putih
-export const GAME_VERSION = 'V3.0.1';
+// V3.0.2 [audio] palu per material (batu/kristal/emas), pecah + kerikil, denting bijih, soft-clip master, buffer noise 2.2 s
+export const GAME_VERSION = 'V3.0.2';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

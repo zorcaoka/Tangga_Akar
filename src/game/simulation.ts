@@ -2003,13 +2003,12 @@ export class GameSimulation {
     this.addTrauma(0.05);
     if (left > 0) {
       map.set(tg.n, left);
-      this.audio.playWoodTap(0.7);
-      this.audio.playThud();
+      this.audio.playHammerHit(tg.kind, false, tg.kind === 'ore' ? oreKind(tg.n) : 'crystal');
       this.hudDirty = true;
       return;
     }
     map.delete(tg.n);
-    this.audio.playShatter();
+    this.audio.playHammerHit(tg.kind, true, tg.kind === 'ore' ? oreKind(tg.n) : 'crystal');
     this.addTrauma(0.3);
     this.addHitStop(60);
     if (tg.kind === 'rock') {
