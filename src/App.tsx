@@ -1900,12 +1900,23 @@ export default function App() {
           role="dialog"
           aria-label="Ember Ascent"
         >
+          <div className="title-mark" aria-hidden="true">
+            <svg className="title-ember" viewBox="0 0 11 14" width="44" height="56" shapeRendering="crispEdges">
+              <path
+                fill="#fff"
+                d="M5 0h1v2h1v2h1v1h1v2h1v4h-1v1h-1v1h-1v1h-3v-1h-1v-1h-1v-1h-1v-4h1v-1h1v1h1v-3h1zM4 8v3h1v1h1v-1h1v-2h-1v-1h-1v1z"
+              />
+            </svg>
+            <div className="title-word">EMBER</div>
+            <div className="title-word sub">ASCENT</div>
+            <div className="title-rule" />
+          </div>
           <div className="title-card" onClick={(e) => e.stopPropagation()}>
             <h1>Ember Ascent</h1>
             <small className="title-ver">{GAME_VERSION}</small>
-            <p>A tree grows through an old tower.</p>
-            <p>The stairs have no end. Your lantern still burns.</p>
-            <p>Crates lie scattered on the stairs. Carry as many as you can.</p>
+            <p className="title-tag">
+              A tree grows through an old tower. The stairs never end. The lava is rising.
+            </p>
             <details className="title-settings">
               <summary>SETTINGS</summary>
               <SettingsPanel />

@@ -3225,3 +3225,98 @@ html:not([data-text-scale='0']) #home {
   border-width: 1px;
   box-shadow: 2px 2px 0 #000;
 }
+
+/* ===== UI lane: title screen. Giant 1-bit wordmark over the tower, menu as a slab at the bottom. ===== */
+body:has(#title) #flag,
+body:has(#title) #topR,
+body:has(#title) #ctl,
+body:has(#title) #caption,
+body:has(#title) #hudTopLeft {
+  visibility: hidden;
+}
+#title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(28px, 7vh) 16px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  /* 1-bit vignette: black at the bottom, dither step, clear tower above */
+  background:
+    linear-gradient(to top, #000 0, #000 38%, transparent 38%),
+    repeating-conic-gradient(#000 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 100% 46%;
+  background-position: 0 0, 0 100%;
+}
+#title .title-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  filter: drop-shadow(4px 4px 0 #000);
+}
+#title .title-ember {
+  width: 44px;
+  height: 56px;
+  margin-bottom: 10px;
+  animation: emberFlick 1.2s steps(1) infinite;
+}
+@keyframes emberFlick {
+  0%, 100% { transform: none; }
+  50% { transform: scaleX(-1); }
+}
+#title .title-word {
+  font: clamp(46px, 11vw, 96px)/0.9 'Silkscreen', monospace;
+  letter-spacing: 0.06em;
+  color: #fff;
+  text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+}
+#title .title-word.sub {
+  font-size: clamp(22px, 5vw, 40px);
+  letter-spacing: 0.5em;
+  margin: 10px 0 0 0.5em;
+  background: #fff;
+  color: #000;
+  padding: 2px 4px 2px 12px;
+  text-shadow: none;
+}
+#title .title-rule {
+  width: 2px;
+  height: clamp(24px, 6vh, 64px);
+  margin-top: 10px;
+  background: repeating-linear-gradient(#fff 0 4px, transparent 4px 8px);
+}
+#title .title-card {
+  background: #000;
+  border: 0;
+  border-top: 2px solid #fff;
+  box-shadow: none;
+  width: min(100%, 420px);
+  max-width: none;
+  padding: 12px 0 0;
+}
+#title .title-card h1 { display: none; }
+#title .title-card .title-ver {
+  position: fixed;
+  right: 10px;
+  bottom: 8px;
+  margin: 0;
+  font-size: 10px;
+}
+#title .title-tag {
+  font-size: 17px;
+  line-height: 1.15;
+  margin: 0 0 10px;
+}
+#title .start-btn {
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  min-height: 52px;
+  box-shadow: 4px 4px 0 #000, 6px 6px 0 #fff;
+}
+#title .start-btn::before { content: '▶ '; }
+@media (prefers-reduced-motion: reduce) {
+  #title .title-ember { animation: none; }
+}
+html.reduce-motion #title .title-ember { animation: none; }

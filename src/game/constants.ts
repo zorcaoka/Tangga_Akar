@@ -43,7 +43,8 @@ import type {
 // V3.0.25 [feel] kilau kristal: bintang 4 sudut berdenyut di sekitar simpul tambang saat dipukul/pecah
 // V3.0.26 [gameplay] ambil berani: peti diambil saat lava <=10 tangga dijual +60% di pos (baris rekap sendiri)
 // V3.0.27 [perf] layar refresh tinggi non-sentuh dibatasi ~60 FPS (144 Hz -> 72, 120/240 Hz -> 60)
-export const GAME_VERSION = 'V3.0.27';
+// V3.0.28 [ui] layar judul: logo EMBER/ASCENT besar + bara piksel, menu di lempeng bawah, HUD disembunyikan
+export const GAME_VERSION = 'V3.0.28';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
