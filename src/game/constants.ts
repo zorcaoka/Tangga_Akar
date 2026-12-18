@@ -28,7 +28,8 @@ import type {
 // V3.0.10 [feel] debu mendarat & tiap tangga saat terguling, bara naik saat kena lava, pegas kamera menunduk/terlempar, debu bertepi hitam
 // V3.0.11 [audio] game over: dentum + lonceng rendah + tiga nada turun; ambience diredam sesaat saat langkah/palu/geraman/terbakar
 // V3.0.12 [ui] lajur keterangan kiri-bawah: cerita + petunjuk tak menutupi hero; tombol aksi HP di atas ▲▼, label tanpa (E/CLICK) di layar sentuh
-export const GAME_VERSION = 'V3.0.12';
+// V3.0.13 [hero] halo lentera dither Bayer 4x4 yang berkedip pelan (statis bila reduce-motion)
+export const GAME_VERSION = 'V3.0.13';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

@@ -35,6 +35,7 @@ const IDLE_RASTER_EVERY = 3;
 
 // Jejak ayunan palu: digambar SETELAH outline sebagai garis 1px putih di piksel transparan saja,
 // agar tetap tipis & tajam (tidak menggumpal oleh outline).
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const smear = { on: false, gx: 0, gy: 0, ha: 0, k: 0 };
 
 function plotAir(x: number, y: number): void {
@@ -2183,21 +2184,31 @@ export class Hero2D {
       }
     }
 
-    // Subtle 1-bit stippled lantern rays (hanya mengisi piksel transparan di sekitar lentera)
-    for (let rIdx = 0; rIdx < 10; rIdx++) {
-      const ang = -Math.PI * 0.88 + (rIdx / 9) * (Math.PI * 0.76);
-      const ca = Math.cos(ang);
-      const sa = Math.sin(ang);
-      for (let d = 12; d <= 24; d += 3) {
-        if (((rIdx + d) & 1) === 0) continue;
-        const rx = Math.round(HERO_AX + lcPost[0] + ca * d);
-        const ry = Math.round(HERO_AY - (lcPost[1] + sa * d));
-        if (rx < 0 || ry < 0 || rx >= HERO_W || ry >= HERO_H) continue;
-        const j = (HERO_H - 1 - ry) * HERO_W + rx;
-        if (buf[j * 4 + 3] !== 0) continue;
-        const p = j * 4;
-        buf[p] = buf[p + 1] = buf[p + 2] = 255;
-        buf[p + 3] = 255;
+    // Halo lentera 1-bit: dither Bayer 4x4 yang memudar dari lentera, hanya di piksel transparan.
+    // Berkedip pelan seperti api (tanpa kedip bila reduce-motion).
+    {
+      const fl = isReducedMotion() ? 1 : 0.92 + 0.08 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1);
+      const R = 30 * fl;
+      const R2 = R * R;
+      const cxp = HERO_AX + lcPost[0];
+      const cyp = HERO_AY - lcPost[1];
+      const x0 = Math.max(0, Math.floor(cxp - R));
+      const x1 = Math.min(HERO_W - 1, Math.ceil(cxp + R));
+      const y0 = Math.max(0, Math.floor(cyp - R));
+      const y1 = Math.min(HERO_H - 1, Math.ceil(cyp + R));
+      for (let y = y0; y <= y1; y++) {
+        const dy = y + 0.5 - cyp;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x + 0.5 - cxp;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= R2) continue;
+          const j = (HERO_H - 1 - y) * HERO_W + x;
+          if (buf[j * 4 + 3] !== 0) continue;
+          const f = 1 - Math.sqrt(d2) / R;
+          if (BAYER4[(y & 3) * 4 + (x & 3)] >= f * f * 0.62) continue;
+          const p = j * 4;
+          buf[p] = buf[p + 1] = buf[p + 2] = buf[p + 3] = 255;
+        }
       }
     }
 
