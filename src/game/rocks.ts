@@ -24,7 +24,7 @@ interface RockView {
 }
 
 const DEBRIS_N = 18;
-const PUFF_N = 8;
+const PUFF_N = 14;
 
 // Tekstur procedural kecil untuk efek benturan (bintang kilat, cincin kejut, kepulan debu).
 function fxTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 64): THREE.Texture {
@@ -79,23 +79,46 @@ export class RockField {
     g.arc(n / 2, n / 2, n * 0.43, 0, Math.PI * 2);
     g.stroke();
   });
+  // Kepulan debu: isi terang + tepi hitam agar terbaca di latar gelap maupun salju/lava putih.
   private readonly puffTex = fxTexture((g, n) => {
-    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-    gr.addColorStop(0, 'rgba(255,255,255,0.95)');
-    gr.addColorStop(0.55, 'rgba(255,255,255,0.6)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, n, n);
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.arc(n / 2, n / 2, n * 0.48, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(n / 2, n / 2, n * 0.38, 0, Math.PI * 2);
+    g.fill();
   }, 32);
+  // Bara: berlian putih bertepi hitam.
+  private readonly emberTex = fxTexture((g, n) => {
+    const c = n / 2;
+    for (const [col, r] of [['#000', 0.5], ['#fff', 0.3]] as const) {
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(c, c - n * r);
+      g.lineTo(c + n * r * 0.6, c);
+      g.lineTo(c, c + n * r);
+      g.lineTo(c - n * r * 0.6, c);
+      g.closePath();
+      g.fill();
+    }
+  }, 16);
   private readonly starMat = new THREE.SpriteMaterial({ map: this.starTex, depthTest: false, transparent: true });
   private readonly ringMat = new THREE.SpriteMaterial({ map: this.ringTex, depthTest: false, transparent: true });
-  private readonly puffMat = new THREE.SpriteMaterial({ map: this.puffTex, color: 0xc8c4bc, depthWrite: false, transparent: true });
+  private readonly puffMat = new THREE.SpriteMaterial({ map: this.puffTex, color: 0xd8d4cc, depthWrite: false, transparent: true, alphaTest: 0.5 });
+  private readonly emberMat = new THREE.SpriteMaterial({ map: this.emberTex, depthTest: false, transparent: true, alphaTest: 0.5 });
+  private readonly embers: THREE.Sprite[] = [];
+  private readonly emberVel: THREE.Vector3[] = [];
+  private readonly emberLife: number[] = [];
   private readonly star = new THREE.Sprite(this.starMat);
   private readonly ring = new THREE.Sprite(this.ringMat);
   private readonly puffs: THREE.Sprite[] = [];
   private readonly puffVel: THREE.Vector3[] = [];
   private readonly puffLife: number[] = [];
   private readonly puffMax: number[] = [];
+  private readonly puffSize: number[] = [];
+  private readonly debrisGrav: number[] = [];
   private fxT = 99; // waktu sejak benturan terakhir (efek kilat)
   private fxBig = false;
   private lastIdx = -9999;
@@ -127,6 +150,7 @@ export class RockField {
       this.debris.push(m);
       this.debrisVel.push(new THREE.Vector3());
       this.debrisLife.push(0);
+      this.debrisGrav.push(9);
     }
     for (const sp of [this.star, this.ring]) {
       sp.visible = false;
@@ -144,6 +168,17 @@ export class RockField {
       this.puffVel.push(new THREE.Vector3());
       this.puffLife.push(0);
       this.puffMax.push(1);
+      this.puffSize.push(1);
+    }
+    for (let i = 0; i < 14; i++) {
+      const sp = new THREE.Sprite(this.emberMat);
+      sp.visible = false;
+      sp.frustumCulled = false;
+      sp.renderOrder = 61;
+      scene.add(sp);
+      this.embers.push(sp);
+      this.emberVel.push(new THREE.Vector3());
+      this.emberLife.push(0);
     }
   }
 
@@ -288,19 +323,64 @@ export class RockField {
     this.star.position.set(px, py, pz);
     this.ring.position.set(px, py, pz);
     this.star.material.rotation = Math.random() * Math.PI;
-    const n = big ? PUFF_N : this.reduce ? 0 : 2;
-    let used = 0;
-    for (let i = 0; i < PUFF_N && used < n; i++) {
-      if (this.puffLife[i] > 0) continue;
-      const a = (used / Math.max(1, n)) * Math.PI * 2 + Math.random() * 0.6;
+    const n = big ? 8 : this.reduce ? 0 : 2;
+    for (let j = 0; j < n; j++) {
+      const a = (j / Math.max(1, n)) * Math.PI * 2 + Math.random() * 0.6;
       const sp = big ? 1.1 + Math.random() * 0.9 : 0.6;
-      this.puffs[i].position.set(px, (big ? v.base.y + 0.15 : py) + Math.random() * 0.2, pz);
-      this.puffVel[i].set(Math.cos(a) * sp, (big ? 0.35 : 0.6) + Math.random() * 0.4, Math.sin(a) * sp);
-      const life = (big ? 0.7 : 0.35) + Math.random() * 0.25;
+      this.spawnPuff(px, (big ? v.base.y + 0.15 : py) + Math.random() * 0.2, pz, Math.cos(a) * sp, (big ? 0.35 : 0.6) + Math.random() * 0.4, Math.sin(a) * sp, (big ? 0.7 : 0.35) + Math.random() * 0.25, big ? 1 : 0.5);
+    }
+  }
+
+  private spawnPuff(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number): void {
+    for (let i = 0; i < PUFF_N; i++) {
+      if (this.puffLife[i] > 0) continue;
+      this.puffs[i].position.set(x, y, z);
+      this.puffVel[i].set(vx, vy, vz);
       this.puffLife[i] = life;
       this.puffMax[i] = life;
+      this.puffSize[i] = size;
       this.puffs[i].visible = true;
-      used++;
+      return;
+    }
+  }
+
+  // Debu menyembur di kaki pemain (mendarat setelah jatuh, tiap tangga saat terguling). power 0..1.
+  public dustAt(p: THREE.Vector3, power: number): void {
+    const n = Math.round((this.reduce ? 2 : 3) + power * 5);
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2 + Math.random() * 0.5;
+      const sp = 0.8 + power * 1.6 + Math.random() * 0.5;
+      this.spawnPuff(p.x, p.y + 0.12, p.z, Math.cos(a) * sp, 0.15 + Math.random() * 0.35, Math.sin(a) * sp, 0.45 + power * 0.4 + Math.random() * 0.2, 0.55 + power * 0.6);
+    }
+    if (power > 0.6) {
+      // kerikil kecil terpental dari pijakan
+      let used = 0;
+      for (let i = 0; i < this.debris.length && used < 5; i++) {
+        if (this.debrisLife[i] > 0) continue;
+        const d = this.debris[i];
+        d.material = this.chipMat;
+        d.position.set(p.x, p.y + 0.15, p.z);
+        d.scale.setScalar(0.3 + Math.random() * 0.3);
+        d.visible = true;
+        this.debrisLife[i] = 0.5;
+        this.debrisGrav[i] = 9;
+        this.debrisVel[i].set((Math.random() - 0.5) * 3.5, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 3.5);
+        used++;
+      }
+    }
+  }
+
+  // Bara api memercik naik dari badan pemain saat terkena lava.
+  public embersAt(p: THREE.Vector3): void {
+    const n = this.reduce ? 5 : this.embers.length;
+    for (let i = 0; i < n; i++) {
+      const e = this.embers[i];
+      e.position.set(p.x + (Math.random() - 0.5) * 1.4, p.y + 0.3 + Math.random() * 1.6, p.z + (Math.random() - 0.5) * 1.4);
+      const s = 0.26 + Math.random() * 0.22;
+      e.scale.set(s, s * 1.4, 1);
+      e.visible = true;
+      this.emberLife[i] = 0.8 + Math.random() * 0.7;
+      this.emberVel[i].set((Math.random() - 0.5) * 3.2, 2.2 + Math.random() * 3, (Math.random() - 0.5) * 3.2);
     }
   }
 
@@ -323,6 +403,20 @@ export class RockField {
       this.ringMat.opacity = 1 - u * u;
       this.ring.visible = true;
     } else this.ring.visible = false;
+    for (let i = 0; i < this.embers.length; i++) {
+      if (this.emberLife[i] <= 0) continue;
+      this.emberLife[i] -= dt;
+      const e = this.embers[i];
+      if (this.emberLife[i] <= 0) {
+        e.visible = false;
+        continue;
+      }
+      // naik terbawa panas sambil bergoyang
+      this.emberVel[i].y += 1.5 * dt;
+      this.emberVel[i].x += Math.sin(this.emberLife[i] * 17 + i) * 6 * dt;
+      e.position.addScaledVector(this.emberVel[i], dt);
+      if (this.emberLife[i] < 0.2) e.scale.multiplyScalar(0.9);
+    }
     for (let i = 0; i < PUFF_N; i++) {
       if (this.puffLife[i] <= 0) continue;
       this.puffLife[i] -= dt;
@@ -338,7 +432,7 @@ export class RockField {
       this.puffVel[i].y = this.puffVel[i].y * damp + 0.25 * dt;
       sp.position.addScaledVector(this.puffVel[i], dt);
       const tail = u > 0.7 ? (1 - u) / 0.3 : 1; // kepulan menipis di akhir
-      const s = ((this.fxBig ? 0.55 : 0.35) + u * (this.fxBig ? 1.1 : 0.5)) * tail;
+      const s = (0.55 + u * 1.1) * this.puffSize[i] * tail;
       sp.scale.set(s, s, 1);
     }
   }
@@ -380,6 +474,7 @@ export class RockField {
       d.scale.setScalar(small ? 0.45 + Math.random() * 0.45 : 0.5 + Math.random() * 0.7);
       d.visible = true;
       this.debrisLife[i] = this.reduce ? 0.3 : small ? 0.6 : 0.9;
+      this.debrisGrav[i] = 9;
       this.debrisVel[i].set((Math.random() - 0.5) * 3, 1.8 + Math.random() * 2.2, (Math.random() - 0.5) * 3);
       if (small) {
         // Ke arah menjauhi pemain (ke atas-depan batu) agar tidak tertutup badan hero, dan lebih tinggi.
@@ -400,7 +495,7 @@ export class RockField {
         d.visible = false;
         continue;
       }
-      this.debrisVel[i].y -= 9 * dt;
+      this.debrisVel[i].y -= this.debrisGrav[i] * dt;
       d.position.x += this.debrisVel[i].x * dt;
       d.position.y += this.debrisVel[i].y * dt;
       d.position.z += this.debrisVel[i].z * dt;
@@ -418,9 +513,9 @@ export class RockField {
     this.views.clear();
     this.scene.remove(this.hammer);
     for (const d of this.debris) this.scene.remove(d);
-    this.scene.remove(this.star, this.ring, ...this.puffs);
-    for (const m of [this.starMat, this.ringMat, this.puffMat]) m.dispose();
-    for (const t of [this.starTex, this.ringTex, this.puffTex]) t.dispose();
+    this.scene.remove(this.star, this.ring, ...this.puffs, ...this.embers);
+    for (const m of [this.starMat, this.ringMat, this.puffMat, this.emberMat]) m.dispose();
+    for (const t of [this.starTex, this.ringTex, this.puffTex, this.emberTex]) t.dispose();
     this.rockGeo.dispose();
     this.crystalGeo.dispose();
     this.lumpGeo.dispose();

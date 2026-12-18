@@ -65,10 +65,11 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
     p.on('pageerror', (e) => errs.push(String(e)));
     await load(p);
     await p.waitForTimeout(1200);
-    try { await fn(p); } catch (e) { errs.push('seq: ' + e); }
+    try { await fn(p); await p.evaluate(() => { __sim.storyText = null; __sim.hudDirty = true; }); } catch (e) { errs.push('seq: ' + e); }
+    const gap = name.includes('fall') ? 260 : 40; // jatuh lebih lama: tangkap saat mendarat
     for (let i = 1; i <= SEQ_FRAMES; i++) {
       await p.screenshot({ path: `${out}/seq-${name}-f${i}.png` });
-      await p.waitForTimeout(40);
+      await p.waitForTimeout(gap);
     }
     if (errs.length) metrics[`seq-${name}-errors`] = errs;
     await p.close();

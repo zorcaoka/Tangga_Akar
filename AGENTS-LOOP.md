@@ -88,3 +88,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.7 [audio] Cyclops growl with throat formants and rough tremolo, low tritone warning; 24-voice cap for phones (judge: NEW won 2/2 scenes)
 - V3.0.8 [hero] hammer strike: 1px speed arcs + impact lines, body leans into the blow, raised hammer held further back; idle raster-skip no longer drops swing frames (judge: NEW won 2/3 hero scenes, 1 tie)
 - V3.0.9 [audio] ambient bed audible on phones: swaying wind, faint high dissonant drone, distant creaks under the music setting (judge: NEW won 1/2 scenes, verdict NEW; busy mix slightly masked)
+- V3.0.10 [feel] fall landing dust burst + chips, slide-step dust, rising ember shards on lava hit, spring camera dip/lift; dust gets black rim to read on white (judge: NEW won smash+lava seqs, fall TIE)

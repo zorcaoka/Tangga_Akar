@@ -185,6 +185,10 @@ export class GameEngine {
   private lastShadowStepId = -1;
   private needsInitialShadow = true;
   private trauma = 0;
+  private kickY = 0; // pegas kamera: menunduk saat mendarat keras / terlempar lava
+  private kickV = 0;
+  private lastFallPh = -1;
+  private lastFallStep = -1;
   private hitstopMs = 0;
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
@@ -1211,6 +1215,15 @@ void main(){
       this.trauma = Math.max(0, this.trauma - frameDt * SHAKE_DECAY);
     }
 
+    if (!isPaused && (this.kickY !== 0 || this.kickV !== 0)) {
+      // Pegas teredam: hentakan vertikal singkat lalu kembali (pada hit-stop tetap jalan, terasa "berat").
+      this.kickV += (-70 * this.kickY - 11 * this.kickV) * frameDt;
+      this.kickY += this.kickV * frameDt;
+      if (Math.abs(this.kickY) < 1e-4 && Math.abs(this.kickV) < 1e-3) this.kickY = this.kickV = 0;
+      const k = this.kickY * (isReducedMotion() ? 0.25 : 1);
+      this.tmpCamPos.y += k;
+      this.tmpLook.y += k * 0.6;
+    }
     this.camera.position.copy(this.tmpCamPos);
     this.camera.lookAt(this.tmpLook);
     this.camera.updateMatrixWorld(true);
@@ -1264,6 +1277,8 @@ void main(){
       this.fairies.update(activeDt, this.elapsed, this.camSmooth.y, this.camera);
       if (this.sim.lavaHitCooldown > 2.1 && this.lastLavaCd <= 2.1) {
         this.lavaFloor.burst(this.camSmooth.a, this.sim.lavaY);
+        this.rocks.embersAt(this.heroGround);
+        this.kickV += 3.2;
       }
       this.lastLavaCd = this.sim.lavaHitCooldown;
       this.lavaFloor.update(
@@ -1273,6 +1288,17 @@ void main(){
         this.tmpRoot.y,
         this.sim.flow !== 'home',
       );
+      const fs = this.sim.fallS;
+      const fph = fs ? fs.ph : -1;
+      if (fph === 1 && this.lastFallPh === 0) {
+        this.rocks.dustAt(this.heroGround, 1);
+        this.kickV -= 4.2;
+      } else if (fph === 1 && this.sim.stepId !== this.lastFallStep) {
+        this.rocks.dustAt(this.heroGround, 0.25);
+        this.kickV -= 1.2;
+      }
+      this.lastFallPh = fph;
+      this.lastFallStep = this.sim.stepId;
       this.dust.update(activeDt, this.elapsed, this.camSmooth.y);
       if (this.rescueCarrying) {
         // Hero ikut terangkat di genggaman tangan Cyclops.
