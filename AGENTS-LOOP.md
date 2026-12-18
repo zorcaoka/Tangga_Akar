@@ -1,0 +1,67 @@
+# Ember Ascent — improve/judge loop for parallel agents
+
+Each agent session owns ONE lane (below) and runs this loop on its own, pushing small
+improvements straight to `main` (Google AI Studio syncs from `main`, so the user sees each push live).
+
+## The loop (repeat)
+1. `git pull --rebase origin main`. Run `npm install` once per session.
+2. Pick the single most visible weakness in your lane. Compare against the reference games
+   listed for your lane (from your own knowledge: there is no video access in this sandbox,
+   YouTube and most sites are blocked by the network proxy).
+3. Make ONE small, shippable change (aim: < 1 hour of work, < ~300 changed lines).
+4. Before/after shots:
+   `tools/loop/snap.sh HEAD   /tmp/loop/old <port>` and
+   `tools/loop/snap.sh WORKTREE /tmp/loop/new <port+1>` (use ports from your lane range).
+5. Blind judge: `tools/loop/blind.py /tmp/loop/old /tmp/loop/new /tmp/loop/judge`, then launch
+   a FRESH subagent (Agent tool) with only: the rubric below, your lane name, and the paths
+   `/tmp/loop/judge/X` and `/tmp/loop/judge/Y`. Tell it to look at the PNGs with Read, not to open
+   `.key`, and not to read git history or source. It answers "X", "Y" or "TIE" with reasons per
+   scene, and a 1-10 score per rubric line for each side.
+6. Read `.key`. Ship only if NEW wins (TIE counts as a loss unless the change is a pure
+   performance/bug fix whose metrics.json improved and visuals did not get worse).
+   If NEW loses, use the judge's reasons, revise, and judge again (max 3 tries, then drop it).
+7. Ship: `npx tsc --noEmit -p .` and `npx vite build` must pass. Bump `GAME_VERSION` in
+   `src/game/constants.ts` by one patch step (V3.0.1 -> V3.0.2 ...) and append one short
+   line to the version-history comment above it. Commit with a message starting `[lane] `,
+   `git pull --rebase origin main` (on a GAME_VERSION conflict: take the remote value and bump
+   it again), re-run tsc + build after the rebase, then `git push origin main`.
+   Never force-push. Never push a broken build.
+8. Append one line to the "Ship log" at the bottom of this file in the same commit:
+   `- V3.0.x [lane] what changed (judge: NEW won X/Y scenes)`.
+
+## Rubric for the judge (score each side 1-10)
+- Readability: can a new player tell what is happening and what to do?
+- Atmosphere: does it feel like a tense, beautiful 1-bit horror climb?
+- Craft: line quality, silhouette, composition, consistency of the 1-bit style.
+- Juice: does the action (step, smash, mine, fall, lava) feel weighty and satisfying?
+- Phone: does the phone layout fit, stay readable and leave the play area clear?
+
+## Hard rules (from the owner; do not break)
+- Strictly 1-bit output (black/white after the dither pass). No color.
+- No new npm dependencies, no API keys, no network calls, no external assets: everything procedural.
+- No per-frame object allocation or React setState per frame in hot paths.
+- Respect `prefers-reduced-motion` (and the in-game reduce-motion setting) for any new motion.
+- Do not touch the "Do not remove" / "Do not modify" comments in `vite.config.ts`.
+- The repo must contain 0 occurrences of `__sim` / `__eng` in `src/` (the snap tool injects them
+  only into a temp copy). Check before every commit.
+- No personal data or credentials in code.
+- Do not remove features or change core rules (economy, lava, rocks, hammer, ore, save format)
+  unless your lane is "gameplay" and the change is additive. Save data must stay compatible
+  (`tangga-akar-*` storage keys stay).
+- Do not regress performance: compare `metrics.json` fps of old vs new (sandbox uses software
+  GL, so only large drops count). The owner already reported the game is heavy on phones.
+- Stay inside your lane's files where you can. If you must touch a shared file
+  (`engine.ts`, `App.tsx`, `index.css`, `constants.ts`, `types.ts`), keep the edit small and
+  rebase often to avoid conflicts with the other lanes.
+- Do not open pull requests. Do not create branches for shipping: ship to `main`.
+
+## Lanes
+| lane | owns | references to beat | ports |
+|---|---|---|---|
+| hero | `src/game/hero2d.ts` | Celeste, Hollow Knight, Prince of Persia (1989) rotoscoped motion, Downwell | 4810-4819 |
+| world | `src/game/environment.ts`, `world.ts`, `textures.ts`, `materials.ts`, `cyclopsArm.ts` | Return of the Obra Dinn (1-bit dither), Minit, World of Horror, Inside | 4820-4829 |
+| feel | `src/game/rocks.ts`, `audio.ts`, `haptics.ts`, camera/FX parts of `engine.ts` | Vlambeer "art of screenshake", Downwell, Getting Over It, Jump King | 4830-4839 |
+| ui | `src/App.tsx`, `src/index.css`, `Settings.tsx`, `CrateIcon.tsx` | Minit, Inscryption menus, Downwell HUD, mobile one-thumb layouts | 4840-4849 |
+| perf | renderer setup in `engine.ts`, raster loops in `hero2d.ts` (coordinate with hero via small commits) | 60 FPS on a mid-range phone; Obra Dinn-style post-process at low cost | 4850-4859 |
+
+## Ship log
