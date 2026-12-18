@@ -279,7 +279,8 @@ void main(){
     this.moon = new THREE.DirectionalLight(0xffffff, 0.78);
     this.lamp = new THREE.PointLight(0xffffff, 7.6, 13.5, 1.35);
     this.lamp.castShadow = true;
-    this.lamp.shadow.mapSize.set(512, 512);
+    // 256 per sisi kubus: atlas bayangan 1024x512 (bukan 2048x1024) = isi/bandwidth tiap update 4x lebih kecil.
+    this.lamp.shadow.mapSize.set(256, 256);
     this.lamp.shadow.camera.near = 0.45;
     this.lamp.shadow.camera.far = 14;
     this.lamp.shadow.bias = -0.003;

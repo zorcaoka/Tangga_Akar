@@ -1,6 +1,8 @@
 // Adegan tetap untuk perbandingan visual (desktop 960x600 dan HP 390x844, deviceScaleFactor 1).
 // Juga mencatat FPS kasar & waktu Hero2D.update (catatan: GL software di sandbox, bukan GPU nyata).
 const { chromium } = require('playwright');
+// Math.random deterministik (mulberry32) agar build lama & baru memakai layout/acak yang sama.
+const seedRandom = () => { let a = 1; Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const [url, out] = process.argv.slice(2);
 const SCENES = [
   ['01-title', async () => {}],
@@ -39,7 +41,8 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
   for (const [vw, vh, tag] of [[960, 600, 'desk'], [390, 844, 'phone']]) {
     for (const [name, fn] of SCENES) {
       const p = await b.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, hasTouch: tag === 'phone' });
-      await p.addInitScript(() => { try { localStorage.setItem('tangga-akar-tutorial-done', '1'); } catch (e) {} });
+      await p.addInitScript(seedRandom);
+    await p.addInitScript(() => { try { localStorage.setItem('tangga-akar-tutorial-done', '1'); } catch (e) {} });
       const errs = [];
       p.on('pageerror', (e) => errs.push(String(e)));
       await load(p);
@@ -60,6 +63,7 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
   }
   for (const [name, fn] of SEQS) {
     const p = await b.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
+    await p.addInitScript(seedRandom);
     await p.addInitScript(() => { try { localStorage.setItem('tangga-akar-tutorial-done', '1'); } catch (e) {} });
     const errs = [];
     p.on('pageerror', (e) => errs.push(String(e)));
