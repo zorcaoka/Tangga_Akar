@@ -90,3 +90,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.9 [audio] ambient bed audible on phones: swaying wind, faint high dissonant drone, distant creaks under the music setting (judge: NEW won 1/2 scenes, verdict NEW; busy mix slightly masked)
 - V3.0.10 [feel] fall landing dust burst + chips, slide-step dust, rising ember shards on lava hit, spring camera dip/lift; dust gets black rim to read on white (judge: NEW won smash+lava seqs, fall TIE)
 - V3.0.11 [audio] game-over sting (thud, low inharmonic bell, falling 3-note line); ambience ducks under steps, hammer, growl, burn (judge: NEW won 2/2 scenes)
+- V3.0.12 [ui] caption band: story + hint moved bottom-left out of the play area; phone action button sits above ▲▼ with touch wording (judge: NEW won 10/14 scenes, 3 ties)

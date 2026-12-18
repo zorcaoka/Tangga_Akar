@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   ACHIEVEMENTS,
   ACH_TIER_LABEL,
@@ -341,6 +341,10 @@ export default function App() {
   const pkTitleRef = useRef<HTMLElement | null>(null);
   const pkWeightRef = useRef<HTMLSpanElement | null>(null);
   const sayRef = useRef<HTMLDivElement | null>(null);
+  const coarsePointer = useMemo(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches,
+    [],
+  );
   const fallsRef = useRef<HTMLDivElement | null>(null);
 
   const overlayCacheRef = useRef({
@@ -1474,9 +1478,6 @@ export default function App() {
         </div>
       )}
 
-      <div id="story" className={hud.storyText && !tutActive ? 'on' : ''}>
-        {hud.storyText ?? ''}
-      </div>
 
       <div key={hud.flashKey} id="flash" className={hud.flashKey > 0 ? 'on' : ''} />
 
@@ -1787,7 +1788,7 @@ export default function App() {
           engineRef.current?.doAction();
         }}
       >
-        {hud.actLabel}
+        {coarsePointer ? hud.actLabel.replace(/\s*\([^)]*\)\s*$/, '') : hud.actLabel}
       </button>
 
       {/* Multi-touch movement & balance buttons */}
@@ -1853,8 +1854,16 @@ export default function App() {
         </div>
       )}
 
-      <div id="hint" className={showPlay && hud.showHint && !tutActive ? '' : 'hide'}>
-        ▲▼ climb fast · E pick up crate · I inventory · watch out for lava from below!
+      {/* Bottom-left caption band: story + control hint, kept out of the play area */}
+      <div id="caption">
+        <div id="story" className={hud.storyText && !tutActive ? 'on' : ''}>
+          {hud.storyText ?? ''}
+        </div>
+        <div id="hint" className={showPlay && hud.showHint && !tutActive ? '' : 'hide'}>
+          <span className="hint-kb">▲▼ climb · E grab crate · I inventory</span>
+          <span className="hint-tc">▲▼ climb · tap the action button</span>
+          <span> · lava rises below</span>
+        </div>
       </div>
 
       {/* Title screen overlay */}
