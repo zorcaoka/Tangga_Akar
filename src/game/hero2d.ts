@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep01 } from './constants';
 import type { HeroPoseInput } from './types';
+import { isReducedMotion } from './prefs';
 
 // Skala dunia (input/output pose, ukuran sprite di layar) tetap 1.2. Kanvas raster CPU diperkecil
 // sebesar HERO_RES agar biaya per frame turun ~44% (ukuran tampil dijaga lewat HERO_WORLD_W/H).
@@ -30,7 +31,21 @@ const TURN_GAP_RANGE = 7;
 const TURN_DUR_MIN = 1.8;
 const TURN_DUR_RANGE = 0.8;
 
-const IDLE_RASTER_EVERY = 3; // saat diam & tenang, raster ulang tiap N frame
+const IDLE_RASTER_EVERY = 3;
+
+// Jejak ayunan palu: digambar SETELAH outline sebagai garis 1px putih di piksel transparan saja,
+// agar tetap tipis & tajam (tidak menggumpal oleh outline).
+const smear = { on: false, gx: 0, gy: 0, ha: 0, k: 0 };
+
+function plotAir(x: number, y: number): void {
+  const [px, py] = xfp(x * HERO_SCALE, y * HERO_SCALE);
+  const rx = Math.round(HERO_AX + px);
+  const ry = Math.round(HERO_AY - py);
+  if (rx < 0 || ry < 0 || rx >= HERO_W || ry >= HERO_H) return;
+  const j = (HERO_H - 1 - ry) * HERO_W + rx;
+  if (buf[j * 4 + 3] !== 0) return;
+  buf[j * 4] = buf[j * 4 + 1] = buf[j * 4 + 2] = buf[j * 4 + 3] = 255;
+} // saat diam & tenang, raster ulang tiap N frame
 
 const buf = new Uint8Array(HERO_W * HERO_H * 4);
 const idb = new Uint16Array(HERO_W * HERO_H);
@@ -906,6 +921,8 @@ export class Hero2D {
     const swT = c.swing ?? null;
     const swW = swT === null ? 0 : swT < 0.45 ? 1 : 1 - smoothstep01((swT - 0.45) / 0.25);
     const swR = swT === null ? 0 : smoothstep01(Math.min(1, swT / 0.22));
+    // Bobot hantaman: badan condong & pinggul turun sesaat setelah palu mengenai batu.
+    const swImp = swT === null || swT >= 0.24 ? 0 : 1 - smoothstep01(swT / 0.24);
 
     let env = 0;
     if (!moving) {
@@ -1259,6 +1276,7 @@ export class Hero2D {
       Math.min(want, capY) -
       8 * hit -
       27 * cr -
+      5 * swImp -
       5 * wob * (load ? 1 : 0) -
       7 * dz * (0.5 + 0.5 * Math.sin(t * 3.2)) +
       Math.sin(t * 2.1) * 0.6;
@@ -1300,6 +1318,7 @@ export class Hero2D {
       0.008 * wt -
       tr * 0.6 +
       0.5 * cr +
+      0.22 * swImp +
       Math.sin(t * 3.2) * 0.08 * dz;
     if (F) {
       lean =
@@ -1510,7 +1529,7 @@ export class Hero2D {
 
     if (swW > 0.01) {
       const strike = TP(34, 14);
-      const raised = TP(-3, 80);
+      const raised = TP(-12, 74);
       const hx = lerp(strike[0], raised[0], swR);
       const hy = lerp(strike[1], raised[1], swR);
       tN = [lerp(tN[0], hx + 2, swW), lerp(tN[1], hy + 1, swW)];
@@ -1598,6 +1617,7 @@ export class Hero2D {
       !F &&
       !E &&
       hit <= 0.01 &&
+      swW <= 0.01 &&
       dz <= 0.01 &&
       Math.abs(tr) < 0.04 &&
       (preferLowRate || load === 0);
@@ -1611,6 +1631,7 @@ export class Hero2D {
     // =============== 1-BIT RASTER PASS ===============
     buf.fill(0);
     idb.fill(0);
+    smear.on = false;
     cid = 0;
     gmap.clear();
 
@@ -1893,7 +1914,7 @@ export class Hero2D {
 
     // Palu di tangan (digambar sebelum lengan agar tangan menutup gagangnya).
     if (swW > 0.05) {
-      const ha = lerp(-0.45, 2.1, swR);
+      const ha = lerp(-0.45, 2.45, swR);
       const dx = Math.cos(ha);
       const dy = Math.sin(ha);
       const gx = (hN[0] + hF[0]) / 2;
@@ -1902,6 +1923,13 @@ export class Hero2D {
       const cx2 = gx + dx * 22;
       const cy2 = gy + dy * 22;
       cap(cx2 - -dy * 6, cy2 - dx * 6, cx2 + -dy * 6, cy2 + dx * 6, 4.4, 4.4, 0.92, { flat: 1 });
+      if (swT !== null && swT < 0.16) {
+        smear.on = true;
+        smear.gx = gx;
+        smear.gy = gy;
+        smear.ha = ha;
+        smear.k = 1 - swT / 0.16;
+      }
     }
 
     // 7. Arms with wide flaring tattered sleeves (far then near)
@@ -2170,6 +2198,27 @@ export class Hero2D {
         const p = j * 4;
         buf[p] = buf[p + 1] = buf[p + 2] = 255;
         buf[p + 3] = 255;
+      }
+    }
+
+    if (smear.on && !isReducedMotion()) {
+      // Busur kecepatan di belakang kepala palu + garis kejut di titik pukul.
+      const { gx, gy, ha, k } = smear;
+      for (let a = 0; a < 3; a++) {
+        const rr = 25 + a * 4.5;
+        const span = (2.1 - a * 0.45) * k;
+        const st = 0.9 / (rr * HERO_SCALE);
+        for (let u = 0.32 + a * 0.08; u < 0.32 + span; u += st) {
+          plotAir(gx + Math.cos(ha + u) * rr, gy + Math.sin(ha + u) * rr);
+        }
+      }
+      if (k > 0.4) {
+        const hx = gx + Math.cos(ha) * 22;
+        const hy = gy + Math.sin(ha) * 22;
+        for (let r = 0; r < 5; r++) {
+          const a3 = ha - 1.1 + r * 0.55;
+          for (let d = 9; d < 9 + 9 * k; d += 0.8) plotAir(hx + Math.cos(a3) * d, hy + Math.sin(a3) * d);
+        }
       }
     }
 
