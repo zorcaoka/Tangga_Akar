@@ -94,3 +94,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.13 [hero] lantern gets a Bayer-dithered glow halo with gentle flame flicker (static under reduce-motion) (judge: NEW won 3 hero scenes, 3 ties)
 - V3.0.14 [perf] hero CPU raster ~6x cheaper (ink/outline limited to dirty box, scanline polygon fill), pixel-identical output (judge: TIE 34 scenes, no visual change; 18.5 -> 3.1 ms/raster)
 - V3.0.15 [gameplay] per-run layout: rocks, ore veins, chasms and cliff lengths reshuffle each run from the run seed (daily = date seed); headless bot/sim in tools/loop/sim (judge: NEW won; layouts 24/24 distinct vs 1/24, balance unchanged)
+- V3.0.16 [hero] heavy loads show: knees bend, torso pitches forward, head bows, heavier breathing (judge: NEW won 2/2 load poses, rest tie)

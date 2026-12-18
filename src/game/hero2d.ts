@@ -931,6 +931,8 @@ export class Hero2D {
     const dz = c.dizzy;
     const wob = Math.min(1.3, Math.abs(tr) / 0.45);
     const wt = c.weight || load;
+    // Beban berat terasa di badan: lutut menekuk, badan membungkuk, kepala tertunduk, napas berat.
+    const heavy = load > 0 && !F ? smoothstep01(clamp((wt - 1.5) / 9, 0, 1)) : 0;
     let cr = 0;
     if (pk) {
       const p = pk.p;
@@ -1305,6 +1307,7 @@ export class Hero2D {
       27 * cr -
       5 * swImp -
       5 * wob * (load ? 1 : 0) -
+      10 * heavy -
       7 * dz * (0.5 + 0.5 * Math.sin(t * 3.2)) +
       Math.sin(t * 2.1) * 0.6;
 
@@ -1342,7 +1345,8 @@ export class Hero2D {
       0.4 * hit -
       (this.act === 'look' ? 0.1 * env : 0) +
       Math.sin(t * 1.1) * 0.01 +
-      0.008 * wt -
+      0.008 * wt +
+      0.22 * heavy -
       tr * 0.6 +
       0.5 * cr +
       0.22 * swImp +
@@ -1383,17 +1387,19 @@ export class Hero2D {
       return [hip[0] + rx, hip[1] + ry];
     };
     const tiredK = clamp(c.tired ?? 0, 0, 1);
-    const breath = Math.round(Math.sin(t * (2.1 + tiredK * 3.4)) * (0.9 + tiredK * 1.6));
+    const breath = Math.round(
+      Math.sin(t * (2.1 + tiredK * 3.4 + heavy * 1.2)) * (0.9 + tiredK * 1.6 + heavy * 0.9),
+    );
     const sh = TP(0, 42 + breath);
     const neck = TP(2, 44 + breath);
-    const headStab = lean * 0.34 * (1 - fw) * (1 - hb);
+    const headStab = lean * 0.34 * (1 - fw) * (1 - hb) * (1 - 0.7 * heavy);
     const phi = pa + headStab + headUp * 0.6;
     const headOff = rot(3, 13, phi);
     const headShiftOff = rot(headShift * 4.5, -Math.abs(headShift) * 0.5, phi);
     const dizzyOff = rot(Math.sin(t * 3.2 + 1) * 3 * dz, 0, pa);
     const hc: [number, number] = [
       Math.round(neck[0] + headOff[0] + headShiftOff[0] + dizzyOff[0]),
-      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1] - tiredK * 2.5 - limpK * 6),
+      Math.round(neck[1] + headOff[1] + headShiftOff[1] + dizzyOff[1] - tiredK * 2.5 - limpK * 6 - heavy * 3),
     ];
     const HP = (u: number, v: number): [number, number] => {
       const [x, y] = rot(u, v, phi);

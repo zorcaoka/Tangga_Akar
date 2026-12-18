@@ -31,7 +31,8 @@ import type {
 // V3.0.13 [hero] halo lentera dither Bayer 4x4 yang berkedip pelan (statis bila reduce-motion)
 // V3.0.14 [perf] raster hero ~6x lebih murah di CPU (outline/ink hanya di kotak kotor, poligon scanline), piksel identik
 // V3.0.15 [gameplay] tata letak per run: batu/tambang/jurang/panjang tebing diacak dari seed run (harian: seed tanggal)
-export const GAME_VERSION = 'V3.0.15';
+// V3.0.16 [hero] beban berat: lutut menekuk, badan membungkuk, kepala tertunduk, napas berat
+export const GAME_VERSION = 'V3.0.16';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
