@@ -622,10 +622,21 @@ export default function App() {
       40,
       Math.max(40, vw - 40),
     );
-    const ringY = clamp(overlay.mineY, ringMinY, Math.max(ringMinY, vh - 150));
+    let ringY = clamp(overlay.mineY, ringMinY, Math.max(ringMinY, vh - 150));
+    // Still on top of the hero's body (big hero on phones)? Step it beside the hero, toward the roomier side.
+    let ringXSafe = ringX;
+    const heroGap = isCompact ? 96 : 84;
+    if (Math.abs(ringXSafe - overlay.heroX) < heroGap) {
+      const side = overlay.heroX < vw * 0.5 ? 1 : -1;
+      ringXSafe = clamp(overlay.heroX + side * heroGap, 40, Math.max(40, vw - 40));
+      if (Math.abs(ringXSafe - overlay.heroX) < heroGap - 8) {
+        ringXSafe = clamp(overlay.heroX - side * heroGap, 40, Math.max(40, vw - 40));
+      }
+      ringY = Math.max(ringY, ringMinY);
+    }
     if (ring) {
       if (ringOn) {
-        ring.style.left = `${ringX.toFixed(1)}px`;
+        ring.style.left = `${ringXSafe.toFixed(1)}px`;
         ring.style.top = `${ringY.toFixed(1)}px`;
       }
       if (ring.classList.contains('hide') === ringOn) ring.classList.toggle('hide', !ringOn);
@@ -637,7 +648,7 @@ export default function App() {
       const on = isPlaying && overlay.oreTipOn;
       if (on) {
         if (ringOn) {
-          oreEl.style.left = `${clamp(ringX, 90, Math.max(90, vw - 90)).toFixed(1)}px`;
+          oreEl.style.left = `${clamp(ringXSafe, 90, Math.max(90, vw - 90)).toFixed(1)}px`;
           oreEl.style.top = `${(ringY + 38).toFixed(1)}px`;
         } else {
           oreEl.style.left = `${clamp(overlay.oreTipX, 110, Math.max(110, vw - 110)).toFixed(1)}px`;

@@ -3397,3 +3397,6 @@ html.reduce-motion #gameover .box { animation: none; }
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
+
+/* ===== UI lane: docked ore label stays a compact one-liner ===== */
+#oreTip.dock { white-space: pre; max-width: none; font-size: 9px; line-height: 1.3; }
