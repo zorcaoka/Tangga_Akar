@@ -460,6 +460,20 @@ export class WorldManager {
       }
     }
 
+    // Shallow Roots (anak tangga 1-30): rambut akar halus menjuntai rapat dari bibir luar tangga,
+    // tirai akar tanah yang tersentuh cahaya lentera. Rng terpisah.
+    const sr = rngFor(c * 149 + 41);
+    for (let i = c * SPT; i < (c + 1) * SPT; i++) {
+      if (i < 1 || i > 30 || isGapStep(i) || isCliffStep(i)) continue;
+      const a = stepAngle(i);
+      const top = (i + 1) * STEP_H;
+      const n = 3 + ((sr() * 4) | 0);
+      for (let k = 0; k < n; k++) {
+        const p = polar(4.3 + sr() * 1.3, a + (sr() - 0.5) * DT * 0.8, top - 0.55);
+        hangingPlant(barkG, barkG, barkG, p, 1.5 + sr() * 2.5, 0.045 + sr() * 0.03, sr, false, false);
+      }
+    }
+
     // Whispering Root (anak tangga 61-90): akar melengkung dari batang di atas kepala, melintasi jalur,
     // lalu menjuntai di luar tepi tangga: terowongan akar yang membingkai tangga. Rng terpisah.
     const wr = rngFor(c * 131 + 29);
