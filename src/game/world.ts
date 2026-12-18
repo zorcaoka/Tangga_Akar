@@ -460,6 +460,27 @@ export class WorldManager {
       }
     }
 
+    // Whispering Root (anak tangga 61-90): akar melengkung dari batang di atas kepala, melintasi jalur,
+    // lalu menjuntai di luar tepi tangga: terowongan akar yang membingkai tangga. Rng terpisah.
+    const wr = rngFor(c * 131 + 29);
+    for (let i = c * SPT; i < (c + 1) * SPT; i++) {
+      if (i < 61 || i > 90 || isGapStep(i)) continue;
+      if (wr() > 0.5) continue;
+      const a = stepAngle(i) + (wr() - 0.5) * DT * 0.5;
+      const top = (i + 1) * STEP_H;
+      const hy = top + 2.6 + wr() * 0.7;
+      const drop = 1.6 + wr() * 2.4;
+      const pts = [
+        polar(trunkRadius(hy + 0.6) * 0.9, a - 0.1, hy + 0.7),
+        polar(2.6, a - 0.04, hy + 0.15),
+        polar(4.2, a, hy),
+        polar(5.7, a + 0.03, hy - 0.4),
+        polar(6.3 + wr() * 0.4, a + 0.05, hy - 0.4 - drop * 0.5),
+        polar(6.4 + wr() * 0.5, a + 0.06, hy - 0.4 - drop),
+      ];
+      barkG.push(taperTube(pts, 0.17 + wr() * 0.07, 0.02, 30, 6, 0.22));
+    }
+
     // Old Tower (anak tangga 91+): pagar batu tua di tepi luar tangga, tiang berirama dengan sebagian
     // patah, menegaskan tepi jalur dan memberi zona ini rupa bangunan. Rng terpisah.
     const bal = rngFor(c * 113 + 17);
