@@ -2000,17 +2000,20 @@ export class GameSimulation {
     const full = tg.kind === 'rock' ? this.rockHpMax(tg.n) : ORE_SPECS[oreKind(tg.n)].hp;
     const left = (map.get(tg.n) ?? full) - dmg;
     this.lastHit = { kind: tg.kind, n: tg.n, seq: this.lastHit.seq + 1, broke: left <= 0, t: 0 };
-    this.addTrauma(0.05);
+    this.addTrauma(0.12);
     if (left > 0) {
       map.set(tg.n, left);
       this.audio.playHammerHit(tg.kind, false, tg.kind === 'ore' ? oreKind(tg.n) : 'crystal');
+      this.addHitStop(28);
+      vibrate(HAPTIC.hit);
       this.hudDirty = true;
       return;
     }
     map.delete(tg.n);
     this.audio.playHammerHit(tg.kind, true, tg.kind === 'ore' ? oreKind(tg.n) : 'crystal');
-    this.addTrauma(0.3);
-    this.addHitStop(60);
+    vibrate(HAPTIC.smash);
+    this.addTrauma(0.38);
+    this.addHitStop(90);
     if (tg.kind === 'rock') {
       this.rocksDone.add(tg.n);
       this.addLog(`${ROCK_MATERIALS[rockTier(tg.n)].name} rock shattered! The way is open.`);

@@ -25,7 +25,7 @@ P
 (cd "$TMP" && setsid npx vite preview --port "$PORT" --strictPort >/dev/null 2>&1 & echo $! > "$TMP/.pid")
 sleep 0.3
 PGID="$(cat "$TMP/.pid")"
-trap 'kill -- -"$PGID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+trap 'kill -- -"$PGID" 2>/dev/null || true; pkill -f "vite preview --port $PORT " 2>/dev/null || true; rm -rf "$TMP"' EXIT
 for i in $(seq 1 30); do curl -s -o /dev/null "http://localhost:$PORT/" && break; sleep 0.5; done
 mkdir -p "$OUT"
 NODE_PATH="$(npm root -g)" node "$ROOT/tools/loop/shots.cjs" "http://localhost:$PORT/" "$OUT"

@@ -6,6 +6,8 @@ export const HAPTIC = {
   fall: [40, 30, 60], // jatuh dimulai
   gameOver: [80, 40, 120],
   pick: 8, // ambil peti
+  hit: 12, // palu kena batu/tambang
+  smash: [28, 24, 55], // batu pecah / tambang lepas
 } as const;
 
 let lastCall: number | number[] | null = null; // untuk uji

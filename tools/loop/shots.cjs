@@ -11,6 +11,27 @@ const SCENES = [
   ['06-station', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('station'); }); }],
   ['07-gameover', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 30); __eng.dev('gameover'); }); }],
 ];
+// Urutan frame (gerak) untuk juri: beberapa screenshot berturut-turut setelah satu aksi, hanya desktop.
+const SEQS = [
+  ['s1-smash', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('rockTp'); __eng.camSmooth.init = false; }); await p.waitForTimeout(900);
+    await p.evaluate(() => { const t = __sim.hammerTarget(); if (t) __sim.rockHp.set(t.n, 1); __sim.hammerHit(); }); }],
+  ['s2-hit', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('rockTp', 4); __eng.camSmooth.init = false; }); await p.waitForTimeout(900);
+    await p.evaluate(() => { __sim.hammerHit(); }); }],
+  ['s3-fall', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 60); __eng.camSmooth.init = false; }); await p.waitForTimeout(700);
+    await p.evaluate(() => { __eng.dev('fall'); }); }],
+  ['s4-lava', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 140); __eng.dev('lavaClose'); __eng.camSmooth.init = false; }); await p.waitForTimeout(600);
+    await p.evaluate(() => { __sim.lavaStep = __sim.idx + 0.5; }); await p.waitForTimeout(60); }],
+];
+const SEQ_FRAMES = 5;
+async function load(p) {
+  for (let i = 0; ; i++) {
+    try {
+      await p.goto(url + '?seed=1');
+      await p.waitForFunction(() => window.__sim, null, { timeout: 30000 });
+      return;
+    } catch (e) { if (i >= 2) throw e; }
+  }
+}
 async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTimeout(ms); await p.keyboard.up(key); }
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -21,8 +42,7 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
       await p.addInitScript(() => { try { localStorage.setItem('tangga-akar-tutorial-done', '1'); } catch (e) {} });
       const errs = [];
       p.on('pageerror', (e) => errs.push(String(e)));
-      await p.goto(url + '?seed=1');
-      await p.waitForFunction(() => window.__sim, null, { timeout: 15000 });
+      await load(p);
       await p.waitForTimeout(1200);
       try { await fn(p); } catch (e) { errs.push('scene: ' + e); }
       await p.waitForTimeout(900);
@@ -37,6 +57,21 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
       if (errs.length) metrics[`${tag}-${name}-errors`] = errs;
       await p.close();
     }
+  }
+  for (const [name, fn] of SEQS) {
+    const p = await b.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
+    await p.addInitScript(() => { try { localStorage.setItem('tangga-akar-tutorial-done', '1'); } catch (e) {} });
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    await load(p);
+    await p.waitForTimeout(1200);
+    try { await fn(p); } catch (e) { errs.push('seq: ' + e); }
+    for (let i = 1; i <= SEQ_FRAMES; i++) {
+      await p.screenshot({ path: `${out}/seq-${name}-f${i}.png` });
+      await p.waitForTimeout(40);
+    }
+    if (errs.length) metrics[`seq-${name}-errors`] = errs;
+    await p.close();
   }
   require('fs').writeFileSync(`${out}/metrics.json`, JSON.stringify(metrics, null, 1));
   console.log(JSON.stringify(metrics));

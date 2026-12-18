@@ -24,6 +24,20 @@ interface RockView {
 }
 
 const DEBRIS_N = 18;
+const PUFF_N = 8;
+
+// Tekstur procedural kecil untuk efek benturan (bintang kilat, cincin kejut, kepulan debu).
+function fxTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 64): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (g) draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  return t;
+}
 
 // Tampilan batu penghalang, simpul tambang di dinding pohon, palu, dan serpihan. Mesh dibuat hanya
 // untuk yang dekat pemain. Tanpa alokasi per frame kecuali saat kejadian (batu/simpul muncul).
@@ -45,6 +59,45 @@ export class RockField {
   private readonly debris: THREE.Mesh[] = [];
   private readonly debrisVel: THREE.Vector3[] = [];
   private readonly debrisLife: number[] = [];
+  private readonly starTex = fxTexture((g, n) => {
+    const c = n / 2;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    const spikes = 9;
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2 + 0.2;
+      const r = i % 2 === 0 ? c * (0.62 + ((i * 37) % 5) * 0.09) : c * 0.2;
+      g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fill();
+  });
+  private readonly ringTex = fxTexture((g, n) => {
+    g.strokeStyle = '#fff';
+    g.lineWidth = n * 0.07;
+    g.beginPath();
+    g.arc(n / 2, n / 2, n * 0.43, 0, Math.PI * 2);
+    g.stroke();
+  });
+  private readonly puffTex = fxTexture((g, n) => {
+    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0.6)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, n, n);
+  }, 32);
+  private readonly starMat = new THREE.SpriteMaterial({ map: this.starTex, depthTest: false, transparent: true });
+  private readonly ringMat = new THREE.SpriteMaterial({ map: this.ringTex, depthTest: false, transparent: true });
+  private readonly puffMat = new THREE.SpriteMaterial({ map: this.puffTex, color: 0xc8c4bc, depthWrite: false, transparent: true });
+  private readonly star = new THREE.Sprite(this.starMat);
+  private readonly ring = new THREE.Sprite(this.ringMat);
+  private readonly puffs: THREE.Sprite[] = [];
+  private readonly puffVel: THREE.Vector3[] = [];
+  private readonly puffLife: number[] = [];
+  private readonly puffMax: number[] = [];
+  private fxT = 99; // waktu sejak benturan terakhir (efek kilat)
+  private fxBig = false;
   private lastIdx = -9999;
   private lastSeq = 0;
   private swingT = 99;
@@ -74,6 +127,23 @@ export class RockField {
       this.debris.push(m);
       this.debrisVel.push(new THREE.Vector3());
       this.debrisLife.push(0);
+    }
+    for (const sp of [this.star, this.ring]) {
+      sp.visible = false;
+      sp.renderOrder = 60;
+      sp.frustumCulled = false;
+      scene.add(sp);
+    }
+    for (let i = 0; i < PUFF_N; i++) {
+      const sp = new THREE.Sprite(this.puffMat);
+      sp.visible = false;
+      sp.frustumCulled = false;
+      sp.renderOrder = 49;
+      scene.add(sp);
+      this.puffs.push(sp);
+      this.puffVel.push(new THREE.Vector3());
+      this.puffLife.push(0);
+      this.puffMax.push(1);
     }
   }
 
@@ -176,6 +246,7 @@ export class RockField {
         const ore = hit.kind === 'ore' ? oreKind(hit.n) : null;
         // Tiap pukulan melontarkan beberapa serpihan kecil; pecah total = semburan penuh.
         this.burst(v, mat, ore, hit.broke ? DEBRIS_N : this.reduce ? 2 : 5, !hit.broke);
+        this.impact(v, hit.broke);
       }
     }
     // Batu/simpul yang sudah hancur dihapus (saat run diulang, dibangun lagi lewat idx berubah).
@@ -186,7 +257,11 @@ export class RockField {
         const left = (v.kind === 'rock' ? sim.rockHp.get(v.n) : sim.oreHp.get(v.n)) ?? v.full;
         const f = Math.max(0.12, left / v.full);
         const sc = v.kind === 'rock' ? 0.55 + 0.45 * f : 0.7 + 0.3 * f;
-        v.group.scale.setScalar(sc);
+        // Squash: tertekan ke bawah dan melebar sesaat setelah dihantam, lalu memantul kembali.
+        const hitMe = hit.n === v.n && (hit.kind === 'rock') === (v.kind === 'rock');
+        const q = hitMe && hit.t < 0.18 && !this.reduce ? 1 - hit.t / 0.18 : 0;
+        const k = q * q * Math.cos(hit.t * 26);
+        v.group.scale.set(sc * (1 + 0.14 * k), sc * (1 - 0.2 * k), sc * (1 + 0.14 * k));
         // Getar singkat tepat setelah kena palu.
         const recent = hit.n === v.n && (hit.kind === 'rock') === (v.kind === 'rock') && hit.t < 0.14 && !this.reduce;
         const sh = recent ? Math.sin(hit.t * 90) * 0.05 * (1 - hit.t / 0.14) : 0;
@@ -198,6 +273,74 @@ export class RockField {
 
     this.updateHammer(dt);
     this.updateDebris(dt);
+    this.updateImpact(dt);
+  }
+
+  // Titik benturan: sisi batu yang menghadap pemain (batu) / muka simpul (tambang).
+  private impact(v: RockView, big: boolean): void {
+    const tx = v.kind === 'rock' ? -Math.sin(v.ang) : Math.cos(v.ang);
+    const tz = v.kind === 'rock' ? Math.cos(v.ang) : Math.sin(v.ang);
+    const px = v.base.x - (v.kind === 'rock' ? tx * 0.55 : -tx * 0.25);
+    const pz = v.base.z - (v.kind === 'rock' ? tz * 0.55 : -tz * 0.25);
+    const py = v.base.y + (v.kind === 'rock' ? 0.75 : 0.1);
+    this.fxT = 0;
+    this.fxBig = big;
+    this.star.position.set(px, py, pz);
+    this.ring.position.set(px, py, pz);
+    this.star.material.rotation = Math.random() * Math.PI;
+    const n = big ? PUFF_N : this.reduce ? 0 : 2;
+    let used = 0;
+    for (let i = 0; i < PUFF_N && used < n; i++) {
+      if (this.puffLife[i] > 0) continue;
+      const a = (used / Math.max(1, n)) * Math.PI * 2 + Math.random() * 0.6;
+      const sp = big ? 1.1 + Math.random() * 0.9 : 0.6;
+      this.puffs[i].position.set(px, (big ? v.base.y + 0.15 : py) + Math.random() * 0.2, pz);
+      this.puffVel[i].set(Math.cos(a) * sp, (big ? 0.35 : 0.6) + Math.random() * 0.4, Math.sin(a) * sp);
+      const life = (big ? 0.7 : 0.35) + Math.random() * 0.25;
+      this.puffLife[i] = life;
+      this.puffMax[i] = life;
+      this.puffs[i].visible = true;
+      used++;
+    }
+  }
+
+  private updateImpact(dt: number): void {
+    if (this.fxT < 99) this.fxT += dt;
+    // Kilat bintang: 2-3 frame penuh lalu menciut (impact frame). Reduce-motion: kecil & tanpa cincin.
+    const flashDur = this.fxBig ? 0.13 : 0.075;
+    if (this.fxT < flashDur) {
+      const u = this.fxT / flashDur;
+      const base = this.fxBig ? 1.9 : 0.95;
+      const s = (this.reduce ? 0.6 : 1) * base * (u < 0.35 ? 1 : 1 - (u - 0.35) / 0.65 * 0.85);
+      this.star.scale.set(s, s, 1);
+      this.star.visible = true;
+    } else this.star.visible = false;
+    const ringDur = 0.26;
+    if (this.fxBig && !this.reduce && this.fxT < ringDur) {
+      const u = this.fxT / ringDur;
+      const s = 0.7 + 2.4 * (1 - (1 - u) * (1 - u));
+      this.ring.scale.set(s, s, 1);
+      this.ringMat.opacity = 1 - u * u;
+      this.ring.visible = true;
+    } else this.ring.visible = false;
+    for (let i = 0; i < PUFF_N; i++) {
+      if (this.puffLife[i] <= 0) continue;
+      this.puffLife[i] -= dt;
+      const sp = this.puffs[i];
+      if (this.puffLife[i] <= 0) {
+        sp.visible = false;
+        continue;
+      }
+      const u = 1 - this.puffLife[i] / this.puffMax[i];
+      const damp = Math.exp(-dt * 4);
+      this.puffVel[i].x *= damp;
+      this.puffVel[i].z *= damp;
+      this.puffVel[i].y = this.puffVel[i].y * damp + 0.25 * dt;
+      sp.position.addScaledVector(this.puffVel[i], dt);
+      const tail = u > 0.7 ? (1 - u) / 0.3 : 1; // kepulan menipis di akhir
+      const s = ((this.fxBig ? 0.55 : 0.35) + u * (this.fxBig ? 1.1 : 0.5)) * tail;
+      sp.scale.set(s, s, 1);
+    }
   }
 
   private updateHammer(dt: number): void {
@@ -275,6 +418,9 @@ export class RockField {
     this.views.clear();
     this.scene.remove(this.hammer);
     for (const d of this.debris) this.scene.remove(d);
+    this.scene.remove(this.star, this.ring, ...this.puffs);
+    for (const m of [this.starMat, this.ringMat, this.puffMat]) m.dispose();
+    for (const t of [this.starTex, this.ringTex, this.puffTex]) t.dispose();
     this.rockGeo.dispose();
     this.crystalGeo.dispose();
     this.lumpGeo.dispose();
