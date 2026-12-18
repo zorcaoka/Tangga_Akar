@@ -96,6 +96,11 @@ export interface GameEngineCallbacks {
 
 // Jeda minimum antar frame di perangkat sentuh (~30 FPS pada layar 60 Hz, dengan toleransi jitter rAF).
 const MOBILE_FRAME_MIN_MS = 28;
+// Kualitas adaptif (lihat sampleFrameBudget).
+const PERF_WARMUP_FRAMES = 120;
+const PERF_WINDOW_FRAMES = 60;
+const PERF_SLOW_RATIO = 1.3; // rata-rata jeda > 1.3x target -> mode hemat
+const PERF_FAST_RATIO = 1.1; // < 1.1x target selama beberapa jendela -> kembali normal
 
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -182,6 +187,14 @@ export class GameEngine {
   private frameId = 0;
   private disposed = false;
   private shadowCounter = 0;
+  private shadowThin = false;
+  // Kualitas adaptif: true bila rata-rata jeda frame jauh di atas target (HP 30 FPS / lainnya 60 FPS).
+  private perfSlow = false;
+  private perfAcc = 0;
+  private perfN = 0;
+  private perfFrames = 0;
+  private perfFastRuns = 0;
+  private perfFastNeeded = 2;
   private lastShadowStepId = -1;
   private needsInitialShadow = true;
   private trauma = 0;
@@ -412,6 +425,37 @@ void main(){
     }
   }
 
+  // Ukur jeda frame nyata saat bermain (jendela 60 frame). Bila jauh di atas target, kurangi update peta
+  // bayangan; kembali normal setelah beberapa jendela cepat berturut-turut (backoff mencegah bolak-balik).
+  private sampleFrameBudget(rawDt: number): void {
+    if (this.isSoftwareGl || this.disposed || document.hidden || this.sim.flow !== 'playing') {
+      this.perfAcc = 0;
+      this.perfN = 0;
+      return;
+    }
+    if (++this.perfFrames < PERF_WARMUP_FRAMES) return;
+    this.perfAcc += Math.min(rawDt, 0.2);
+    if (++this.perfN < PERF_WINDOW_FRAMES) return;
+    const avg = this.perfAcc / this.perfN;
+    this.perfAcc = 0;
+    this.perfN = 0;
+    const target = this.capFps ? 1 / 30 : 1 / 60;
+    if (!this.perfSlow) {
+      if (avg > target * PERF_SLOW_RATIO) {
+        this.perfSlow = true;
+        this.perfFastRuns = 0;
+      }
+    } else if (avg < target * PERF_FAST_RATIO) {
+      if (++this.perfFastRuns >= this.perfFastNeeded) {
+        this.perfSlow = false;
+        this.perfFastRuns = 0;
+        this.perfFastNeeded = Math.min(16, this.perfFastNeeded * 2);
+      }
+    } else {
+      this.perfFastRuns = 0;
+    }
+  }
+
   // Deteksi perangkat sentuh utama (HP/tablet): pointer kasar tanpa hover.
   private readonly capFps: boolean =
     typeof window !== 'undefined' &&
@@ -611,9 +655,13 @@ void main(){
       this.renderer.shadowMap.needsUpdate = true;
     } else if (activeDt > 0) {
       const armActive = this.cyclops.armPhase !== 'idle';
-      const stepMoved = this.sim.stepId !== this.lastShadowStepId || this.sim.prog < 1;
-      const cadence = this.isSoftwareGl ? 4 : 2;
-      if (stepMoved || armActive || this.shadowCounter++ % cadence === 0) {
+      const newStep = this.sim.stepId !== this.lastShadowStepId;
+      const moving = this.sim.prog < 1;
+      // Perangkat yang tertinggal dari target FPS: peta bayangan kubus (6 render adegan) saat melangkah
+      // cukup tiap frame kedua, dan saat diam tiap frame keempat. Langkah baru & tangan Cyclops tetap segera.
+      const thin = this.perfSlow && !newStep && !armActive && (this.shadowThin = !this.shadowThin);
+      const cadence = this.isSoftwareGl || this.perfSlow ? 4 : 2;
+      if (!thin && (newStep || moving || armActive || this.shadowCounter++ % cadence === 0)) {
         this.renderer.shadowMap.needsUpdate = true;
       }
       this.lastShadowStepId = this.sim.stepId;
@@ -1055,6 +1103,7 @@ void main(){
 
     const rawDt = this.clock.getDelta();
     this.sampleDynamicResolution(rawDt);
+    this.sampleFrameBudget(rawDt);
     if (this.sim.pendingTrauma > 0) {
       this.trauma = Math.min(1, this.trauma + this.sim.pendingTrauma);
       this.sim.pendingTrauma = 0;
