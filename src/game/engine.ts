@@ -96,6 +96,8 @@ export interface GameEngineCallbacks {
 
 // Jeda minimum antar frame di perangkat sentuh (~30 FPS pada layar 60 Hz, dengan toleransi jitter rAF).
 const MOBILE_FRAME_MIN_MS = 28;
+// Jumlah interval rAF (median) untuk menaksir refresh rate layar non-sentuh.
+const RAF_SAMPLE_FRAMES = 61;
 // Kualitas adaptif (lihat sampleFrameBudget).
 const PERF_WARMUP_FRAMES = 120;
 const PERF_WINDOW_FRAMES = 60;
@@ -463,6 +465,31 @@ void main(){
     window.matchMedia('(pointer: coarse)').matches &&
     !window.matchMedia('(hover: hover)').matches;
   private lastFrameMs = 0;
+  // Layar refresh tinggi (desktop 120/144/240 Hz): ukur interval rAF di awal, lalu render tiap frame
+  // ke-N agar ~60 FPS (144 Hz -> 72, 120/240 Hz -> 60). 60/75/90 Hz tidak dibatasi.
+  private readonly rafIntervals = new Float32Array(RAF_SAMPLE_FRAMES);
+  private rafSampleN = 0;
+  private lastRafMs = 0;
+  private frameDiv = 1;
+  private frameSkip = 0;
+
+  private skipHighRefresh(): boolean {
+    if (this.rafSampleN < RAF_SAMPLE_FRAMES) {
+      const nowMs = performance.now();
+      const d = nowMs - this.lastRafMs;
+      this.lastRafMs = nowMs;
+      if (d > 0 && d < 100) {
+        this.rafIntervals[this.rafSampleN++] = d;
+        if (this.rafSampleN === RAF_SAMPLE_FRAMES) {
+          this.rafIntervals.sort();
+          const hz = 1000 / this.rafIntervals[RAF_SAMPLE_FRAMES >> 1];
+          this.frameDiv = Math.max(1, Math.floor(hz / 60 + 0.2));
+        }
+      }
+      return false;
+    }
+    return this.frameDiv > 1 && ++this.frameSkip % this.frameDiv !== 0;
+  }
 
   private handleResize = (): void => {
     if (this.disposed) return;
@@ -1099,6 +1126,9 @@ void main(){
         return;
       }
       this.lastFrameMs = nowMs;
+    } else if (!this.isSoftwareGl && this.skipHighRefresh()) {
+      this.scheduleNextTick();
+      return;
     }
 
     const rawDt = this.clock.getDelta();
