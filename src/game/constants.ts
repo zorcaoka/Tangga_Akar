@@ -47,7 +47,8 @@ import type {
 // V3.0.29 [perf] saat dijeda adegan beku dirender ~10 FPS (hemat baterai & panas)
 // V3.0.30 [ui] bilah atas HP tak bertumpuk (♪ ke menu jeda), log hanya 2 baris terbaru tanpa duplikat achievement
 // V3.0.31 [world] Hutan Jamur (31-60): gugus jamur berpendar rapat di tepi tangga & batang; semua jamur berpendar samar
-export const GAME_VERSION = 'V3.0.31';
+// V3.0.32 [ui] modal 1-bit: latar layar-kasa dither ganti redup abu, tombol nonaktif bergaris putus, kotak game over menghantam
+export const GAME_VERSION = 'V3.0.32';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

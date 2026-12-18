@@ -3355,3 +3355,45 @@ html.reduce-motion #title .title-ember { animation: none; }
   #zoneBanner { top: 22%; padding: 4px 12px; border-width: 2px; }
   #zoneBanner b { font-size: 18px; }
 }
+
+/* ===== UI lane: strictly 1-bit modals. Screen-door dither instead of grey dimming. ===== */
+#gameover,
+.modal-backdrop {
+  background-color: transparent;
+  background-image: repeating-conic-gradient(#000 0 75%, transparent 0 100%);
+  background-size: 2px 2px;
+}
+/* Restart is locked for a moment after death: show it as a dashed outline, not a grey fill. */
+#gameover button:disabled {
+  opacity: 1;
+  background: #000;
+  color: #fff;
+  border: 2px dashed #fff;
+}
+#gameover button:not(:disabled):not(.secondary) {
+  box-shadow: 4px 4px 0 #000, 6px 6px 0 #fff;
+}
+#gameover .box {
+  animation: goSlam 0.32s steps(4) both;
+}
+@keyframes goSlam {
+  0% { transform: translateY(-24px); }
+  60% { transform: translateY(4px); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #gameover .box { animation: none; }
+}
+html.reduce-motion #gameover .box { animation: none; }
+/* Disabled buttons in modals: dashed 1-bit outline + dotted text, never grey */
+.modal-backdrop button:disabled,
+#upg .cl:disabled,
+#home .hr-btn:disabled {
+  opacity: 1;
+  background: #000;
+  color: #fff;
+  border: 2px dashed #fff;
+  box-shadow: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
