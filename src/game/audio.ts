@@ -368,33 +368,39 @@ export class AudioEngine {
     }
   }
 
-  // vol 0..1: makin dekat lava, makin keras. Lava ada di bawah, jadi tanpa panning.
+  // vol 0..1 = bahaya: makin dekat lava, gemuruh makin panjang, cerah, dan bergelembung.
+  // Lava ada di bawah, jadi tanpa panning (gelembung saja yang sedikit menyebar).
   public playLavaRumble(vol = 1): void {
-    this.playNoise(0.55, 0.22 * vol, 'lowpass', 95 + Math.random() * 45, 1.4);
+    if (!this.ready()) return;
+    const d = clamp(vol, 0, 1);
+    const len = 1.1 + d * 1.0;
+    // sub bergoyang pelan + gemuruh noise yang cutoff-nya naik bersama bahaya
+    this.tone('sine', 44 + Math.random() * 6, 36, 0, len, 0.11 * (0.45 + 0.55 * d), 0.25);
+    this.burst(0, len, 0.11 * (0.4 + 0.6 * d), 'lowpass', 110 + d * 260 + Math.random() * 40, 1.1, 0.2);
+    // gelembung "blub": jumlah naik dengan bahaya
+    const n = 1 + Math.round(d * 5);
+    for (let i = 0; i < n; i++) {
+      const at = 0.15 + Math.random() * (len - 0.4);
+      const f = 150 + Math.random() * 160;
+      const pan = (Math.random() - 0.5) * 0.6;
+      this.tone('sine', f, f * 0.45, at, 0.09, 0.045 * (0.6 + 0.4 * d), 0.004, pan);
+    }
+    // desis panas hanya saat sangat dekat
+    if (d > 0.6) this.burst(0.1, len * 0.8, 0.025 * (d - 0.4), 'highpass', 3500, 0.5, 0.3);
   }
 
+  // Terbakar: desis menyambar, letupan kecil, lalu dentum rendah yang tenggelam.
   public playLavaBurn(): void {
-    if (this.settings.muted || this.settings.sfxVolume <= 0) return;
-    this.playNoise(0.45, 0.52, 'bandpass', 1100, 0.7);
-    this.playNoise(0.65, 0.48, 'lowpass', 140, 0.9);
-    const ctx = this.unlock();
-    if (!ctx || !this.masterGain) return;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const now = ctx.currentTime;
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.36);
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-    osc.connect(gain).connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.4);
-    osc.onended = () => {
-      osc.disconnect();
-      gain.disconnect();
-    };
+    if (!this.ready()) return;
+    this.burst(0, 0.9, 0.17, 'highpass', 2600, 0.6, 0.01);
+    this.burst(0, 0.5, 0.13, 'bandpass', 900, 0.9, 0.01);
+    this.tone('sawtooth', 150, 40, 0, 0.45, 0.08, 0.005);
+    this.tone('sine', 80, 30, 0, 0.7, 0.18, 0.005);
+    this.burst(0.02, 0.8, 0.16, 'lowpass', 160, 0.9, 0.02);
+    for (let i = 0; i < 6; i++) {
+      const at = 0.05 + Math.random() * 0.6;
+      this.burst(at, 0.02, 0.1 * (1 - i / 8), 'bandpass', 1500 + Math.random() * 3000, 3, 0.001, (Math.random() - 0.5) * 0.7);
+    }
   }
 
   public playShatter(): void {

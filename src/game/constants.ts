@@ -21,7 +21,8 @@ import type {
 // V3.0.3 [hero] jubah belakang & lipatan gelap jadi massa hitam, sisi depan terkena lentera
 // V3.0.4 [audio] langkah kayu: kaki bergantian, ketukan bernada acak, derit sesekali; kerikil pecah lebih hemat
 // V3.0.5 [feel] benturan palu: bintang kilat, cincin kejut, kepulan debu, squash batu, hit-stop pukulan, getar HP; alat seq frame di shots.cjs
-export const GAME_VERSION = 'V3.0.5';
+// V3.0.6 [audio] lava: gemuruh sub panjang, gelembung dan desis naik dengan bahaya; terbakar mendesis
+export const GAME_VERSION = 'V3.0.6';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

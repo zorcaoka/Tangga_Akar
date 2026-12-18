@@ -84,3 +84,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.3 [hero] cloak back/shade folds become a solid black mass, lantern-lit front: volume + light direction (judge: NEW won 3/3 hero scenes)
 - V3.0.4 [audio] wooden footsteps: alternating feet, pitched knock + scuff with variation, occasional rung creak; fewer debris voices (judge: NEW won 2/3 scenes)
 - V3.0.5 [feel] hammer impact frame: starburst flash, shock ring, dust puffs, rock squash, hit-stop + haptics on every hit; seq-* flipbook capture in shots.cjs (judge: NEW won smash+hit seqs, rest TIE)
+- V3.0.6 [audio] lava rumble rises with danger (longer sub, more bubbles, hiss when close), sizzling burn (judge: NEW won 1/2 scenes, verdict NEW)
