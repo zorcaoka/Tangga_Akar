@@ -56,7 +56,7 @@ export interface RunReport {
   rockSecTotal: number; rockSecMax: number; stations: number;
   surges: number; closeCalls: number; meanGap: number; pctTimeCrit: number; pctTimeIdleSafe: number;
   choices: number; choicesPerMin: number; eventGapMean: number; eventGapMax: number;
-  hammerEnd: number; oilOuts: number; firstBurnSec: number;
+  hammerEnd: number; oilOuts: number; darkSec: number; firstBurnSec: number;
   layout: string; // first rock/ore/chasm steps of this run (variety check)
 }
 
@@ -73,7 +73,7 @@ export function playRun(sim: GameSimulation, pol: Policy, seed: number, runNo: n
   let gapSum = 0; let gapN = 0; let critT = 0; let safeT = 0; let oresMined = 0; let prevOres = 0;
   const seenCrate = new Set<number>(); const seenOre = new Set<number>(); const countedOre = new Set<number>(); let choices = 0;
   const events: number[] = []; let lastIdx = 0; let lastMoveT = 0; let end = 'timeout';
-  let pauseT = 0; let oilOuts = 0; let prevOilOut = false; let firstBurn = -1; let prevCargo = 0;
+  let pauseT = 0; let oilOuts = 0; let darkT = 0; let prevOilOut = false; let firstBurn = -1; let prevCargo = 0;
   const ev = () => events.push(t);
 
   while (t < MAX_SEC) {
@@ -83,6 +83,7 @@ export function playRun(sim: GameSimulation, pol: Policy, seed: number, runNo: n
         sim.sellAll();
         if (pol.buyHammer) while (sim.hammerLv < HAMMER_MAX && sim.pts >= HAMMER_LEVELS[sim.hammerLv + 1].price) sim.buyHammer();
         if (pol.buyRope && (sim.items.rope ?? 0) < 1 && sim.pts >= 60) sim.buyItem('rope' as any);
+        if (pol.buyRope && (sim.items.oil ?? 0) < 1 && sim.pts >= 25) sim.buyItem('oil' as any);
         if (sim.offeredContracts.length) choices++;
       }
       stationT += FIXED_DT;
@@ -150,7 +151,7 @@ export function playRun(sim: GameSimulation, pol: Policy, seed: number, runNo: n
     if (sim.tidePhase !== prevTide) { if (sim.tidePhase === 'warn') { surges++; ev(); } prevTide = sim.tidePhase; }
     if (sim.cargo.length > prevCargo) ev();
     prevCargo = sim.cargo.length;
-    const out = sim.oil <= 0; if (out && !prevOilOut) oilOuts++; prevOilOut = out;
+    const out = sim.oil <= 0; if (out && !prevOilOut) oilOuts++; prevOilOut = out; if (out) darkT += FIXED_DT;
     if (sim.idx !== lastIdx) { lastIdx = sim.idx; lastMoveT = t; }
     if (t - lastMoveT > 90 && sim.flow === 'playing') { end = 'stuck'; break; }
   }
@@ -165,7 +166,7 @@ export function playRun(sim: GameSimulation, pol: Policy, seed: number, runNo: n
     meanGap: +(gapSum / Math.max(1, gapN)).toFixed(1), pctTimeCrit: +(100 * critT / t).toFixed(1),
     pctTimeIdleSafe: +(100 * safeT / t).toFixed(1), choices, choicesPerMin: +(choices / (t / 60)).toFixed(2),
     eventGapMean: +(gaps.reduce((a, b) => a + b, 0) / gaps.length).toFixed(1), eventGapMax: +Math.max(...gaps).toFixed(1),
-    hammerEnd: sim.hammerLv, oilOuts, firstBurnSec: +firstBurn.toFixed(1),
+    hammerEnd: sim.hammerLv, oilOuts, darkSec: +darkT.toFixed(1), firstBurnSec: +firstBurn.toFixed(1),
     layout: layoutSig(),
   };
 }

@@ -97,3 +97,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.16 [hero] heavy loads show: knees bend, torso pitches forward, head bows, heavier breathing (judge: NEW won 2/2 load poses, rest tie)
 - V3.0.17 [world] lava surface becomes black crust split by white-hot cracks (no grey dither wash); lava light falls off fast so the scene above stays dark and readable (judge: NEW won 10/18 scenes, 1 loss, 7 ties)
 - V3.0.18 [hero] hammer wind-up held behind the shoulder with a backward counter-lean (anticipation); lantern no longer covered (judge: NEW won the wind-up pose, rest tie)
+- V3.0.19 [gameplay] tighter lava chase: rubber-band from 26 steps (was 42), speed cap creeps up past step 700 (max 1.7) (judge: NEW won; careful idle-safe 45%->6%, runner/greedy can now die, casual run length ~unchanged)

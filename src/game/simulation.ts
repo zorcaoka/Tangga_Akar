@@ -35,7 +35,7 @@ import {
   LAVA_HOP_HEIGHT,
   LAVA_CLOSE_STEPS,
   LAVA_CRIT_STEPS,
-  LAVA_MAX_SPEED,
+  lavaSpeedCap,
   LAVA_STATION_SPEED_MULT,
   ALLY_SPAWN_CHANCE,
   ALLY_BLOCK_STEPS,
@@ -2272,7 +2272,7 @@ export class GameSimulation {
 
     const tier = getAltitudeTier(this.idx);
     const base = Math.min(
-      LAVA_MAX_SPEED,
+      lavaSpeedCap(this.idx),
       LAVA_BASE_SPEED + tier * LAVA_SPEED_PER_TIER + this.idx / LAVA_ALT_SCALE_DIV,
     );
     const balSlow = Math.max(0.75, 1 - BAL_LAVA_SLOW_PER_LEVEL * this.upgrades.bal);

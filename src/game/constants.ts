@@ -34,7 +34,8 @@ import type {
 // V3.0.16 [hero] beban berat: lutut menekuk, badan membungkuk, kepala tertunduk, napas berat
 // V3.0.17 [world] lava: kerak hitam pekat dengan retakan putih (tanpa abu dither), cahaya lava jatuh cepat; pendar lava di shader menguatkan yang terang saja
 // V3.0.18 [hero] palu diangkat ke belakang bahu dengan badan condong ke belakang (antisipasi), lentera tidak tertutup
-export const GAME_VERSION = 'V3.0.18';
+// V3.0.19 [gameplay] lava mengejar lebih rapat (rubber-band 26, dulu 42) + batas kecepatan naik pelan setelah tangga 700 (maks 1,7)
+export const GAME_VERSION = 'V3.0.19';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
@@ -372,8 +373,16 @@ export const LAVA_BASE_SPEED = 0.75; // anak tangga per detik (zona 0)
 export const LAVA_SPEED_PER_TIER = 0.16; // tambahan kecepatan tiap zona ketinggian
 export const LAVA_ALT_SCALE_DIV = 420; // tambahan bertahap sesuai ketinggian
 export const LAVA_MAX_SPEED = 1.28; // batas atas kecepatan dasar (di bawah kecepatan pemain berbeban penuh ±1,74)
+// Deep climb (gameplay V3.0.16, tuned with tools/loop/sim): past LAVA_DEEP_START the speed cap creeps up
+// (+0.05 steps/s per 100 steps, max 1.7) so a long run never becomes safe forever. Stays well below an
+// unloaded climber (1/0.42 = 2.38 steps/s): only stops (crates, rocks, posts) let the lava gain.
+export const LAVA_DEEP_START = 700;
+export const LAVA_DEEP_PER_100 = 0.05;
+export const LAVA_DEEP_MAX = 1.7;
+export const lavaSpeedCap = (idx: number): number =>
+  Math.min(LAVA_DEEP_MAX, LAVA_MAX_SPEED + (Math.max(0, idx - LAVA_DEEP_START) * LAVA_DEEP_PER_100) / 100);
 export const LAVA_STATION_SPEED_MULT = 0.35; // lava melambat saat pemain membuka menu POS
-export const LAVA_RUBBER_DIST = 42; // jika pemain >42 tangga di atas lava, lava ikut mengejar lebih cepat
+export const LAVA_RUBBER_DIST = 26; // jika pemain >26 tangga di atas lava, lava ikut mengejar lebih cepat (V3.0.16: dari 42; jarak aman tak lagi tanpa ancaman)
 export const LAVA_RUBBER_MAX_BONUS = 0.55; // tambahan kecepatan mengejar saat jauh tertinggal
 export const LAVA_CLOSE_STEPS = 16; // jarak mulai tampil peringatan panas/lava
 export const LAVA_CRIT_STEPS = 8; // jarak bahaya kritis (banner berkedip + layar bergetar)

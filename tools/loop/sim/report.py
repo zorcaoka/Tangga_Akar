@@ -3,7 +3,7 @@
 import json, sys, statistics as st
 rows = json.load(open(sys.argv[1]))
 F = ['maxStep','timeSec','burns','coinsEarned','cratesDelivered','oresMined','rocks','rockSecTotal','rockSecMax',
-     'stations','surges','closeCalls','meanGap','pctTimeCrit','pctTimeIdleSafe','choicesPerMin','eventGapMean','eventGapMax','hammerEnd','oilOuts','firstBurnSec']
+     'stations','surges','closeCalls','meanGap','pctTimeCrit','pctTimeIdleSafe','choicesPerMin','eventGapMean','eventGapMax','hammerEnd','oilOuts','darkSec','firstBurnSec']
 out = []
 for pol in dict.fromkeys(r['policy'] for r in rows):
     rs = [r for r in rows if r['policy'] == pol]
@@ -15,7 +15,7 @@ for pol in dict.fromkeys(r['policy'] for r in rows):
     out.append("| metric | mean | p10 | median | p90 |")
     out.append("|---|---|---|---|---|")
     for f in F:
-        v = sorted(r[f] for r in rs)
+        v = sorted(r.get(f, 0) for r in rs)
         q = lambda p: v[min(len(v)-1, int(p*len(v)))]
         out.append(f"| {f} | {st.mean(v):.1f} | {q(.1):.1f} | {st.median(v):.1f} | {q(.9):.1f} |")
     byrun = {}
