@@ -14,8 +14,11 @@ export class AudioEngine {
     filter: BiquadFilterNode;
     gain: GainNode;
     lfo: OscillatorNode;
+    oscC: OscillatorNode;
+    windF: BiquadFilterNode;
   } | null = null;
   private musicSig = '';
+  private nextCreakAt = 0;
   // Detak jantung (P10): dijadwalkan per frame lewat tickHeartbeat.
   private nextBeatAt = 0;
   private hbBpm = 0;
@@ -275,7 +278,7 @@ export class AudioEngine {
   }
 
   // Derit kayu: denyut stick-slip (sawtooth pelan) lewat bandpass sempit, nada melengkung.
-  private creak(at: number, vol: number, pan = 0, len = 0.22): void {
+  private creak(at: number, vol: number, pan = 0, len = 0.22, out?: AudioNode): void {
     const ctx = this.ready();
     if (!ctx) return;
     const t = ctx.currentTime + at;
@@ -294,7 +297,7 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + len * 0.25);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    osc.connect(f).connect(g).connect(this.dest(ctx, pan, nodes));
+    osc.connect(f).connect(g).connect(out ?? this.dest(ctx, pan, nodes));
     osc.start(t);
     osc.stop(t + len + 0.02);
     osc.onended = () => nodes.forEach((n) => n.disconnect());
@@ -500,6 +503,12 @@ export class AudioEngine {
     const vol = this.settings.muted ? 0 : getPrefs().musicVol;
     // Jangan menumpuk event otomasi tiap frame: perbarui hanya bila parameter berubah berarti.
     const oilQ = Math.round(clamp(oilFrac, 0, 1) * 50);
+    // Derit kayu jauh sesekali (ikut volume musik): pohon raksasa yang hidup.
+    if (on && vol > 0 && this.music && ctx.currentTime >= this.nextCreakAt) {
+      const first = this.nextCreakAt === 0;
+      this.nextCreakAt = ctx.currentTime + 3 + Math.random() * 5;
+      if (!first) this.creak(0, 1.6 + Math.random() * 0.8, 0, 0.5 + Math.random() * 0.6, this.music.gain);
+    }
     const sig = `${on ? 1 : 0}|${tier}|${oilQ}|${vol.toFixed(2)}`;
     if (sig === this.musicSig) return;
     this.musicSig = sig;
@@ -511,6 +520,8 @@ export class AudioEngine {
     const base = 55 * Math.pow(1.122, tier); // nada dasar naik tiap zona
     m.oscA.frequency.setTargetAtTime(base, t, 1.5);
     m.oscB.frequency.setTargetAtTime(base * 1.5 + 0.6 + tier * 0.4, t, 1.5);
+    m.oscC.frequency.setTargetAtTime(base * 4.24, t, 2.0); // sekunda kecil di atas 2 oktaf: dengung ganjil
+    m.windF.frequency.setTargetAtTime(380 + tier * 90, t, 2.0);
     const cutoff = (260 + tier * 140) * (0.35 + 0.65 * clamp(oilFrac, 0, 1));
     m.filter.frequency.setTargetAtTime(cutoff, t, 1.2);
     // fade out saat jeda/game over (on=false) atau musik dimatikan.
@@ -541,10 +552,43 @@ export class AudioEngine {
       lfoGain.gain.value = 70;
       lfo.connect(lfoGain);
       lfoGain.connect(filter.frequency);
+      oscB.type = 'triangle'; // harmonik atas agar terdengar di speaker HP
+      // Angin: noise berulang lewat bandpass yang pusatnya bergoyang pelan.
+      const wind = ctx.createBufferSource();
+      wind.buffer = this.noiseBuf;
+      wind.loop = true;
+      const windF = ctx.createBiquadFilter();
+      windF.type = 'bandpass';
+      windF.frequency.value = 380;
+      windF.Q.value = 1.4;
+      const windG = ctx.createGain();
+      windG.gain.value = 1.5;
+      wind.connect(windF).connect(windG).connect(gain);
+      const lfoW = ctx.createOscillator();
+      const lfoWG = ctx.createGain();
+      lfoW.frequency.value = 0.063;
+      lfoWG.gain.value = 220;
+      lfoW.connect(lfoWG).connect(windF.frequency);
+      const lfoA = ctx.createOscillator();
+      const lfoAG = ctx.createGain();
+      lfoA.frequency.value = 0.17;
+      lfoAG.gain.value = 0.9;
+      lfoA.connect(lfoAG).connect(windG.gain);
+      // Dengung tinggi samar
+      const oscC = ctx.createOscillator();
+      const cG = ctx.createGain();
+      oscC.type = 'sine';
+      oscC.frequency.value = 233;
+      cG.gain.value = 0.12;
+      oscC.connect(cG).connect(gain);
       oscA.start();
       oscB.start();
+      oscC.start();
       lfo.start();
-      this.music = { oscA, oscB, filter, gain, lfo };
+      wind.start();
+      lfoW.start();
+      lfoA.start();
+      this.music = { oscA, oscB, filter, gain, lfo, oscC, windF };
     } catch {
       this.music = null;
     }

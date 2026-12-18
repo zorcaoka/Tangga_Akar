@@ -24,7 +24,8 @@ import type {
 // V3.0.6 [audio] lava: gemuruh sub panjang, gelembung dan desis naik dengan bahaya; terbakar mendesis
 // V3.0.7 [audio] geraman Cyclops bervokal (formant, nada goyah), peringatan tritone rendah; batas 24 suara serentak
 // V3.0.8 [hero] pukulan palu: busur kecepatan 1px + garis kejut, badan condong saat hantam, palu terangkat ke belakang; raster tidak dilewati saat memalu
-export const GAME_VERSION = 'V3.0.8';
+// V3.0.9 [audio] ambience: angin bergoyang, dengung tinggi samar, derit kayu jauh (ikut volume musik)
+export const GAME_VERSION = 'V3.0.9';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
