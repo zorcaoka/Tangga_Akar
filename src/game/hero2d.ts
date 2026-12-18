@@ -2023,7 +2023,7 @@ export class Hero2D {
           HP(9.5, -11.5),
           HP(-1, -13.5),
         ],
-        0.64,
+        0.86,
         { grp: 'hood' },
       );
       // Shaded back/tail of hood
@@ -2038,7 +2038,7 @@ export class Hero2D {
           HP(-8, -5),
           HP(-5, -12.5),
         ],
-        0.44,
+        0.6,
         { grp: 'hood' },
       );
       // Bright crest highlight along top crown & overhanging brow peak
@@ -2133,9 +2133,9 @@ export class Hero2D {
     ink();
     xf = null;
 
-    // 3-pass silhouette outline: 2px black then 1px white
+    // 3-pass silhouette outline: 1px black then 2px white (rim tebal agar siluet terbaca di HP)
     for (let pass = 0; pass < 3; pass++) {
-      const ov = pass < 2 ? 0 : 255;
+      const ov = pass < 1 ? 0 : 255;
       for (let i = 0; i < HERO_W * HERO_H; i++) alphaSnap[i] = buf[i * 4 + 3];
       for (let y = 0; y < HERO_H; y++) {
         for (let x = 0; x < HERO_W; x++) {
