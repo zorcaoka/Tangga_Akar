@@ -40,7 +40,8 @@ import type {
 // V3.0.22 [ui] cincin pukulan dijepit di bawah HUD & bergeser dari kepala hero, 1-bit murni; tooltip bijih menempel di bawah cincin
 // V3.0.23 [perf] kualitas adaptif: perangkat di bawah target FPS memperbarui peta bayangan lebih jarang
 // V3.0.24 [feel] bongkah batu pecah terlempar menjauhi pemain lalu memantul & diam di anak tangga; shots.cjs: urutan s5-climb/s6-mine, jatuh ditangkap saat mendarat
-export const GAME_VERSION = 'V3.0.24';
+// V3.0.25 [feel] kilau kristal: bintang 4 sudut berdenyut di sekitar simpul tambang saat dipukul/pecah
+export const GAME_VERSION = 'V3.0.25';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =

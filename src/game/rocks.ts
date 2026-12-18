@@ -120,6 +120,27 @@ export class RockField {
   private readonly puffSize: number[] = [];
   private readonly debrisGrav: number[] = [];
   private readonly debrisFloor: number[] = []; // tinggi lantai untuk memantul (-Infinity = tanpa)
+  // Kilau kristal: bintang 4 sudut yang berdenyut di sekitar simpul tambang (beda dari ledakan batu).
+  private readonly twinkleTex = fxTexture((g, n) => {
+    const c = n / 2;
+    // bintang 4 sudut: hitam (tepi) lalu putih di dalamnya
+    for (const [tip, inner, col] of [[c, n * 0.16, '#000'], [c - 3, n * 0.08, '#fff']] as const) {
+      g.fillStyle = col;
+      g.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+        const r = k % 2 === 0 ? tip : inner;
+        g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+    }
+  }, 32);
+  private readonly twinkleMat = new THREE.SpriteMaterial({ map: this.twinkleTex, depthTest: false, transparent: true, alphaTest: 0.5 });
+  private readonly twinkles: THREE.Sprite[] = [];
+  private readonly twinkleT: number[] = [];
+  private readonly twinkleDur: number[] = [];
+  private readonly twinkleSize: number[] = [];
   private fxT = 99; // waktu sejak benturan terakhir (efek kilat)
   private fxBig = false;
   private lastIdx = -9999;
@@ -154,6 +175,17 @@ export class RockField {
       this.debrisLife.push(0);
       this.debrisGrav.push(9);
       this.debrisFloor.push(-Infinity);
+    }
+    for (let i = 0; i < 7; i++) {
+      const sp = new THREE.Sprite(this.twinkleMat);
+      sp.visible = false;
+      sp.frustumCulled = false;
+      sp.renderOrder = 62;
+      scene.add(sp);
+      this.twinkles.push(sp);
+      this.twinkleT.push(99);
+      this.twinkleDur.push(1);
+      this.twinkleSize.push(1);
     }
     for (const sp of [this.star, this.ring]) {
       sp.visible = false;
@@ -290,6 +322,7 @@ export class RockField {
         // Tiap pukulan melontarkan beberapa serpihan kecil; pecah total = semburan penuh.
         this.burst(v, mat, ore, hit.broke ? DEBRIS_N : this.reduce ? 2 : 5, !hit.broke);
         this.impact(v, hit.broke);
+        if (ore) this.sparkle(v, hit.broke ? this.twinkles.length : 1);
       }
     }
     // Batu/simpul yang sudah hancur dihapus (saat run diulang, dibangun lagi lewat idx berubah).
@@ -336,6 +369,24 @@ export class RockField {
       const a = (j / Math.max(1, n)) * Math.PI * 2 + Math.random() * 0.6;
       const sp = big ? 1.1 + Math.random() * 0.9 : 0.6;
       this.spawnPuff(px, (big ? v.base.y + 0.15 : py) + Math.random() * 0.2, pz, Math.cos(a) * sp, (big ? 0.35 : 0.6) + Math.random() * 0.4, Math.sin(a) * sp, (big ? 0.7 : 0.35) + Math.random() * 0.25, big ? 1 : 0.5);
+    }
+  }
+
+  private sparkle(v: RockView, n: number): void {
+    const rx = Math.cos(v.ang);
+    const rz = Math.sin(v.ang);
+    for (let j = 0, i = 0; i < this.twinkles.length && j < n; i++) {
+      if (n < this.twinkles.length && this.twinkleT[i] < this.twinkleDur[i]) continue;
+      const sp = this.twinkles[i];
+      const a = Math.random() * Math.PI * 2;
+      const r = n === 1 ? 0.25 : 0.35 + Math.random() * 0.75;
+      // tersebar di bidang muka simpul (tegak lurus arah radial)
+      sp.position.set(v.base.x + rx * 0.35 - rz * Math.cos(a) * r, v.base.y + Math.sin(a) * r * 0.9, v.base.z + rz * 0.35 + rx * Math.cos(a) * r);
+      this.twinkleT[i] = -j * 0.05; // muncul bergiliran
+      this.twinkleDur[i] = (this.reduce ? 0.25 : 0.45) + Math.random() * 0.3;
+      this.twinkleSize[i] = n === 1 ? 0.45 : 0.4 + Math.random() * 0.45;
+      sp.visible = false;
+      j++;
     }
   }
 
@@ -394,6 +445,21 @@ export class RockField {
   }
 
   private updateImpact(dt: number): void {
+    for (let i = 0; i < this.twinkles.length; i++) {
+      if (this.twinkleT[i] >= this.twinkleDur[i]) continue;
+      this.twinkleT[i] += dt;
+      const sp = this.twinkles[i];
+      const u = this.twinkleT[i] / this.twinkleDur[i];
+      if (u < 0 || u >= 1) {
+        sp.visible = false;
+        continue;
+      }
+      // mekar cepat, berkedip sekali, lalu menciut
+      const pulse = Math.sin(u * Math.PI) * (this.reduce ? 1 : 0.8 + 0.2 * Math.cos(u * 18));
+      const s = this.twinkleSize[i] * pulse;
+      sp.scale.set(s, s, 1);
+      sp.visible = s > 0.02;
+    }
     if (this.fxT < 99) this.fxT += dt;
     // Kilat bintang: 2-3 frame penuh lalu menciut (impact frame). Reduce-motion: kecil & tanpa cincin.
     const flashDur = this.fxBig ? 0.13 : 0.075;
@@ -536,6 +602,9 @@ export class RockField {
     this.views.clear();
     this.scene.remove(this.hammer);
     for (const d of this.debris) this.scene.remove(d);
+    this.scene.remove(...this.twinkles);
+    this.twinkleMat.dispose();
+    this.twinkleTex.dispose();
     this.scene.remove(this.star, this.ring, ...this.puffs, ...this.embers);
     for (const m of [this.starMat, this.ringMat, this.puffMat, this.emberMat]) m.dispose();
     for (const t of [this.starTex, this.ringTex, this.puffTex, this.emberTex]) t.dispose();
