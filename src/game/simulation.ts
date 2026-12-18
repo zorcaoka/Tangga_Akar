@@ -73,6 +73,8 @@ import {
   CLIFF_TIRED_IDLE_SEC,
   CLIFF_REWARD_CHANCE,
   hash3,
+  layoutHash,
+  setLayoutSeed,
   cliffIndexAt,
   cliffRange,
   isCliffStep,
@@ -1163,6 +1165,7 @@ export class GameSimulation {
   private newRunSeed(): void {
     seedGameRandom(this.mode === 'daily' ? dailySeed() : null);
     this.runSeed = this.mode === 'daily' ? dailySeed() : Math.floor(gameRand() * 1000000) + 1;
+    setLayoutSeed(this.runSeed);
   }
 
   // Jumlah anak tangga yang bisa dituruni (maks n) sampai dasar tangga.
@@ -1850,7 +1853,7 @@ export class GameSimulation {
       const n = cliffIndexAt(this.idx + look);
       if (n < 0 || this.cliffRewarded.has(n)) continue;
       this.cliffRewarded.add(n);
-      if (hash3(n, 29, 5) >= CLIFF_REWARD_CHANCE) continue;
+      if (layoutHash(n, 29, 5) >= CLIFF_REWARD_CHANCE) continue;
       const [, end] = cliffRange(n);
       const ra = gameRand() < 0.6 ? 3 : 4;
       this.crates.addCrate(end, null, 4, 2, 1, ra, pickItemName(ra, gameRand()), null);
@@ -2139,7 +2142,7 @@ export class GameSimulation {
         if (n < 0 || this.gapRewarded.has(n)) continue;
         this.gapRewarded.add(n);
         const r = gapRange(n);
-        if (r && hash3(n, 47, 5) < GAP_REWARD_CHANCE) {
+        if (r && layoutHash(n, 47, 5) < GAP_REWARD_CHANCE) {
           const ra = gameRand() < 0.6 ? 3 : 4;
           this.crates.addCrate(r[0] + r[1], null, 4, 2, 1, ra, pickItemName(ra, gameRand()), null);
         }

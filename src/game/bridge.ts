@@ -4,6 +4,7 @@ import {
   STEP_H,
   gapNear,
   gapRange,
+  getLayoutSalt,
   polar,
   stepAngle,
 } from './constants';
@@ -30,6 +31,7 @@ export class RootBridges {
   private readonly mat: THREE.Material;
   private readonly views = new Map<number, BridgeView>();
   private readonly tmp = new THREE.Vector3();
+  private lastSalt = -1; // per-run layout: chasm lengths change between runs
 
   constructor(scene: THREE.Scene, materials: WorldMaterials) {
     this.scene = scene;
@@ -37,6 +39,11 @@ export class RootBridges {
   }
 
   public update(playerIdx: number, logs: Map<number, BridgeLog>): void {
+    if (getLayoutSalt() !== this.lastSalt) {
+      this.lastSalt = getLayoutSalt();
+      for (const v of this.views.values()) this.scene.remove(v.group);
+      this.views.clear();
+    }
     const wanted = new Set<number>();
     for (let d = -30; d <= 45; d += 6) {
       const n = gapNear(playerIdx + d);

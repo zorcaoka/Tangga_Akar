@@ -122,6 +122,7 @@ export class RockField {
   private fxT = 99; // waktu sejak benturan terakhir (efek kilat)
   private fxBig = false;
   private lastIdx = -9999;
+  private lastSalt = -1; // per-run layout: rebuild every view when the run's layout changes
   private lastSeq = 0;
   private swingT = 99;
   private swingTarget = new THREE.Vector3();
@@ -247,6 +248,11 @@ export class RockField {
 
   public update(dt: number, sim: GameSimulation): void {
     const idx = sim.idx;
+    if (getLayoutSalt() !== this.lastSalt) {
+      this.lastSalt = getLayoutSalt();
+      for (const [key, v] of this.views) this.remove(key, v);
+      this.lastIdx = -9999;
+    }
     if (idx !== this.lastIdx) {
       this.lastIdx = idx;
       const want = new Set<string>();
@@ -529,6 +535,6 @@ export class RockField {
   }
 }
 
-import { oreStep, rockStep } from './constants';
+import { getLayoutSalt, oreStep, rockStep } from './constants';
 const rockStepOf = (n: number): number => rockStep(n) ?? 0;
 const oreStepOf = (n: number): number => oreStep(n) ?? 0;

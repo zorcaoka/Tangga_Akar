@@ -30,7 +30,8 @@ import type {
 // V3.0.12 [ui] lajur keterangan kiri-bawah: cerita + petunjuk tak menutupi hero; tombol aksi HP di atas ▲▼, label tanpa (E/CLICK) di layar sentuh
 // V3.0.13 [hero] halo lentera dither Bayer 4x4 yang berkedip pelan (statis bila reduce-motion)
 // V3.0.14 [perf] raster hero ~6x lebih murah di CPU (outline/ink hanya di kotak kotor, poligon scanline), piksel identik
-export const GAME_VERSION = 'V3.0.14';
+// V3.0.15 [gameplay] tata letak per run: batu/tambang/jurang/panjang tebing diacak dari seed run (harian: seed tanggal)
+export const GAME_VERSION = 'V3.0.15';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
@@ -231,7 +232,7 @@ export const CLIFF_REWARD_CHANCE = 0.5; // peluang peti langka di puncak segmen
 
 // Segmen tebing ke-n: [awal, akhir) dalam indeks tangga. Digeser agar tidak memuat pos (kelipatan 50).
 export const cliffRange = (n: number): [number, number] => {
-  const len = CLIFF_LEN_MIN + Math.floor(hash3(n, 17, 3) * (CLIFF_LEN_MAX - CLIFF_LEN_MIN + 1));
+  const len = CLIFF_LEN_MIN + Math.floor(layoutHash(n, 17, 3) * (CLIFF_LEN_MAX - CLIFF_LEN_MIN + 1));
   let start = CLIFF_FIRST_STEP + n * CLIFF_EVERY_STEPS;
   const nextStation = Math.ceil(start / STATION_INTERVAL) * STATION_INTERVAL;
   if (nextStation < start + len + 1) start = nextStation + 2;
@@ -261,8 +262,8 @@ export const GAP_REWARD_CHANCE = 0.35; // peluang peti langka di balik jurang
 export const gapRange = (n: number): [number, number] | null => {
   if (n < 0) return null;
   const g =
-    GAP_FIRST_STEP + n * GAP_EVERY_STEPS + Math.floor(hash3(n, 41, 7) * GAP_JITTER);
-  const len = 1 + Math.floor(hash3(n, 43, 9) * GAP_MAX_LEN);
+    GAP_FIRST_STEP + n * GAP_EVERY_STEPS + Math.floor(layoutHash(n, 41, 7) * GAP_JITTER);
+  const len = 1 + Math.floor(layoutHash(n, 43, 9) * GAP_MAX_LEN);
   for (let k = g - len - 2; k <= g + len + 1; k++) {
     if (k > 0 && k % STATION_INTERVAL === 0) return null;
     if (isCliffStep(k)) return null;
@@ -302,6 +303,17 @@ export const hash3 = (x: number, y: number, z: number): number => {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
   return s - Math.floor(s);
 };
+
+// Per-run layout (gameplay V3.0.x): rocks, ore veins, chasms and cliff lengths are reshuffled every run
+// from the run seed (daily mode: the date seed, so everyone climbs the same tower that day).
+// Salt 0 = the classic fixed layout. Only gameplay-placement hashes use this; decoration keeps hash3.
+let layoutSalt = 0;
+export const setLayoutSeed = (seed: number): void => {
+  layoutSalt = seed > 0 ? (Math.floor(seed) % 9973) + 1 : 0;
+};
+export const getLayoutSalt = (): number => layoutSalt;
+export const layoutHash = (x: number, y: number, z: number): number =>
+  hash3(x, y + layoutSalt * 0.618, z + layoutSalt * 0.271);
 
 export const trunkRadius = (y: number): number =>
   1.85 +
@@ -719,7 +731,7 @@ export const rockClicks = (tier: number, hammerLv: number): number =>
 // Batu ke-n: [indeks tangga] atau null bila bentrok dengan pos/tebing/jurang.
 export const rockStep = (n: number): number | null => {
   if (n < 0) return null;
-  const s = ROCK_FIRST_STEP + n * ROCK_EVERY_STEPS + Math.floor(hash3(n, 61, 5) * ROCK_JITTER);
+  const s = ROCK_FIRST_STEP + n * ROCK_EVERY_STEPS + Math.floor(layoutHash(n, 61, 5) * ROCK_JITTER);
   for (let k = s - 2; k <= s + 3; k++) {
     if (k > 0 && k % STATION_INTERVAL === 0) return null;
     if (isCliffStep(k) || isGapStep(k)) return null;
@@ -731,7 +743,7 @@ export const rockTier = (n: number): number => {
   const s = rockStep(n);
   if (s === null) return 0;
   const base = Math.floor(s / ROCK_TIER_DEPTH);
-  const wobble = Math.floor(hash3(n, 67, 11) * 3) - 1; // -1, 0, +1
+  const wobble = Math.floor(layoutHash(n, 67, 11) * 3) - 1; // -1, 0, +1
   return Math.max(0, Math.min(ROCK_MATERIALS.length - 1, base + wobble));
 };
 export const rockIndexAt = (i: number): number => {
@@ -766,15 +778,15 @@ export const ORE_GOLD_CHANCE = 0.28; // dari simpul yang ada
 export const ORE_MAX_PER_RUN_CARRY_SLOTS = 8; // total ruang beban yang boleh diisi tambang sekaligus
 export const oreStep = (n: number): number | null => {
   if (n < 0) return null;
-  if (hash3(n, 71, 13) >= ORE_SPAWN_CHANCE) return null;
-  const s = 18 + n * ORE_EVERY_STEPS + Math.floor(hash3(n, 73, 17) * ORE_JITTER);
+  if (layoutHash(n, 71, 13) >= ORE_SPAWN_CHANCE) return null;
+  const s = 18 + n * ORE_EVERY_STEPS + Math.floor(layoutHash(n, 73, 17) * ORE_JITTER);
   for (let k = s - 2; k <= s + 2; k++) {
     if (k > 0 && k % STATION_INTERVAL === 0) return null;
     if (isCliffStep(k) || isGapStep(k) || isRockStep(k)) return null;
   }
   return s;
 };
-export const oreKind = (n: number): OreKind => (hash3(n, 79, 19) < ORE_GOLD_CHANCE ? 'gold' : 'crystal');
+export const oreKind = (n: number): OreKind => (layoutHash(n, 79, 19) < ORE_GOLD_CHANCE ? 'gold' : 'crystal');
 export const oreIndexAt = (i: number): number => {
   if (i < 18) return -1;
   const base = Math.floor((i - 18) / ORE_EVERY_STEPS);
