@@ -51,6 +51,13 @@ function plotAir(x: number, y: number): void {
 const buf = new Uint8Array(HERO_W * HERO_H * 4);
 const idb = new Uint16Array(HERO_W * HERO_H);
 const alphaSnap = new Uint8Array(HERO_W * HERO_H);
+// Kotak kotor (kolom/baris buffer) dari piksel yang ditulis wr() frame ini: lintasan ink & outline
+// hanya menyapu area ini, bukan seluruh kanvas (hasil piksel identik, biaya CPU jauh lebih kecil).
+let dC0 = HERO_W;
+let dC1 = -1;
+let dR0 = HERO_H;
+let dR1 = -1;
+const polyXs = new Float64Array(64);
 const gmap = new Map<string, number>();
 let cid = 0;
 
@@ -116,6 +123,11 @@ function wr(x: number, y: number, f: number, id = 0): void {
   buf[i] = buf[i + 1] = buf[i + 2] = v;
   buf[i + 3] = 255;
   if (id) idb[j] = id;
+  const row = HERO_H - 1 - cy;
+  if (cx < dC0) dC0 = cx;
+  if (cx > dC1) dC1 = cx;
+  if (row < dR0) dR0 = row;
+  if (row > dR1) dR1 = row;
 }
 
 function capPx(
@@ -196,16 +208,6 @@ const line = (ax: number, ay: number, bx: number, by: number, f: number, th = 1)
 const circ = (cx: number, cy: number, r: number, base: number, k: ShapeOpts = {}): void =>
   cap(cx, cy, cx, cy, r, r, base, k);
 
-function inPoly(pts: [number, number][], x: number, y: number): boolean {
-  let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i];
-    const [xj, yj] = pts[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
-
 function poly(points: [number, number][], base: number, k: ShapeOpts = {}): void {
   const pts = points.map(([x, y]) => xfp(x * HERO_SCALE, y * HERO_SCALE));
   const id = newId(k);
@@ -219,9 +221,33 @@ function poly(points: [number, number][], base: number, k: ShapeOpts = {}): void
     if (y < y0) y0 = y;
     if (y > y1) y1 = y;
   }
+  // Scanline: titik potong tepi dihitung sekali per baris (rumus & aturan genap-ganjil sama dengan
+  // uji titik-dalam-poligon per piksel sebelumnya, jadi pikselnya identik).
+  const n = pts.length;
   for (let y = Math.floor(y0); y <= Math.ceil(y1); y++) {
+    const py = y + 0.5;
+    let cnt = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const yi = pts[i][1];
+      const yj = pts[j][1];
+      if (yi > py !== yj > py && cnt < polyXs.length) {
+        const xi = pts[i][0];
+        const xj = pts[j][0];
+        const v = ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+        let q = cnt++;
+        while (q > 0 && polyXs[q - 1] > v) {
+          polyXs[q] = polyXs[q - 1];
+          q--;
+        }
+        polyXs[q] = v;
+      }
+    }
+    if (cnt === 0) continue;
+    let ptr = 0;
     for (let x = Math.floor(x0); x <= Math.ceil(x1); x++) {
-      if (inPoly(pts, x + 0.5, y + 0.5)) wr(x, y, base, id);
+      const px = x + 0.5;
+      while (ptr < cnt && polyXs[ptr] <= px) ptr++;
+      if (ptr & 1) wr(x, y, base, id);
     }
   }
 }
@@ -264,8 +290,8 @@ function ell(
 }
 
 function ink(): void {
-  for (let y = 0; y < HERO_H; y++) {
-    for (let x = 0; x < HERO_W; x++) {
+  for (let y = dR0; y <= dR1; y++) {
+    for (let x = dC0; x <= dC1; x++) {
       const j = y * HERO_W + x;
       const d = idb[j];
       if (!d) continue;
@@ -1632,6 +1658,10 @@ export class Hero2D {
     // =============== 1-BIT RASTER PASS ===============
     buf.fill(0);
     idb.fill(0);
+    dC0 = HERO_W;
+    dC1 = -1;
+    dR0 = HERO_H;
+    dR1 = -1;
     smear.on = false;
     cid = 0;
     gmap.clear();
@@ -2164,11 +2194,21 @@ export class Hero2D {
     xf = null;
 
     // 3-pass silhouette outline: 1px black then 2px white (rim tebal agar siluet terbaca di HP)
-    for (let pass = 0; pass < 3; pass++) {
+    // Hanya di sekitar kotak kotor: tiap lintasan menumbuhkan siluet 1 px, jadi kotak ikut melebar 1 px.
+    for (let pass = 0; pass < 3 && dR1 >= 0; pass++) {
       const ov = pass < 1 ? 0 : 255;
-      for (let i = 0; i < HERO_W * HERO_H; i++) alphaSnap[i] = buf[i * 4 + 3];
-      for (let y = 0; y < HERO_H; y++) {
-        for (let x = 0; x < HERO_W; x++) {
+      const r0 = Math.max(0, dR0 - 1);
+      const r1 = Math.min(HERO_H - 1, dR1 + 1);
+      const c0 = Math.max(0, dC0 - 1);
+      const c1 = Math.min(HERO_W - 1, dC1 + 1);
+      const s1 = (Math.min(HERO_H - 1, r1 + 1) + 1) * HERO_W;
+      for (let i = Math.max(0, r0 - 1) * HERO_W; i < s1; i++) alphaSnap[i] = buf[i * 4 + 3];
+      dR0 = r0;
+      dR1 = r1;
+      dC0 = c0;
+      dC1 = c1;
+      for (let y = r0; y <= r1; y++) {
+        for (let x = c0; x <= c1; x++) {
           const i = y * HERO_W + x;
           if (alphaSnap[i]) continue;
           if (

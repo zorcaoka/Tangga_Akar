@@ -92,3 +92,4 @@ improvements straight to `main` (Google AI Studio syncs from `main`, so the user
 - V3.0.11 [audio] game-over sting (thud, low inharmonic bell, falling 3-note line); ambience ducks under steps, hammer, growl, burn (judge: NEW won 2/2 scenes)
 - V3.0.12 [ui] caption band: story + hint moved bottom-left out of the play area; phone action button sits above ▲▼ with touch wording (judge: NEW won 10/14 scenes, 3 ties)
 - V3.0.13 [hero] lantern gets a Bayer-dithered glow halo with gentle flame flicker (static under reduce-motion) (judge: NEW won 3 hero scenes, 3 ties)
+- V3.0.14 [perf] hero CPU raster ~6x cheaper (ink/outline limited to dirty box, scanline polygon fill), pixel-identical output (judge: TIE 34 scenes, no visual change; 18.5 -> 3.1 ms/raster)
