@@ -44,6 +44,23 @@ export function createWorldMaterials(
     bumpScale: 2.0,
     flatShading: true,
   });
+  // Value structure for the stairs (1-bit readability): upward faces become bright treads with a
+  // faint self-glow so the spiral reads as a white line even past the lantern; risers and
+  // undersides sink toward black. Pure shader math, no extra passes.
+  stone.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vUpW;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\nvUpW = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;',
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vUpW;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\nfloat topF = smoothstep(0.55, 0.8, vUpW);\ndiffuseColor.rgb *= mix(0.42, 1.25, topF);\ntotalEmissiveRadiance += vec3(0.16 * topF);',
+      );
+  };
 
   const moss = new THREE.MeshStandardMaterial({
     color: 0x9a9a9a,

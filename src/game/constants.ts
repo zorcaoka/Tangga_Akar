@@ -36,7 +36,8 @@ import type {
 // V3.0.18 [hero] palu diangkat ke belakang bahu dengan badan condong ke belakang (antisipasi), lentera tidak tertutup
 // V3.0.19 [gameplay] lava mengejar lebih rapat (rubber-band 26, dulu 42) + batas kecepatan naik pelan setelah tangga 700 (maks 1,7)
 // V3.0.20 [perf] peta bayangan lentera 256 per sisi (atlas 1024x512): isi/bandwidth bayangan 4x lebih kecil
-export const GAME_VERSION = 'V3.0.20';
+// V3.0.21 [world] tangga: permukaan atas batu terang + sedikit pendar, sisi/bawah gelap (struktur nilai 1-bit)
+export const GAME_VERSION = 'V3.0.21';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
