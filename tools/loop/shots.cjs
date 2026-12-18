@@ -17,12 +17,17 @@ const SCENES = [
 const SEQS = [
   ['s1-smash', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('rockTp'); __eng.camSmooth.init = false; }); await p.waitForTimeout(900);
     await p.evaluate(() => { const t = __sim.hammerTarget(); if (t) __sim.rockHp.set(t.n, 1); __sim.hammerHit(); }); }],
-  ['s2-hit', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('rockTp', 4); __eng.camSmooth.init = false; }); await p.waitForTimeout(900);
-    await p.evaluate(() => { __sim.hammerHit(); }); }],
+  ['s2-hit', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('rockTp', 1); __eng.camSmooth.init = false; }); await p.waitForTimeout(900);
+    await p.evaluate(() => { const t = __sim.hammerTarget(); if (t) __sim.rockHp.set(t.n, 8); __sim.hammerHit(); }); }],
   ['s3-fall', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 60); __eng.camSmooth.init = false; }); await p.waitForTimeout(700);
-    await p.evaluate(() => { __eng.dev('fall'); }); }],
+    await p.evaluate(() => { __eng.dev('fall'); });
+    await p.waitForFunction(() => __sim.fallS && __sim.fallS.ph >= 1, null, { timeout: 30000, polling: 16 }); }],
   ['s4-lava', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 140); __eng.dev('lavaClose'); __eng.camSmooth.init = false; }); await p.waitForTimeout(600);
     await p.evaluate(() => { __sim.lavaStep = __sim.idx + 0.5; }); await p.waitForTimeout(60); }],
+  ['s5-climb', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('tp', 30); __eng.camSmooth.init = false; __sim.storyText = null; }); await p.waitForTimeout(1500);
+    await p.keyboard.down('ArrowUp'); await p.waitForTimeout(900); }],
+  ['s6-mine', async (p) => { await p.evaluate(() => { __sim.start(); __eng.dev('oreTp'); __eng.camSmooth.init = false; __sim.storyText = null; }); await p.waitForTimeout(1200);
+    await p.evaluate(() => { const t = __sim.hammerTarget(); if (t) __sim.oreHp.set(t.n, 1); __sim.hammerHit(); }); }],
 ];
 const SEQ_FRAMES = 5;
 async function load(p) {
@@ -70,7 +75,7 @@ async function hold(p, key, ms) { await p.keyboard.down(key); await p.waitForTim
     await load(p);
     await p.waitForTimeout(1200);
     try { await fn(p); await p.evaluate(() => { __sim.storyText = null; __sim.hudDirty = true; }); } catch (e) { errs.push('seq: ' + e); }
-    const gap = name.includes('fall') ? 260 : 40; // jatuh lebih lama: tangkap saat mendarat
+    const gap = name.includes('mine') || name.includes('smash') ? 350 : 40; // serpihan/bongkah butuh waktu (sim lambat di sandbox)
     for (let i = 1; i <= SEQ_FRAMES; i++) {
       await p.screenshot({ path: `${out}/seq-${name}-f${i}.png` });
       await p.waitForTimeout(gap);

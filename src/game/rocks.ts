@@ -119,6 +119,7 @@ export class RockField {
   private readonly puffMax: number[] = [];
   private readonly puffSize: number[] = [];
   private readonly debrisGrav: number[] = [];
+  private readonly debrisFloor: number[] = []; // tinggi lantai untuk memantul (-Infinity = tanpa)
   private fxT = 99; // waktu sejak benturan terakhir (efek kilat)
   private fxBig = false;
   private lastIdx = -9999;
@@ -152,6 +153,7 @@ export class RockField {
       this.debrisVel.push(new THREE.Vector3());
       this.debrisLife.push(0);
       this.debrisGrav.push(9);
+      this.debrisFloor.push(-Infinity);
     }
     for (const sp of [this.star, this.ring]) {
       sp.visible = false;
@@ -370,6 +372,7 @@ export class RockField {
         d.visible = true;
         this.debrisLife[i] = 0.5;
         this.debrisGrav[i] = 9;
+        this.debrisFloor[i] = -Infinity;
         this.debrisVel[i].set((Math.random() - 0.5) * 3.5, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 3.5);
         used++;
       }
@@ -469,6 +472,7 @@ export class RockField {
       if (this.debrisLife[i] > 0) continue;
       d.material = m;
       d.position.copy(v.base);
+      this.debrisFloor[i] = small || this.reduce ? -Infinity : v.base.y - 0.15;
       d.position.y += small ? 0.95 : 0.4;
       // Arah ke pemain: batu = turun tangga (tangen), tambang = keluar dari batang (radial).
       const tx = v.kind === 'rock' ? -Math.sin(v.ang) : Math.cos(v.ang);
@@ -477,12 +481,17 @@ export class RockField {
         d.position.x -= tx * 0.5;
         d.position.z -= tz * 0.5;
       }
-      d.scale.setScalar(small ? 0.45 + Math.random() * 0.45 : 0.5 + Math.random() * 0.7);
+      d.scale.setScalar(small ? 0.45 + Math.random() * 0.45 : 0.6 + Math.random() * 0.8);
       d.visible = true;
-      this.debrisLife[i] = this.reduce ? 0.3 : small ? 0.6 : 0.9;
-      this.debrisGrav[i] = 9;
-      this.debrisVel[i].set((Math.random() - 0.5) * 3, 1.8 + Math.random() * 2.2, (Math.random() - 0.5) * 3);
-      if (small) {
+      this.debrisLife[i] = this.reduce ? 0.3 : small ? 0.6 : 1.3;
+      this.debrisGrav[i] = small ? 9 : 14;
+      const spread = small ? 3 : 5;
+      this.debrisVel[i].set((Math.random() - 0.5) * spread, (small ? 1.8 : 3) + Math.random() * 2.2, (Math.random() - 0.5) * spread);
+      if (!small) {
+        // bongkah besar terlempar menjauhi pemain agar tidak menutupi badan hero
+        this.debrisVel[i].x -= tx * 1.8;
+        this.debrisVel[i].z -= tz * 1.8;
+      } else {
         // Ke arah menjauhi pemain (ke atas-depan batu) agar tidak tertutup badan hero, dan lebih tinggi.
         this.debrisVel[i].x -= tx * 2.6;
         this.debrisVel[i].z -= tz * 2.6;
@@ -505,7 +514,15 @@ export class RockField {
       d.position.x += this.debrisVel[i].x * dt;
       d.position.y += this.debrisVel[i].y * dt;
       d.position.z += this.debrisVel[i].z * dt;
-      d.rotation.x += 6 * dt;
+      if (d.position.y < this.debrisFloor[i] && this.debrisVel[i].y < 0) {
+        // pantul di anak tangga: kehilangan tenaga, bergulir lalu diam
+        d.position.y = this.debrisFloor[i];
+        this.debrisVel[i].y *= -0.42;
+        this.debrisVel[i].x *= 0.6;
+        this.debrisVel[i].z *= 0.6;
+        if (this.debrisVel[i].y < 0.6) this.debrisVel[i].y = 0;
+      }
+      d.rotation.x += 6 * dt * Math.min(1, Math.abs(this.debrisVel[i].x) + Math.abs(this.debrisVel[i].y));
     }
   }
 
