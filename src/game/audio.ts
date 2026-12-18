@@ -227,7 +227,6 @@ export class AudioEngine {
       const a = (0.2 * size * (1 - i / (n + 1))) * (0.7 + Math.random() * 0.5);
       const pan = (Math.random() - 0.5) * 0.8;
       this.burst(t, 0.03, a, 'bandpass', 2200 + Math.random() * 2800, 2.5, 0.001, pan);
-      this.tone('triangle', 900 + Math.random() * 1400, 700, t, 0.03, a * 0.4, 0.001, pan);
     }
     if (!ore) return;
     // denting bijih: arpeggio naik, kristal dingin/tinggi, emas hangat
@@ -240,8 +239,50 @@ export class AudioEngine {
     }
   }
 
+  // Langkah di anak tangga kayu/akar: kaki kiri/kanan bergantian, ketukan kayu bernada acak,
+  // gesekan sepatu, dan sesekali derit anak tangga (tidak tiap langkah, agar tidak melelahkan).
+  private stepFoot = 1;
+  private stepSinceCreak = 0;
   public playStep(): void {
-    this.playNoise(0.085, 0.36, 'lowpass', 520 + Math.random() * 340, 0.7);
+    if (!this.ready()) return;
+    this.stepFoot = -this.stepFoot;
+    const pan = this.stepFoot * 0.14;
+    const v = (this.stepFoot > 0 ? 1 : 0.85) * (0.85 + Math.random() * 0.25);
+    const p = 1 + (Math.random() - 0.5) * 0.16;
+    this.tone('triangle', 210 * p, 118 * p, 0, 0.07, 0.15 * v, 0.002, pan);
+    this.tone('sine', 95 * p, 60, 0, 0.08, 0.06 * v, 0.003, pan);
+    this.burst(0.004, 0.06, 0.12 * v, 'bandpass', 650 + Math.random() * 500, 1.1, 0.003, pan);
+    this.stepSinceCreak++;
+    if (this.stepSinceCreak >= 3 && Math.random() < 0.5) {
+      this.stepSinceCreak = 0;
+      this.creak(0.03, 0.09 * v, pan);
+    }
+  }
+
+  // Derit kayu: denyut stick-slip (sawtooth pelan) lewat bandpass sempit, nada melengkung.
+  private creak(at: number, vol: number, pan = 0, len = 0.22): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime + at;
+    const osc = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    const nodes: AudioNode[] = [osc, f, g];
+    osc.type = 'sawtooth';
+    const f0 = 38 + Math.random() * 30;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.linearRampToValueAtTime(f0 * (1.4 + Math.random() * 0.6), t + len * 0.6);
+    osc.frequency.linearRampToValueAtTime(f0 * 1.1, t + len);
+    f.type = 'bandpass';
+    f.frequency.value = 700 + Math.random() * 600;
+    f.Q.value = 5;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + len * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    osc.connect(f).connect(g).connect(this.dest(ctx, pan, nodes));
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+    osc.onended = () => nodes.forEach((n) => n.disconnect());
   }
 
   public playWoodTap(volume = 0.6): void {

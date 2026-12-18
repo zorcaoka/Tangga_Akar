@@ -19,7 +19,8 @@ import type {
 // V3.0.1 [hero] tudung putih membingkai wajah hitam, outline 1px hitam + 2px putih
 // V3.0.2 [audio] palu per material (batu/kristal/emas), pecah + kerikil, denting bijih, soft-clip master, buffer noise 2.2 s
 // V3.0.3 [hero] jubah belakang & lipatan gelap jadi massa hitam, sisi depan terkena lentera
-export const GAME_VERSION = 'V3.0.3';
+// V3.0.4 [audio] langkah kayu: kaki bergantian, ketukan bernada acak, derit sesekali; kerikil pecah lebih hemat
+export const GAME_VERSION = 'V3.0.4';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
