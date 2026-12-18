@@ -41,7 +41,8 @@ import type {
 // V3.0.23 [perf] kualitas adaptif: perangkat di bawah target FPS memperbarui peta bayangan lebih jarang
 // V3.0.24 [feel] bongkah batu pecah terlempar menjauhi pemain lalu memantul & diam di anak tangga; shots.cjs: urutan s5-climb/s6-mine, jatuh ditangkap saat mendarat
 // V3.0.25 [feel] kilau kristal: bintang 4 sudut berdenyut di sekitar simpul tambang saat dipukul/pecah
-export const GAME_VERSION = 'V3.0.25';
+// V3.0.26 [gameplay] ambil berani: peti diambil saat lava <=10 tangga dijual +60% di pos (baris rekap sendiri)
+export const GAME_VERSION = 'V3.0.26';
 export const RUN_HISTORY_MAX = 20;
 declare const __GIT_COMMIT__: string; // disuntik vite.config.ts saat build
 export const GAME_COMMIT: string =
@@ -387,6 +388,10 @@ export const LAVA_DEEP_PER_100 = 0.05;
 export const LAVA_DEEP_MAX = 1.7;
 export const lavaSpeedCap = (idx: number): number =>
   Math.min(LAVA_DEEP_MAX, LAVA_MAX_SPEED + (Math.max(0, idx - LAVA_DEEP_START) * LAVA_DEEP_PER_100) / 100);
+// Daring grab (gameplay): a crate picked up with the lava this close (steps) sells for +DARING_BONUS
+// at the next post. Rewards the risky pick that the tighter lava chase now punishes.
+export const DARING_GAP = 10;
+export const DARING_BONUS = 0.6;
 export const LAVA_STATION_SPEED_MULT = 0.35; // lava melambat saat pemain membuka menu POS
 export const LAVA_RUBBER_DIST = 26; // jika pemain >26 tangga di atas lava, lava ikut mengejar lebih cepat (V3.0.16: dari 42; jarak aman tak lagi tanpa ancaman)
 export const LAVA_RUBBER_MAX_BONUS = 0.55; // tambahan kecepatan mengejar saat jauh tertinggal

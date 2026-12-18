@@ -174,6 +174,7 @@ export interface CargoItem {
   r: number; // rarity stars (1..5)
   n: string; // item name
   sp: CrateSpecialType | null;
+  hot?: boolean; // daring grab: picked up with lava close (V3.0.x gameplay, in-memory only)
 }
 
 export interface WorldCrate {

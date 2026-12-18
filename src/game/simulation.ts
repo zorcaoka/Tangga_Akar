@@ -36,6 +36,8 @@ import {
   LAVA_CLOSE_STEPS,
   LAVA_CRIT_STEPS,
   lavaSpeedCap,
+  DARING_GAP,
+  DARING_BONUS,
   LAVA_STATION_SPEED_MULT,
   ALLY_SPAWN_CHANCE,
   ALLY_BLOCK_STEPS,
@@ -1627,7 +1629,12 @@ export class GameSimulation {
     };
     if (c.id) this.crates.taken.add(c.id);
     this.crates.removeCrate(c);
-    this.cargo.push({ t: c.tier, q: c.q, r: c.rar, n: c.name, sp: c.special ?? null });
+    const hot = this.lavaActive && this.getLavaGapSteps() <= DARING_GAP;
+    this.cargo.push({ t: c.tier, q: c.q, r: c.rar, n: c.name, sp: c.special ?? null, hot });
+    if (hot) {
+      this.skillBanner = { text: `DARING GRAB! +${Math.round(DARING_BONUS * 100)}% AT THE POST`, t: 1.6 };
+      this.addTrauma(0.12);
+    }
     this.picking = null;
     this.loadTip = true;
     {
@@ -1647,7 +1654,7 @@ export class GameSimulation {
 
     const spTag =
       c.special === 'fragile' ? ' [FRAGILE +35%]' : c.special === 'vib' ? ' [VIBRATING +25%]' : '';
-    this.addLog(`Got crate ${c.name}${spTag}. Total ${this.cargo.length}/${MAX_LOAD}`);
+    this.addLog(`Got crate ${c.name}${spTag}${hot ? ' [DARING +' + Math.round(DARING_BONUS * 100) + '%]' : ''}. Total ${this.cargo.length}/${MAX_LOAD}`);
     if (this.cargo.length === BASE_LOAD + 1 && !this.passedBaseLoadLogged) {
       this.passedBaseLoadLogged = true;
       this.addLog('Heavy load: you climb slower with the lava behind you.');
@@ -1697,7 +1704,30 @@ export class GameSimulation {
         totalPoints += gPts;
       }
     }
-    for (const o of items) this.addToInventory(o, lockMult);
+    // Daring grabs: crates picked with the lava close sell for more (locked into the stash like greed).
+    let daringN = 0;
+    let daringPts = 0;
+    for (const o of items) {
+      if (o.hot) {
+        daringN++;
+        daringPts += Math.round(cratePrice(o) * lockMult * DARING_BONUS);
+        this.addToInventory(o, lockMult * (1 + DARING_BONUS));
+      } else {
+        this.addToInventory(o, lockMult);
+      }
+    }
+    if (daringN > 0 && daringPts > 0) {
+      totalPoints += daringPts;
+      grouped.set('daring', {
+        name: 'Daring grabs (lava close)',
+        stars: 1,
+        tierLabel: 'bonus',
+        qualityLabel: `+${Math.round(DARING_BONUS * 100)}%`,
+        special: null,
+        count: daringN,
+        points: daringPts,
+      });
+    }
     // Hasil tambang: harga tetap (tanpa bonus keserakahan), masuk gudang seperti bahan lain lalu dijual di tab Gudang.
     if (this.ores.length > 0) {
       for (const kind of ['crystal', 'gold'] as const) {
