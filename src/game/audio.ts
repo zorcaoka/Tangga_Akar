@@ -2,7 +2,17 @@ import { clamp } from './constants';
 import type { AudioSettings } from './types';
 import { getPrefs } from './prefs';
 
+// Efek suara hasil ElevenLabs (public/sfx/<kunci>_<n>.mp3). Jumlah variasi per kunci. Bila berkas
+// belum selesai dimuat atau gagal, suara sintesis lama dipakai sebagai cadangan.
+const SFX_VARIANTS: Record<string, number> = {
+  step: 3, hit_rock: 2, rock_break: 2, hit_ore: 2, ore_break: 3, crate: 3, fall: 1, scrape: 2,
+  growl: 2, warn: 2, lava_rumble: 2, lava_burn: 4, oil: 2, achieve: 2, gameover: 2, heartbeat: 2,
+};
+
 export class AudioEngine {
+  private samples = new Map<string, AudioBuffer[]>();
+  private sampleLast = new Map<string, number>();
+
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -74,6 +84,7 @@ export class AudioEngine {
           channel[i] = Math.random() * 2 - 1;
         }
         this.noiseBuf = buf;
+        this.loadSamples(this.ctx);
       } catch {
         this.ctx = null;
         this.masterGain = null;
@@ -86,6 +97,49 @@ export class AudioEngine {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private loadSamples(ctx: AudioContext): void {
+    for (const [key, n] of Object.entries(SFX_VARIANTS)) {
+      for (let i = 1; i <= n; i++) {
+        const url = new URL(`sfx/${key}_${i}.mp3`, document.baseURI).href;
+        void fetch(url)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sfx'))))
+          .then((ab) => ctx.decodeAudioData(ab))
+          .then((buf) => {
+            const list = this.samples.get(key) ?? [];
+            list.push(buf);
+            this.samples.set(key, list);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  // Putar satu variasi acak (tidak sama dengan yang terakhir). true = sudah ditangani (juga saat
+  // senyap/mute), false = berkas belum siap, pakai suara sintesis.
+  private playSample(key: string, vol: number, pan = 0, rate = 1, at = 0): boolean {
+    const list = this.samples.get(key);
+    if (!list || list.length === 0) return false;
+    const ctx = this.ready();
+    if (!ctx) return true;
+    let i = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && i === this.sampleLast.get(key)) i = (i + 1) % list.length;
+    this.sampleLast.set(key, i);
+    const r = rate * (1 + (Math.random() - 0.5) * 0.08);
+    const buf = list[i];
+    const t = ctx.currentTime + at;
+    if (!this.claimVoice(t, t + buf.duration / r)) return true;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = r;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    const nodes: AudioNode[] = [src, g];
+    src.connect(g).connect(this.dest(ctx, pan, nodes));
+    src.start(t);
+    src.onended = () => nodes.forEach((n) => n.disconnect());
+    return true;
   }
 
   private syncGain(): void {
@@ -215,6 +269,10 @@ export class AudioEngine {
     if (!this.ready()) return;
     this.duckMusic(broke ? 0.45 : 0.6, broke ? 0.6 : 0.25);
     const v = 0.6 + Math.random() * 0.14;
+    if (this.playSample(kind === 'rock' ? 'hit_rock' : 'hit_ore', 1.1 * v)) {
+      if (broke) this.playSample(kind === 'rock' ? 'rock_break' : 'ore_break', 0.85, 0, 1, 0.03);
+      return;
+    }
     const p = 1 + (Math.random() - 0.5) * 0.12;
     // kontak kepala palu + hentakan badan
     this.burst(0, 0.028, 0.42 * v, 'bandpass', 3000 * p, 0.9);
@@ -283,6 +341,7 @@ export class AudioEngine {
   public playGameOver(): void {
     if (!this.ready()) return;
     this.duckMusic(0.25, 2.6);
+    if (this.playSample('gameover', 0.9)) return;
     this.tone('sine', 90, 30, 0, 0.6, 0.34, 0.004);
     this.burst(0, 0.5, 0.2, 'lowpass', 220, 0.8, 0.004);
     const bell = 73.4;
@@ -301,6 +360,7 @@ export class AudioEngine {
     this.duckMusic(0.8, 0.12);
     const pan = this.stepFoot * 0.14;
     const v = (this.stepFoot > 0 ? 1 : 0.85) * (0.85 + Math.random() * 0.25);
+    if (this.playSample('step', 0.9 * v, pan)) return;
     const p = 1 + (Math.random() - 0.5) * 0.16;
     this.tone('triangle', 210 * p, 118 * p, 0, 0.07, 0.15 * v, 0.002, pan);
     this.tone('sine', 95 * p, 60, 0, 0.08, 0.06 * v, 0.003, pan);
@@ -340,6 +400,7 @@ export class AudioEngine {
 
   public playWoodTap(volume = 0.6): void {
     if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('crate', 1.0 * volume)) return;
     this.playNoise(0.065, 0.45 * volume, 'bandpass', 640 + Math.random() * 220, 1.5);
     const ctx = this.unlock();
     if (!ctx || !this.masterGain) return;
@@ -363,6 +424,7 @@ export class AudioEngine {
 
   public playThud(): void {
     if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('fall', 0.9)) return;
     this.playNoise(0.28, 0.6, 'lowpass', 190, 0.75);
     const ctx = this.unlock();
     if (!ctx || !this.masterGain) return;
@@ -385,6 +447,8 @@ export class AudioEngine {
   }
 
   public playScrape(): void {
+    if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('scrape', 0.8)) return;
     this.playNoise(0.22, 0.42, 'bandpass', 880, 0.85);
     this.playNoise(0.12, 0.32, 'lowpass', 290, 0.7);
   }
@@ -398,6 +462,10 @@ export class AudioEngine {
     const len = 1.5 + Math.random() * 0.4;
     if (!this.claimVoice(t, t + len)) return;
     this.duckMusic(0.65, len * 0.7);
+    if (this.samples.has('growl')) {
+      this.playSample('growl', 0.9 * vol, pan);
+      return;
+    }
     const osc = ctx.createOscillator();
     const f1 = ctx.createBiquadFilter();
     const f2 = ctx.createBiquadFilter();
@@ -433,6 +501,10 @@ export class AudioEngine {
   // Peringatan Cyclops: hantaman disonan rendah (tritone) lalu geraman.
   public playCyclopsWarn(): void {
     if (!this.ready()) return;
+    if (this.playSample('warn', 0.85)) {
+      this.playGrowl(0, 0.6);
+      return;
+    }
     this.tone('sawtooth', 98, 92, 0, 0.6, 0.035, 0.01);
     this.tone('sawtooth', 138.6, 130, 0, 0.6, 0.03, 0.01);
     this.tone('sine', 49, 40, 0, 0.7, 0.1, 0.01);
@@ -445,6 +517,7 @@ export class AudioEngine {
   public playLavaRumble(vol = 1): void {
     if (!this.ready()) return;
     const d = clamp(vol, 0, 1);
+    if (this.playSample('lava_rumble', 0.3 + 0.55 * d)) return;
     const len = 1.1 + d * 1.0;
     // sub bergoyang pelan + gemuruh noise yang cutoff-nya naik bersama bahaya
     this.tone('sine', 44 + Math.random() * 6, 36, 0, len, 0.11 * (0.45 + 0.55 * d), 0.25);
@@ -465,6 +538,7 @@ export class AudioEngine {
   public playLavaBurn(): void {
     if (!this.ready()) return;
     this.duckMusic(0.45, 0.8);
+    if (this.playSample('lava_burn', 0.9)) return;
     this.burst(0, 0.9, 0.17, 'highpass', 2600, 0.6, 0.01);
     this.burst(0, 0.5, 0.13, 'bandpass', 900, 0.9, 0.01);
     this.tone('sawtooth', 150, 40, 0, 0.45, 0.08, 0.005);
@@ -477,12 +551,15 @@ export class AudioEngine {
   }
 
   public playShatter(): void {
+    if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('rock_break', 0.7)) return;
     this.playNoise(0.2, 0.55, 'highpass', 1400, 1.2);
     this.playWoodTap(0.5);
   }
 
   public playOilPickup(): void {
     if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('oil', 0.8)) return;
     const ctx = this.unlock();
     if (!ctx || !this.masterGain) return;
 
@@ -509,6 +586,7 @@ export class AudioEngine {
 
   public playAchievement(): void {
     if (this.settings.muted || this.settings.sfxVolume <= 0) return;
+    if (this.playSample('achieve', 0.7)) return;
     const ctx = this.unlock();
     if (!ctx || !this.masterGain) return;
 
@@ -644,6 +722,7 @@ export class AudioEngine {
     const now = ctx.currentTime;
     if (now < this.nextBeatAt) return;
     this.nextBeatAt = now + 60 / this.hbBpm;
+    if (this.playSample('heartbeat', 0.8, 0, clamp(this.hbBpm / 70, 0.9, 1.6))) return;
     this.thump(ctx, now, 0.16);
     this.thump(ctx, now + 0.17, 0.1);
   }
